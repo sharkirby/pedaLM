@@ -15,12 +15,13 @@ from typing import Any, Dict, List
 
 import numpy as np
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, LogitsProcessorList
 
 sys.path.insert(0, "/data/local/guitar_oia_train/lv2_env")
 sys.path.insert(0, "/data/local/guitar_oia_train/scripts")
 import lv2_engine_linux as eng
 from sp_dsl import extract_board_from_text
+from sp_dsl_trie import SPDSLTrieIndex, load_default_allowed_uris
 from lv2_rl_env import (
     composite_sound_matching_distance,
     minimal_edit_preservation_score,
@@ -31,19 +32,21 @@ from pack_sft_dataset import get_system_prompt, format_multi_turn_user_msg
 from train_guitar_afx_rep import GuitarAFxRepEncoder, audio_to_logmel
 
 
-def generate_batch(model, tok, prompts_msgs: List[List[Dict[str, str]]], max_new_tokens: int = 1536, bs: int = 16) -> List[str]:
+def generate_batch(model, tok, prompts_msgs: List[List[Dict[str, str]]], max_new_tokens: int = 1536, bs: int = 16, trie_index=None) -> List[str]:
     outs = []
     for i in range(0, len(prompts_msgs), bs):
         texts = [tok.apply_chat_template(m, tokenize=False, add_generation_prompt=True) for m in prompts_msgs[i:i+bs]]
         enc = tok(texts, return_tensors="pt", padding=True, truncation=True, max_length=2048).to(model.device)
-        with torch.no_grad():
-            gen = model.generate(
-                **enc,
-                max_new_tokens=max_new_tokens,
-                do_sample=False,
-                pad_token_id=tok.pad_token_id,
-            )
         in_len = enc["input_ids"].shape[1]
+        gen_kwargs = {
+            "max_new_tokens": max_new_tokens,
+            "do_sample": False,
+            "pad_token_id": tok.pad_token_id,
+        }
+        if trie_index is not None:
+            gen_kwargs["logits_processor"] = LogitsProcessorList([trie_index.make_processor(prompt_len=in_len)])
+        with torch.no_grad():
+            gen = model.generate(**enc, **gen_kwargs)
         for row in gen:
             outs.append(tok.decode(row[in_len:], skip_special_tokens=True))
     return outs
@@ -64,6 +67,8 @@ def main():
     ap.add_argument("--limit-multi", type=int, default=0)
     ap.add_argument("--format", choices=["sp_dsl", "json"], default="sp_dsl")
     ap.add_argument("--no-cot", action="store_true")
+    ap.add_argument("--constrained", action="store_true", help="Enable SP-DSL Trie constrained decoding")
+    ap.add_argument("--allowed-uris", default="", help="Optional JSON path of allowed LV2 URIs for Trie")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -91,8 +96,16 @@ def main():
     sys_prompt = get_system_prompt(args.format)
     if args.no_cot:
         sys_prompt = sys_prompt.replace("先在 <think>...</think> 内用自然简洁的第一人称音色师思路分析听感目标、信号流分工与关键旋钮权衡，随后输出严格合法的 Line DSL 代码块（```dsl ... ```，不含 LV2 URI）。", "直接输出严格合法的 Line DSL 代码块（```dsl ... ```，不含 LV2 URI），不需要输出思考过程。", 1)
+    trie_index = None
+    if args.constrained and args.format == "sp_dsl":
+        lv2_env_dir = Path("/data/local/guitar_oia_train/lv2_env")
+        port_idx = json.loads((lv2_env_dir / "lv2_port_index_linux.json").read_text(encoding="utf-8"))
+        allowed_uris = load_default_allowed_uris(lv2_env_dir, custom_path=args.allowed_uris or None)
+        trie_index = SPDSLTrieIndex(tok, port_idx, allowed_uris=allowed_uris, constrain_params=True)
+        print(f"SP-DSL Trie constrained decoding ENABLED ({len(trie_index.plugin_names)} plugins)", flush=True)
+
     s_prompts = [[{"role": "system", "content": sys_prompt}, {"role": "user", "content": r["user_prompt"]}] for r in single_rows]
-    s_gens = generate_batch(model, tok, s_prompts, bs=args.batch_size)
+    s_gens = generate_batch(model, tok, s_prompts, bs=args.batch_size, trie_index=trie_index)
 
     m_prompts = [
         [
@@ -101,7 +114,7 @@ def main():
         ]
         for r in mt_rows
     ]
-    m_gens = generate_batch(model, tok, m_prompts, bs=args.batch_size)
+    m_gens = generate_batch(model, tok, m_prompts, bs=args.batch_size, trie_index=trie_index)
 
     # Evaluate single-turn with per-granularity & per-style diagnostics
     s_stats = {

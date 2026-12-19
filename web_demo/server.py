@@ -40,7 +40,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, LogitsProcessorList
 
 ROOT = Path(os.environ.get("PEDALM_ROOT", str(Path(__file__).resolve().parent.parent)))
 for _p in (ROOT / "lv2_env", ROOT / "annotation_pipeline", ROOT / "scripts"):
@@ -49,6 +49,7 @@ for _p in (ROOT / "lv2_env", ROOT / "annotation_pipeline", ROOT / "scripts"):
 
 import lv2_engine_linux as eng
 import sp_dsl
+from sp_dsl_trie import SPDSLTrieIndex, load_default_allowed_uris
 from pack_sft_dataset import format_multi_turn_user_msg, get_system_prompt
 
 try:
@@ -146,6 +147,7 @@ LV2_LOCK = threading.Lock()
 STATE: Dict[str, Any] = {
     "tok": None,
     "model": None,
+    "trie_index": None,
     "host": None,
     "baker": None,
     "bake_enabled": False,
@@ -406,6 +408,11 @@ def run_llm(messages: List[Dict[str, str]], temperature: float = 0.0, max_new_to
                     gen_kwargs.update({"do_sample": True, "temperature": float(min(temperature, 1.2)), "top_p": 0.9})
                 else:
                     gen_kwargs["do_sample"] = False
+                trie_idx = STATE.get("trie_index")
+                if trie_idx is not None:
+                    gen_kwargs["logits_processor"] = LogitsProcessorList(
+                        [trie_idx.make_processor(prompt_len=enc["input_ids"].shape[1])]
+                    )
                 out = model.generate(**enc, **gen_kwargs)
         gen_ms = round((time.time() - t0) * 1000, 1)
         decoded = tok.decode(out[0][enc["input_ids"].shape[1] :], skip_special_tokens=True)
@@ -533,6 +540,26 @@ def startup_load():
     ).eval()
     STATE["tok"] = tok
     STATE["model"] = model
+    if os.environ.get("PEDALM_TRIE_CONSTRAINED", "1") != "0":
+        t_trie = time.time()
+        custom_uris = os.environ.get("PEDALM_ALLOWED_URIS_JSON", "").strip()
+        if not custom_uris:
+            ckpt_uris = Path(resolved_model_source) / "allowed_uris.json"
+            if ckpt_uris.exists():
+                custom_uris = str(ckpt_uris)
+        allowed_uris = load_default_allowed_uris(eng.LV2_ENV_DIR, custom_path=custom_uris or None)
+        constrain_params = os.environ.get("PEDALM_TRIE_PARAMS", "1") != "0"
+        STATE["trie_index"] = SPDSLTrieIndex(
+            tok,
+            STATE["host"].index,
+            allowed_uris=allowed_uris,
+            constrain_params=constrain_params,
+        )
+        print(
+            f"[Startup] SP-DSL Trie constrained decoding ready "
+            f"({len(STATE['trie_index'].plugin_names)} plugins, params={constrain_params}) in {time.time()-t_trie:.2f}s.",
+            flush=True,
+        )
     print(f"[Startup] Ready! Model loaded on {device} ({dtype}).", flush=True)
 
 
@@ -574,6 +601,8 @@ def api_health():
         "dis_count": len(STATE["dis"]),
         "lv2_plugins": len(STATE["host"].index) if STATE["host"] is not None else 0,
         "bake_enabled": bool(STATE["bake_enabled"]),
+        "trie_constrained": STATE.get("trie_index") is not None,
+        "trie_plugins": len(STATE["trie_index"].plugin_names) if STATE.get("trie_index") is not None else 0,
     }
 
 
