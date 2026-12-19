@@ -62,7 +62,7 @@ python annotation_pipeline/build_v6_nocot_pack.py
 python annotation_pipeline/export_to_huggingface.py \
   --v6-dir /path/to/dataset/v6_sp_dsl \
   --out-dir ./hf_export_pedalm_v6 \
-  --repo-id sharkirby/pedaLM-dataset \
+  --repo-id nitze/pedaLM-dataset \
   --push
 ```
 

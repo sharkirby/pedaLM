@@ -2,9 +2,9 @@
 
 **Neural Electric Guitar & Bass Tone Generation and Surgical Multi-Turn Editing over Real LV2 DSP Chains**
 
-[![Live Demo on HF Spaces](https://img.shields.io/badge/Live%20Demo-Hugging%20Face%20Space-2563eb)](https://huggingface.co/spaces/sharkirby/pedaLM)
-[![Dataset on Hugging Face](https://img.shields.io/badge/Dataset-Hugging%20Face%20Hub-fbbf24)](https://huggingface.co/datasets/sharkirby/pedaLM-dataset)
-[![Model](https://img.shields.io/badge/Weights-pedaLM--0.6B--v6-10b981)](https://huggingface.co/sharkirby/pedaLM-0.6B-v6)
+[![Live Demo on HF Spaces](https://img.shields.io/badge/Live%20Demo-Hugging%20Face%20Space-2563eb)](https://huggingface.co/spaces/nitze/pedaLM)
+[![Dataset on Hugging Face](https://img.shields.io/badge/Dataset-Hugging%20Face%20Hub-fbbf24)](https://huggingface.co/datasets/nitze/pedaLM-dataset)
+[![Model](https://img.shields.io/badge/Weights-pedaLM--0.6B--v6-10b981)](https://huggingface.co/nitze/pedaLM-0.6B-v6)
 [![License](https://img.shields.io/badge/License-Apache%202.0-64748b)](#license)
 
 **pedaLM** turns natural-language tone descriptions and iterative studio feedback into executable, real-time **MOD Desktop LV2** guitar & bass pedalboard chains across **124 real DSP plugins**. It pairs a compact **SP-Tree Line DSL** with **Pedal Isolated Chain-of-Thought (CoT)** reasoning, Active-RMS calibrated acoustic evaluation, and a browser-playable **NAM-Nano WaveNet + Joint FIR-512 + Reverb IR** real-time tone baker.
@@ -104,7 +104,7 @@ huggingface-cli login
 python annotation_pipeline/export_to_huggingface.py \
   --v6-dir /path/to/dataset/v6_sp_dsl \
   --out-dir ./hf_export_pedalm_v6 \
-  --repo-id sharkirby/pedaLM-dataset \
+  --repo-id nitze/pedaLM-dataset \
   --push
 ```
 
@@ -198,8 +198,8 @@ python hf_space/deploy_to_hf.py --package-assets \
 huggingface-cli login
 python hf_space/deploy_to_hf.py --push-model --push-space \
   --stage-dir ./hf_stage \
-  --model-repo sharkirby/pedaLM-0.6B-v6 \
-  --space-repo sharkirby/pedaLM
+  --model-repo nitze/pedaLM-0.6B-v6 \
+  --space-repo nitze/pedaLM
 ```
 The Docker Space includes built-in per-IP rate limiting (`PEDALM_RATE_LIMIT_RPM=20`), bounded generation queueing (`PEDALM_MAX_QUEUE=4`), automatic CPU/GPU detection (disables GPU-only tone baking cleanly on free CPU Spaces), and zero connection to any private server.
 

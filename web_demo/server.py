@@ -58,7 +58,7 @@ except Exception:
 
 MODEL_SOURCE = os.environ.get(
     "GUITAR_MODEL_DIR",
-    os.environ.get("PEDALM_MODEL_ID", "sharkirby/pedaLM-0.6B-v6"),
+    os.environ.get("PEDALM_MODEL_ID", "nitze/pedaLM-0.6B-v6"),
 ).strip()
 ASSETS_REPO = os.environ.get("PEDALM_ASSETS_REPO", "").strip()
 ASSETS_DIR = Path(os.environ.get("PEDALM_ASSETS_DIR", "/tmp/pedalm_assets"))

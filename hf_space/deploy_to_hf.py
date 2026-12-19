@@ -13,15 +13,15 @@ Usage examples:
   # 2. Push Model + Runtime Assets to Hugging Face Model Hub (after `huggingface-cli login`)
   python hf_space/deploy_to_hf.py --push-model \
       --stage-dir ./hf_stage \
-      --model-repo sharkirby/pedaLM-0.6B-v6
+      --model-repo nitze/pedaLM-0.6B-v6
 
   # 3. Push Docker Space to Hugging Face Spaces (auto-builds Ubuntu 22.04 + LV2 C Host + FastAPI Studio)
   python hf_space/deploy_to_hf.py --push-space \
-      --space-repo sharkirby/pedaLM \
-      --model-repo sharkirby/pedaLM-0.6B-v6
+      --space-repo nitze/pedaLM \
+      --model-repo nitze/pedaLM-0.6B-v6
 
   # Or run everything end-to-end on a machine with both local files and HF Hub access:
-  python hf_space/deploy_to_hf.py --all --model-repo sharkirby/pedaLM-0.6B-v6 --space-repo sharkirby/pedaLM
+  python hf_space/deploy_to_hf.py --all --model-repo nitze/pedaLM-0.6B-v6 --space-repo nitze/pedaLM
 """
 
 import argparse
@@ -152,8 +152,8 @@ def build_space_stage(stage_dir: Path, model_repo: str) -> Path:
     space_stage.mkdir(parents=True, exist_ok=True)
 
     # Space root files
-    readme = (REPO_ROOT / "hf_space/README.md").read_text(encoding="utf-8").replace("sharkirby/pedaLM-0.6B-v6", model_repo)
-    dockerfile = (REPO_ROOT / "hf_space/Dockerfile").read_text(encoding="utf-8").replace("sharkirby/pedaLM-0.6B-v6", model_repo)
+    readme = (REPO_ROOT / "hf_space/README.md").read_text(encoding="utf-8").replace("nitze/pedaLM-0.6B-v6", model_repo)
+    dockerfile = (REPO_ROOT / "hf_space/Dockerfile").read_text(encoding="utf-8").replace("nitze/pedaLM-0.6B-v6", model_repo)
     (space_stage / "README.md").write_text(readme, encoding="utf-8")
     (space_stage / "Dockerfile").write_text(dockerfile, encoding="utf-8")
     shutil.copy2(REPO_ROOT / "hf_space/requirements.txt", space_stage / "requirements.txt")
@@ -227,8 +227,8 @@ def main() -> None:
     ap.add_argument("--lv2-env-dir", type=Path, default=Path("/data/local/guitar_oia_train/lv2_env"))
     ap.add_argument("--di-dir", type=Path, default=Path("/data/local/guitar_oia_train/di_bank"))
     ap.add_argument("--stage-dir", type=Path, default=Path("./hf_stage"))
-    ap.add_argument("--model-repo", default="sharkirby/pedaLM-0.6B-v6")
-    ap.add_argument("--space-repo", default="sharkirby/pedaLM")
+    ap.add_argument("--model-repo", default="nitze/pedaLM-0.6B-v6")
+    ap.add_argument("--space-repo", default="nitze/pedaLM")
     ap.add_argument("--private", action="store_true", help="Create HF repos as private")
     args = ap.parse_args()
 

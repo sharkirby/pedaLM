@@ -13,7 +13,7 @@ Usage:
   python annotation_pipeline/export_to_huggingface.py \
     --v6-dir /data/local/guitar_oia_train/dataset/v6_sp_dsl \
     --out-dir ./hf_export_pedalm_v6 \
-    --repo-id sharkirby/pedaLM-dataset \
+    --repo-id nitze/pedaLM-dataset \
     --push
 """
 
@@ -83,8 +83,8 @@ Official dataset for **[pedaLM](https://github.com/sharkirby/pedaLM)** — neura
 ```python
 from datasets import load_dataset
 
-st = load_dataset("sharkirby/pedaLM-dataset", "single_turn")
-mt = load_dataset("sharkirby/pedaLM-dataset", "multi_turn")
+st = load_dataset("nitze/pedaLM-dataset", "single_turn")
+mt = load_dataset("nitze/pedaLM-dataset", "multi_turn")
 ```
 """
 
@@ -135,7 +135,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--v6-dir", required=True, help="Path to dataset/v6_sp_dsl directory")
     ap.add_argument("--out-dir", default="./hf_export_pedalm_v6")
-    ap.add_argument("--repo-id", default="sharkirby/pedaLM-dataset")
+    ap.add_argument("--repo-id", default="nitze/pedaLM-dataset")
     ap.add_argument("--push", action="store_true", help="Upload exported folder to Hugging Face Hub")
     args = ap.parse_args()
 
