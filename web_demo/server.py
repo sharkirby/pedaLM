@@ -454,6 +454,8 @@ def _bootstrap_runtime_assets() -> Path:
 
 @app.on_event("startup")
 def startup_load():
+    if STATE["model"] is not None:
+        return
     di_dir = _bootstrap_runtime_assets()
     print(f"[Startup] Loading LV2LinuxEngine and DI bank from {di_dir}...", flush=True)
     STATE["host"] = eng.LV2LinuxEngine(force_rebuild=False)
@@ -494,7 +496,10 @@ def startup_load():
         tok.pad_token = tok.eos_token
     device = "cuda" if has_cuda else "cpu"
     use_cpu_bf16 = os.environ.get("PEDALM_CPU_BF16", "1") == "1"
-    dtype = torch.bfloat16 if (has_cuda or use_cpu_bf16) else torch.float32
+    if has_cuda:
+        dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+    else:
+        dtype = torch.bfloat16 if use_cpu_bf16 else torch.float32
     model = AutoModelForCausalLM.from_pretrained(
         MODEL_SOURCE,
         dtype=dtype,

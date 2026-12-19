@@ -37,11 +37,14 @@ pedaLM/
 │   ├── live_engine.js              # Browser Web Audio AudioWorklet + ConvolverNode live engine
 │   ├── demo_presets.js             # Offline showcase presets
 │   └── demos/                      # Pre-rendered real LV2 showcase MP3 clips
-├── hf_space/                       # Hugging Face Docker Space migration & 1-command deploy kit
+├── hf_space/                       # Hugging Face Docker Space deployment kit (CPU/GPU)
 │   ├── Dockerfile                  # Ubuntu 22.04 + LV2 C host build + CPU/GPU auto-switching studio (port 7860)
 │   ├── README.md                   # HF Space YAML frontmatter & configuration guide
 │   ├── requirements.txt            # Minimal runtime dependencies
 │   └── deploy_to_hf.py             # Package 124 LV2 bundles (~22 MB) + weights & push to HF Hub / Space
+├── modal_app/                      # Modal Serverless GPU deployment (L4/T4, scale-to-zero, max_containers=1)
+│   ├── serve.py                    # Self-contained Modal ASGI app baking weights + 124 LV2 plugins at build time
+│   └── README.md                   # 2-command Modal deployment guide
 ├── lv2_env/                        # Core DSP runtime & DSL
 │   ├── sp_dsl.py                   # SP-Tree Line DSL parser, serializer, default omission & roundtrip check
 │   ├── lv2_offline_host.c          # Portable headless C LV2 host & isolated runner (builds via build_host.sh)
@@ -175,7 +178,15 @@ python evaluation/eval_v6_cross_excitation.py \
   --out-json ./checkpoints/eval_v6_cross_excitation.json
 ```
 
-### 4. Launch Locally or Deploy to Hugging Face Docker Space
+### 4. Launch Locally or Deploy Live Demo (Modal Serverless GPU / HF Docker Space)
+
+**Deploy public live GPU demo on Modal (Recommended — $30/mo free credit, scales to 0 when idle, full NAM-Nano baking):**
+```bash
+pip install -U modal
+modal setup
+modal deploy modal_app/serve.py
+```
+This bakes `nitze/pedaLM-0.6B-v6` (`1.2 GB`), all 124 real LV2 plugins (`22 MB`), and 10 DIs (`6.1 MB`) directly into the Modal image with `max_containers=1` hard cost cap and `PEDALM_RATE_LIMIT_RPM=15` per-IP protection.
 
 **Local self-hosted studio (strictly same-origin, zero external endpoint exposure):**
 ```bash
@@ -185,7 +196,7 @@ bash web_demo/start_server.sh
 ```
 Open `http://127.0.0.1:8765` locally (set `PEDALM_API_TOKEN` if deploying behind your own private reverse proxy).
 
-**Deploy public live demo to Hugging Face Docker Space (Free CPU Basic or GPU Space):**
+**Alternative: Deploy to Hugging Face Docker Space (requires HF PRO for Docker Spaces):**
 ```bash
 # 1. Package inference-only weights (~1.2 GB) + compact 124 headless LV2 plugins (~22 MB) + 10 DIs (~8 MB)
 python hf_space/deploy_to_hf.py --package-assets \
