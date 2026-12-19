@@ -16,6 +16,14 @@ cf/
 creds.json
 *_creds.json
 
+# Hugging Face staging & compiled C host binaries
+hf_stage/
+hf_export_*/
+*.tar.gz
+lv2_env/*.so
+lv2_env/lv2_isolated_runner
+lv2_env/lv2_port_index_linux.json
+
 # Large Models, Checkpoints & Training Logs
 checkpoints/
 models/

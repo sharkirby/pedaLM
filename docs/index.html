@@ -522,6 +522,7 @@ const STARTERS = [
 ];
 
 let backendOnline = false;
+let bakeEnabled = false;
 let temperature = 0.0;
 let isGenerating = false;
 let allDisList = [...DEFAULT_DIS];
@@ -918,6 +919,7 @@ async function checkHealth() {
   const lbl = document.getElementById("statusLabel");
   if (IS_STATIC_HOST) {
     backendOnline = false;
+    bakeEnabled = false;
     dot.className = "dot";
     lbl.textContent = "静态演示模式（离线试听）";
     populateDis(DEFAULT_DIS);
@@ -933,8 +935,9 @@ async function checkHealth() {
     const d = await r.json();
     if (!r.ok || !d.ok) throw new Error();
     backendOnline = true;
+    bakeEnabled = Boolean(d.bake_enabled);
     dot.className = "dot online";
-    lbl.textContent = "同源推理服务在线";
+    lbl.textContent = "在线推理就绪";
     try {
       const rd = await fetch("/api/dis");
       const dd = await rd.json();
@@ -949,6 +952,7 @@ async function checkHealth() {
     }
   } catch {
     backendOnline = false;
+    bakeEnabled = false;
     dot.className = "dot";
     lbl.textContent = "静态演示模式（离线试听）";
     populateDis(DEFAULT_DIS);
@@ -1090,7 +1094,7 @@ function renderMessageHtml(m) {
       <div class="dock-actions">
         <div class="chain-summary" title="${esc(chainStr)}">🎛️ ${esc(chainStr)}</div>
         <div class="dock-btns">
-          ${backendOnline ? `<button class="subtle-btn ${bakedCache[m.id]?'baked':''}" id="bakebtn_${m.id}" onclick="bakeAndOpenLive('${m.id}')" title="在后端将此音色烘培为轻量实时模型并接入本地声卡演奏">${bakedCache[m.id] ? `🎸 声卡实弹 (ESR ${bakedCache[m.id].metrics.val_esr_pct}%)` : '🎙️ 烘培实弹'}</button>` : ''}
+          ${(backendOnline && bakeEnabled) ? `<button class="subtle-btn ${bakedCache[m.id]?'baked':''}" id="bakebtn_${m.id}" onclick="bakeAndOpenLive('${m.id}')" title="在后端将此音色烘培为轻量实时模型并接入本地声卡演奏">${bakedCache[m.id] ? `🎸 声卡实弹 (ESR ${bakedCache[m.id].metrics.val_esr_pct}%)` : '🎙️ 烘培实弹'}</button>` : ''}
           <button class="subtle-btn" onclick="downloadMsgAudio('${m.id}')" title="下载当前 Wet MP3">⬇️</button>
           <button class="subtle-btn ${drawerOpen?'open':''}" onclick="toggleDetails('${m.id}')">${drawerOpen ? '收起细节 ▲' : '效果器链 ▼'}</button>
         </div>

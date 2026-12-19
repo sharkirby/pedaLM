@@ -2,9 +2,9 @@
 
 **Neural Electric Guitar & Bass Tone Generation and Surgical Multi-Turn Editing over Real LV2 DSP Chains**
 
-[![GitHub Pages Studio](https://img.shields.io/badge/Interactive%20Studio-GitHub%20Pages-2563eb)](https://sharkirby.github.io/pedaLM/)
+[![Live Demo on HF Spaces](https://img.shields.io/badge/Live%20Demo-Hugging%20Face%20Space-2563eb)](https://huggingface.co/spaces/sharkirby/pedaLM)
 [![Dataset on Hugging Face](https://img.shields.io/badge/Dataset-Hugging%20Face%20Hub-fbbf24)](https://huggingface.co/datasets/sharkirby/pedaLM-dataset)
-[![Model](https://img.shields.io/badge/Base%20Model-Qwen3--0.6B%20SP--DSL-10b981)](https://huggingface.co/Qwen/Qwen3-0.6B)
+[![Model](https://img.shields.io/badge/Weights-pedaLM--0.6B--v6-10b981)](https://huggingface.co/sharkirby/pedaLM-0.6B-v6)
 [![License](https://img.shields.io/badge/License-Apache%202.0-64748b)](#license)
 
 **pedaLM** turns natural-language tone descriptions and iterative studio feedback into executable, real-time **MOD Desktop LV2** guitar & bass pedalboard chains across **124 real DSP plugins**. It pairs a compact **SP-Tree Line DSL** with **Pedal Isolated Chain-of-Thought (CoT)** reasoning, Active-RMS calibrated acoustic evaluation, and a browser-playable **NAM-Nano WaveNet + Joint FIR-512 + Reverb IR** real-time tone baker.
@@ -32,13 +32,19 @@
 
 ```text
 pedaLM/
-├── docs/                           # GitHub Pages interactive frontend + offline LV2 showcase demos
+├── docs/                           # Interactive Web Studio frontend + offline LV2 showcase demos
 │   ├── index.html                  # Chat studio, pedalboard rack, live knob sliders, A/B dock
 │   ├── live_engine.js              # Browser Web Audio AudioWorklet + ConvolverNode live engine
 │   ├── demo_presets.js             # Offline showcase presets
 │   └── demos/                      # Pre-rendered real LV2 showcase MP3 clips
+├── hf_space/                       # Hugging Face Docker Space migration & 1-command deploy kit
+│   ├── Dockerfile                  # Ubuntu 22.04 + LV2 C host build + CPU/GPU auto-switching studio (port 7860)
+│   ├── README.md                   # HF Space YAML frontmatter & configuration guide
+│   ├── requirements.txt            # Minimal runtime dependencies
+│   └── deploy_to_hf.py             # Package 124 LV2 bundles (~22 MB) + weights & push to HF Hub / Space
 ├── lv2_env/                        # Core DSP runtime & DSL
 │   ├── sp_dsl.py                   # SP-Tree Line DSL parser, serializer, default omission & roundtrip check
+│   ├── lv2_offline_host.c          # Portable headless C LV2 host & isolated runner (builds via build_host.sh)
 │   ├── lv2_engine_linux.py         # Deterministic headless MOD Desktop LV2 host engine (48 kHz stereo)
 │   ├── lv2_rl_env.py               # Composite acoustic distance Phi, edit direction, preservation, RL env
 │   └── test_lv2_determinism.py     # Plugin-level determinism & reset-state regression test
@@ -169,14 +175,33 @@ python evaluation/eval_v6_cross_excitation.py \
   --out-json ./checkpoints/eval_v6_cross_excitation.json
 ```
 
-### 4. Launch the Live Interactive Studio Backend
+### 4. Launch Locally or Deploy to Hugging Face Docker Space
+
+**Local self-hosted studio (strictly same-origin, zero external endpoint exposure):**
 ```bash
+bash lv2_env/build_host.sh
 GUITAR_MODEL_DIR=./checkpoints/pedalm_qwen3_0.6b_v6_sp/checkpoint-504 \
 bash web_demo/start_server.sh
 ```
-Open `http://127.0.0.1:8765` locally (the frontend strictly talks to same-origin `/api/*` and never exposes or accepts external inference URLs; set `PEDALM_API_TOKEN` if deploying behind your own private reverse proxy).
+Open `http://127.0.0.1:8765` locally (set `PEDALM_API_TOKEN` if deploying behind your own private reverse proxy).
 
-The public GitHub Pages site (**`https://sharkirby.github.io/pedaLM/`**) runs in **pure offline showcase mode** with pre-rendered real LV2 Dry/Wet audio and zero external API connections.
+**Deploy public live demo to Hugging Face Docker Space (Free CPU Basic or GPU Space):**
+```bash
+# 1. Package inference-only weights (~1.2 GB) + compact 124 headless LV2 plugins (~22 MB) + 10 DIs (~8 MB)
+python hf_space/deploy_to_hf.py --package-assets \
+  --model-dir /path/to/checkpoints/qwen3_0.6b_sft_v6_sp_best \
+  --lv2-env-dir /path/to/lv2_env \
+  --di-dir /path/to/di_bank \
+  --stage-dir ./hf_stage
+
+# 2. Authenticate and push Model Hub + Docker Space (builds automatically on HF Spaces)
+huggingface-cli login
+python hf_space/deploy_to_hf.py --push-model --push-space \
+  --stage-dir ./hf_stage \
+  --model-repo sharkirby/pedaLM-0.6B-v6 \
+  --space-repo sharkirby/pedaLM
+```
+The Docker Space includes built-in per-IP rate limiting (`PEDALM_RATE_LIMIT_RPM=20`), bounded generation queueing (`PEDALM_MAX_QUEUE=4`), automatic CPU/GPU detection (disables GPU-only tone baking cleanly on free CPU Spaces), and zero connection to any private server.
 
 ---
 

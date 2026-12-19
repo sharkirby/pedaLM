@@ -16,6 +16,7 @@ Serves:
 """
 
 import base64
+from collections import defaultdict, deque
 import hmac
 import io
 import json
@@ -24,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -40,19 +42,30 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-ROOT = Path("/data/local/guitar_oia_train")
-sys.path.insert(0, str(ROOT / "lv2_env"))
-sys.path.insert(0, str(ROOT / "scripts"))
+ROOT = Path(os.environ.get("PEDALM_ROOT", str(Path(__file__).resolve().parent.parent)))
+for _p in (ROOT / "lv2_env", ROOT / "annotation_pipeline", ROOT / "scripts"):
+    if _p.exists() and str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
 import lv2_engine_linux as eng
-import lv2_rl_env as rl_env
 import sp_dsl
 from pack_sft_dataset import format_multi_turn_user_msg, get_system_prompt
-from tone_baker import NeuralToneBaker
 
-MODEL_DIR = Path(os.environ.get("GUITAR_MODEL_DIR", str(ROOT / "checkpoints/qwen3_0.6b_sft_v5_sp")))
-DI_DIR = ROOT / "di_bank"
-WEB_DIR = Path(os.environ.get("GUITAR_WEB_DIR", str(ROOT / "web_demo/docs")))
+try:
+    from tone_baker import NeuralToneBaker
+except Exception:
+    NeuralToneBaker = None
+
+MODEL_SOURCE = os.environ.get(
+    "GUITAR_MODEL_DIR",
+    os.environ.get("PEDALM_MODEL_ID", "sharkirby/pedaLM-0.6B-v6"),
+).strip()
+ASSETS_REPO = os.environ.get("PEDALM_ASSETS_REPO", "").strip()
+ASSETS_DIR = Path(os.environ.get("PEDALM_ASSETS_DIR", "/tmp/pedalm_assets"))
+DI_DIR = Path(os.environ.get("PEDALM_DI_DIR", str(ROOT / "di_bank")))
+WEB_DIR = Path(os.environ.get("GUITAR_WEB_DIR", str(ROOT / "docs")))
+if not WEB_DIR.exists() and (ROOT / "web_demo/docs").exists():
+    WEB_DIR = ROOT / "web_demo/docs"
 
 DI_CATALOG = [
     {"key": "funk_strat", "file": "Funk_strat.wav", "instrument": "guitar", "label": "电吉他 · 放克切音 (Funk Strat)", "max_sec": 5.5, "act_rms_db": -27.0},
@@ -70,10 +83,16 @@ DI_CATALOG = [
 _ENABLE_DOCS = os.environ.get("PEDALM_ENABLE_DOCS", "0") == "1"
 _API_TOKEN = os.environ.get("PEDALM_API_TOKEN", "").strip()
 _CORS_ORIGINS = [x.strip() for x in os.environ.get("PEDALM_CORS_ORIGINS", "").split(",") if x.strip()]
+_RATE_LIMIT_RPM = int(os.environ.get("PEDALM_RATE_LIMIT_RPM", "20"))
+_MAX_QUEUE = max(1, int(os.environ.get("PEDALM_MAX_QUEUE", "4")))
+_RATE_BUCKETS: Dict[str, deque] = defaultdict(deque)
+_RATE_LOCK = threading.Lock()
+_QUEUE_SEM = threading.BoundedSemaphore(_MAX_QUEUE)
+_RATE_LIMITED_PATHS = {"/api/generate", "/api/edit", "/api/bake"}
 
 app = FastAPI(
     title="pedaLM · Guitar & Bass LV2 Tone Studio API",
-    version="1.1.0",
+    version="1.2.0",
     docs_url="/docs" if _ENABLE_DOCS else None,
     redoc_url="/redoc" if _ENABLE_DOCS else None,
     openapi_url="/openapi.json" if _ENABLE_DOCS else None,
@@ -88,15 +107,36 @@ if _CORS_ORIGINS:
     )
 
 
+def _client_ip(request: Request) -> str:
+    xff = request.headers.get("x-forwarded-for", "")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
 @app.middleware("http")
-async def _optional_token_guard(request: Request, call_next):
-    if _API_TOKEN and request.url.path.startswith("/api/"):
+async def _security_and_rate_guard(request: Request, call_next):
+    path = request.url.path
+    if _API_TOKEN and path.startswith("/api/"):
         auth = request.headers.get("authorization", "")
         bearer = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
         xkey = request.headers.get("x-api-key", "").strip()
         supplied = bearer or xkey
         if not supplied or not hmac.compare_digest(supplied, _API_TOKEN):
             return JSONResponse({"ok": False, "detail": "Unauthorized"}, status_code=401)
+    if _RATE_LIMIT_RPM > 0 and path in _RATE_LIMITED_PATHS:
+        now = time.monotonic()
+        ip = _client_ip(request)
+        with _RATE_LOCK:
+            q = _RATE_BUCKETS[ip]
+            while q and now - q[0] > 60.0:
+                q.popleft()
+            if len(q) >= _RATE_LIMIT_RPM:
+                return JSONResponse(
+                    {"ok": False, "detail": "请求过于频繁，请稍后再试 (Rate limit exceeded)"},
+                    status_code=429,
+                )
+            q.append(now)
     return await call_next(request)
 
 GEN_LOCK = threading.Lock()
@@ -107,6 +147,7 @@ STATE: Dict[str, Any] = {
     "model": None,
     "host": None,
     "baker": None,
+    "bake_enabled": False,
     "bake_cache": {},
     "dis": {},
     "di_mp3": {},
@@ -343,46 +384,98 @@ def split_think_and_dsl(raw_text: str) -> Tuple[str, str]:
     return think, dsl.strip()
 
 
-def run_llm(messages: List[Dict[str, str]], temperature: float = 0.0, max_new_tokens: int = 1280) -> Tuple[str, float]:
+def run_llm(messages: List[Dict[str, str]], temperature: float = 0.0, max_new_tokens: Optional[int] = None) -> Tuple[str, float]:
     tok = STATE["tok"]
     model = STATE["model"]
+    default_cap = int(os.environ.get("PEDALM_MAX_NEW_TOKENS", "1280" if torch.cuda.is_available() else "768"))
+    cap = int(max(128, min(max_new_tokens or default_cap, 1600)))
     text_in = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
     enc = tok([text_in], return_tensors="pt", truncation=True, max_length=2048).to(model.device)
-    t0 = time.time()
-    with GEN_LOCK:
-        with torch.no_grad():
-            gen_kwargs: Dict[str, Any] = {
-                "max_new_tokens": int(max(128, min(max_new_tokens, 1600))),
-                "pad_token_id": tok.pad_token_id,
-            }
-            if temperature and temperature > 0.05:
-                gen_kwargs.update({"do_sample": True, "temperature": float(min(temperature, 1.2)), "top_p": 0.9})
-            else:
-                gen_kwargs["do_sample"] = False
-            out = model.generate(**enc, **gen_kwargs)
-    gen_ms = round((time.time() - t0) * 1000, 1)
-    decoded = tok.decode(out[0][enc["input_ids"].shape[1] :], skip_special_tokens=True)
-    return decoded, gen_ms
+    if not _QUEUE_SEM.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="当前排队请求较多，请几秒后重试")
+    try:
+        t0 = time.time()
+        with GEN_LOCK:
+            with torch.no_grad():
+                gen_kwargs: Dict[str, Any] = {
+                    "max_new_tokens": cap,
+                    "pad_token_id": tok.pad_token_id,
+                }
+                if temperature and temperature > 0.05:
+                    gen_kwargs.update({"do_sample": True, "temperature": float(min(temperature, 1.2)), "top_p": 0.9})
+                else:
+                    gen_kwargs["do_sample"] = False
+                out = model.generate(**enc, **gen_kwargs)
+        gen_ms = round((time.time() - t0) * 1000, 1)
+        decoded = tok.decode(out[0][enc["input_ids"].shape[1] :], skip_special_tokens=True)
+        return decoded, gen_ms
+    finally:
+        _QUEUE_SEM.release()
+
+
+def _safe_extract_tar(tar_path: Path, dest_dir: Path) -> None:
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest_real = dest_dir.resolve()
+    with tarfile.open(tar_path, "r:*") as tf:
+        for member in tf.getmembers():
+            target = (dest_dir / member.name).resolve()
+            if not str(target).startswith(str(dest_real)):
+                continue
+            tf.extract(member, dest_dir)
+
+
+def _bootstrap_runtime_assets() -> Path:
+    """Auto-fetch compact LV2 plugins & DI bank from Hugging Face Hub when running in a fresh Docker Space."""
+    di_dir = DI_DIR
+    repo = ASSETS_REPO or (MODEL_SOURCE if not Path(MODEL_SOURCE).exists() and "/" in MODEL_SOURCE else "")
+    has_local_plugins = bool(eng._discover_lv2_bundles())
+    has_local_dis = di_dir.exists() and any((di_dir / item["file"]).exists() for item in DI_CATALOG)
+
+    if repo and (not has_local_plugins or not has_local_dis):
+        from huggingface_hub import hf_hub_download
+
+        ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+        if not has_local_plugins:
+            plug_dir = ASSETS_DIR / "lv2_plugins"
+            if not (plug_dir.exists() and any(plug_dir.rglob("*.lv2"))):
+                print(f"[Startup] Downloading lv2_plugins_124.tar.gz from {repo}...", flush=True)
+                tgz = Path(hf_hub_download(repo_id=repo, filename="lv2_plugins_124.tar.gz"))
+                _safe_extract_tar(tgz, plug_dir)
+            os.environ["PEDALM_LV2_PLUGIN_DIR"] = str(plug_dir)
+        if not has_local_dis:
+            di_cache = ASSETS_DIR / "di_bank"
+            if not (di_cache.exists() and any(di_cache.glob("*.wav"))):
+                print(f"[Startup] Downloading di_bank_10.tar.gz from {repo}...", flush=True)
+                tgz = Path(hf_hub_download(repo_id=repo, filename="di_bank_10.tar.gz"))
+                _safe_extract_tar(tgz, di_cache)
+            di_dir = di_cache
+    return di_dir
 
 
 @app.on_event("startup")
 def startup_load():
-    print(f"[Startup] Loading LV2LinuxEngine and DI bank from {DI_DIR}...", flush=True)
+    di_dir = _bootstrap_runtime_assets()
+    print(f"[Startup] Loading LV2LinuxEngine and DI bank from {di_dir}...", flush=True)
     STATE["host"] = eng.LV2LinuxEngine(force_rebuild=False)
-    full_cat_p = ROOT / "lv2_env/lv2_fx_catalog_full.json"
+    full_cat_p = eng.LV2_ENV_DIR / "lv2_fx_catalog_full.json"
     if full_cat_p.exists():
         cat = json.loads(full_cat_p.read_text(encoding="utf-8"))
         STATE["plugin_groups"] = {p["uri"]: p.get("group", "fx") for p in cat.get("plugins", [])}
         STATE["plugin_classes"] = {p["uri"]: p.get("lv2_classes", []) for p in cat.get("plugins", [])}
-    STATE["baker"] = NeuralToneBaker(
-        STATE["host"],
-        STATE["plugin_classes"],
-        device="cuda:0" if torch.cuda.is_available() else "cpu",
-    )
-    print("[Startup] NeuralToneBaker initialized (guitar + bass excitation probes ready).", flush=True)
+
+    has_cuda = torch.cuda.is_available()
+    enable_bake = has_cuda and NeuralToneBaker is not None and os.environ.get("PEDALM_ENABLE_BAKE", "1") != "0"
+    if enable_bake:
+        STATE["baker"] = NeuralToneBaker(STATE["host"], STATE["plugin_classes"], device="cuda:0")
+        STATE["bake_enabled"] = True
+        print("[Startup] NeuralToneBaker initialized on CUDA.", flush=True)
+    else:
+        STATE["baker"] = None
+        STATE["bake_enabled"] = False
+        print("[Startup] Running in CPU-friendly mode (NAM-Nano baking disabled).", flush=True)
 
     for item in DI_CATALOG:
-        p = DI_DIR / item["file"]
+        p = di_dir / item["file"]
         if p.exists():
             y_lr, sr, act_sec = eng.load_di_wav(str(p), max_sec=item["max_sec"], tail_sec=1.5)
             # Calibrate DI input by Active-RMS (preventing low-crest jazz/clean DIs from clipping clean amps!)
@@ -390,21 +483,27 @@ def startup_load():
             STATE["dis"][item["key"]] = (y_cal, sr, act_sec)
             yn = loudness_norm_body(y_cal, sr=sr, act_sec=act_sec)
             STATE["di_mp3"][item["key"]] = encode_mp3_bytes(yn, sr=sr)
-    print(f"[Startup] Loaded {len(STATE['dis'])} DI clips.", flush=True)
+    print(f"[Startup] Loaded {len(STATE['dis'])} DI clips, {len(STATE['host'].index)} LV2 plugins.", flush=True)
 
-    print(f"[Startup] Loading Qwen3-0.6B SP-DSL from {MODEL_DIR}...", flush=True)
-    tok = AutoTokenizer.from_pretrained(str(MODEL_DIR), padding_side="left")
+    if not has_cuda:
+        n_threads = int(os.environ.get("PEDALM_CPU_THREADS", str(min(4, max(1, os.cpu_count() or 2)))))
+        torch.set_num_threads(n_threads)
+    print(f"[Startup] Loading Qwen3-0.6B SP-DSL from {MODEL_SOURCE}...", flush=True)
+    tok = AutoTokenizer.from_pretrained(MODEL_SOURCE, padding_side="left")
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = "cuda" if has_cuda else "cpu"
+    use_cpu_bf16 = os.environ.get("PEDALM_CPU_BF16", "1") == "1"
+    dtype = torch.bfloat16 if (has_cuda or use_cpu_bf16) else torch.float32
     model = AutoModelForCausalLM.from_pretrained(
-        str(MODEL_DIR),
-        dtype=torch.bfloat16 if device == "cuda" else torch.float32,
-        device_map="auto" if device == "cuda" else None,
+        MODEL_SOURCE,
+        dtype=dtype,
+        device_map="auto" if has_cuda else None,
+        low_cpu_mem_usage=True,
     ).eval()
     STATE["tok"] = tok
     STATE["model"] = model
-    print(f"[Startup] Ready! Model loaded on {device}.", flush=True)
+    print(f"[Startup] Ready! Model loaded on {device} ({dtype}).", flush=True)
 
 
 class GenerateReq(BaseModel):
@@ -443,7 +542,8 @@ def api_health():
         "ok": STATE["model"] is not None,
         "format": "sp_dsl",
         "dis_count": len(STATE["dis"]),
-        "lv2_plugins": 124,
+        "lv2_plugins": len(STATE["host"].index) if STATE["host"] is not None else 0,
+        "bake_enabled": bool(STATE["bake_enabled"]),
     }
 
 
@@ -594,6 +694,8 @@ def api_render_dsl(req: RenderDSLReq):
 
 @app.post("/api/bake")
 def api_bake(req: BakeReq):
+    if not STATE["bake_enabled"] or STATE["baker"] is None:
+        raise HTTPException(status_code=503, detail="Neural tone baking requires a GPU runtime.")
     cleaned = sp_dsl.extract_sp_dsl_code(req.dsl) if "```" in req.dsl else req.dsl.strip()
     dsl_str = (cleaned or req.dsl).strip()
     board, parse_err = sp_dsl.parse_sp_dsl(dsl_str)

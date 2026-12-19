@@ -1,0 +1,3 @@
+GLIBC_2.2.5 { global: syscall; };
+GLIBC_2.17 { global: clock_gettime; };
+GLIBC_2.25 { global: getrandom; };

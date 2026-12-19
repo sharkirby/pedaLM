@@ -11,7 +11,9 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Optional, Set
 
-sys.path.insert(0, "/data/local/guitar_oia_train/lv2_env")
+_LV2_DIR = Path(__file__).resolve().parent.parent / "lv2_env"
+if _LV2_DIR.exists() and str(_LV2_DIR) not in sys.path:
+    sys.path.insert(0, str(_LV2_DIR))
 from sp_dsl import board_json_to_sp_dsl, format_sp_dsl_fenced, parse_sp_dsl, plugin_defaults
 
 DATA_DIR = Path("/data/local/guitar_oia_train/dataset")

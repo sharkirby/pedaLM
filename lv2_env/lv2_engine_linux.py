@@ -16,9 +16,9 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 from rdflib import Graph, Namespace, RDF, RDFS
 
-LV2_ENV_DIR = Path("/data/local/guitar_oia_train/lv2_env")
+LV2_ENV_DIR = Path(os.environ.get("PEDALM_LV2_ENV_DIR", str(Path(__file__).resolve().parent)))
 HOST_SO_PATH = LV2_ENV_DIR / "lv2_offline_host.so"
-PORT_INDEX_CACHE = LV2_ENV_DIR / "lv2_port_index_linux.json"
+PORT_INDEX_CACHE = Path(os.environ.get("PEDALM_PORT_INDEX_CACHE", str(LV2_ENV_DIR / "lv2_port_index_linux.json")))
 CATALOG_PATH = LV2_ENV_DIR / "lv2_fx_catalog_full.json"
 
 LV2 = Namespace("http://lv2plug.in/ns/lv2core#")
@@ -52,10 +52,14 @@ def _resolve_ttl_ref_linux(bundle_dir: Path, uri_obj) -> Optional[Path]:
 
 def _discover_lv2_bundles() -> List[Path]:
     bundles: List[Path] = []
-    # Priority 1: Official MOD Desktop Linux bundles (exact URI & port parity with Windows MOD Desktop!)
-    mod_root = LV2_ENV_DIR / "mod_desktop_linux"
-    if mod_root.exists():
-        bundles.extend(sorted(p for p in mod_root.rglob("*.lv2") if p.is_dir()))
+    # Priority 0: Explicit PEDALM_LV2_PLUGIN_DIR (e.g., extracted compact 124-plugin bundle in HF Docker Space)
+    custom_dir = os.environ.get("PEDALM_LV2_PLUGIN_DIR", "").strip()
+    if custom_dir and Path(custom_dir).exists():
+        bundles.extend(sorted(p for p in Path(custom_dir).rglob("*.lv2") if p.is_dir()))
+    # Priority 1: Bundled plugins/ or MOD Desktop Linux bundles
+    for local_root in (LV2_ENV_DIR / "plugins", LV2_ENV_DIR / "mod_desktop_linux"):
+        if local_root.exists():
+            bundles.extend(sorted(p for p in local_root.rglob("*.lv2") if p.is_dir()))
     # Priority 2: System /usr/lib/lv2 and /usr/local/lib/lv2
     for sys_root in (Path("/usr/local/lib/lv2"), Path("/usr/lib/lv2")):
         if sys_root.exists():
@@ -65,7 +69,11 @@ def _discover_lv2_bundles() -> List[Path]:
 
 def build_or_load_port_index(force_rebuild: bool = False) -> Dict[str, Dict[str, Any]]:
     if PORT_INDEX_CACHE.exists() and not force_rebuild:
-        return json.loads(PORT_INDEX_CACHE.read_text(encoding="utf-8"))
+        cached = json.loads(PORT_INDEX_CACHE.read_text(encoding="utf-8"))
+        # Auto-invalidate stale cache if binaries moved (e.g. Docker container migration)
+        sample_paths = [v.get("so_path", "") for v in list(cached.values())[:5] if v.get("so_path")]
+        if sample_paths and all(Path(p).exists() for p in sample_paths):
+            return cached
 
     cat_names = {}
     if CATALOG_PATH.exists():
@@ -185,7 +193,11 @@ def build_or_load_port_index(force_rebuild: bool = False) -> Dict[str, Dict[str,
                 "ports": ports,
             }
 
-    PORT_INDEX_CACHE.write_text(json.dumps(index, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        PORT_INDEX_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        PORT_INDEX_CACHE.write_text(json.dumps(index, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError:
+        pass
     return index
 
 

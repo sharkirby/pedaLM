@@ -22,12 +22,19 @@ Syntax:
 
 import json
 import math
+import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-PORT_INDEX_PATH = Path(__file__).resolve().parent / "lv2_port_index_linux.json"
 _DEFAULTS_CACHE: Optional[Tuple[Dict[str, Dict[str, float]], Dict[str, Dict[str, float]]]] = None
+
+
+def _resolve_port_index_path() -> Path:
+    env_p = os.environ.get("PEDALM_PORT_INDEX_CACHE", "").strip()
+    if env_p and Path(env_p).exists():
+        return Path(env_p)
+    return Path(__file__).resolve().parent / "lv2_port_index_linux.json"
 
 _CALL_RE = re.compile(r"^(?P<name>.+?)\((?P<args>[^()]*)\)$")
 _SPLIT_RE = re.compile(r"^split(?:\((?P<args>[^()]*)\))?\s*:$", re.I)
@@ -40,13 +47,16 @@ def _load_defaults() -> Tuple[Dict[str, Dict[str, float]], Dict[str, Dict[str, f
     if _DEFAULTS_CACHE is None:
         by_uri: Dict[str, Dict[str, float]] = {}
         by_name: Dict[str, Dict[str, float]] = {}
-        if PORT_INDEX_PATH.exists():
-            idx = json.loads(PORT_INDEX_PATH.read_text(encoding="utf-8"))
+        idx_path = _resolve_port_index_path()
+        if idx_path.exists():
+            idx = json.loads(idx_path.read_text(encoding="utf-8"))
             for uri, meta in idx.items():
                 df = {p["symbol"]: float(p["default"]) for p in meta.get("ports", []) if p.get("kind") == 3 and p.get("default") is not None}
                 by_uri[uri] = df
                 by_name.setdefault(meta["name"].lower(), df)
-        _DEFAULTS_CACHE = (by_uri, by_name)
+            _DEFAULTS_CACHE = (by_uri, by_name)
+        else:
+            return (by_uri, by_name)
     return _DEFAULTS_CACHE
 
 
