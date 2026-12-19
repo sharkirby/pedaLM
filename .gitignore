@@ -1,0 +1,47 @@
+# Python & Env
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# Secrets, Credentials & Tunnel configs
+.env
+.env.*
+*.key
+*.pem
+.astra_channel_conn.json
+cf/
+creds.json
+*_creds.json
+
+# Large Models, Checkpoints & Training Logs
+checkpoints/
+models/
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.onnx
+*.log
+tb_logs/
+wandb/
+
+# Datasets & Rendered Audio Caches (hosted separately on Hugging Face)
+dataset/
+di_bank/
+di_bank_ood_public/
+human_eval_*/
+astra_zeroshot_*/
+compare_4way_studio/
+*.wav
+*.flac
+*.mp3
+!docs/demos/*.mp3
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

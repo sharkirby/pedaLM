@@ -1,0 +1,1600 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<title>pedaLM · Guitar & Bass Tone Studio</title>
+<style>
+  :root {
+    --bg: #131314;
+    --sidebar: #1e1f20;
+    --surface: #1e1f20;
+    --surface-2: #282a2c;
+    --surface-hover: #303236;
+    --border: #2f3136;
+    --text: #e3e3e3;
+    --muted: #9aa0a6;
+    --accent: #8ab4f8;
+    --accent-bg: rgba(138, 180, 248, 0.14);
+    --user-bubble: #282a2c;
+    --ok: #81c995;
+    --warn: #fdd663;
+    --err: #f28b82;
+    --amp: #f59e0b;
+    --drive: #f28b82;
+    --dyn: #78d9ec;
+    --mod: #c58af9;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; height: 100dvh; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+
+  .app { display: flex; height: 100%; width: 100%; overflow: hidden; position: relative; }
+
+  /* Sidebar */
+  .sidebar {
+    width: 268px; flex-shrink: 0; background: var(--sidebar);
+    display: flex; flex-direction: column; height: 100%;
+    border-right: 1px solid rgba(255,255,255,0.05);
+    transition: transform 0.22s ease, margin-left 0.22s ease;
+    z-index: 30;
+  }
+  .sidebar.collapsed { margin-left: -268px; }
+  .sb-top { padding: 14px 12px 10px; display: flex; flex-direction: column; gap: 10px; }
+  .new-chat-btn {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    background: var(--surface-2); color: var(--text); border: none;
+    border-radius: 999px; padding: 10px 16px; font-size: 13.5px; font-weight: 500;
+    cursor: pointer; transition: background 0.15s;
+  }
+  .new-chat-btn:hover { background: var(--surface-hover); }
+  .sb-label { padding: 6px 14px 4px; font-size: 11.5px; color: var(--muted); font-weight: 500; }
+  .session-list { flex: 1; overflow-y: auto; padding: 2px 8px; }
+  .session-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 9px 12px; border-radius: 999px; cursor: pointer; font-size: 13px; color: #d0d3d8;
+    margin-bottom: 2px; transition: background 0.15s;
+  }
+  .session-item:hover { background: rgba(255,255,255,0.06); }
+  .session-item.active { background: var(--accent-bg); color: #d2e3fc; font-weight: 500; }
+  .session-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .session-del {
+    opacity: 0; background: none; border: none; color: var(--muted); cursor: pointer;
+    padding: 2px 6px; border-radius: 6px; font-size: 13px;
+  }
+  .session-item:hover .session-del, .session-item.active .session-del { opacity: 0.75; }
+  .session-del:hover { opacity: 1 !important; color: var(--err); }
+
+  .sb-foot {
+    padding: 10px 12px 14px; border-top: 1px solid rgba(255,255,255,0.06);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .sb-foot-btn {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    width: 100%; background: transparent; border: none; color: var(--muted);
+    padding: 8px 10px; border-radius: 10px; font-size: 12.5px; cursor: pointer; text-align: left;
+  }
+  .sb-foot-btn:hover { background: rgba(255,255,255,0.06); color: var(--text); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--warn); flex-shrink: 0; }
+  .dot.online { background: var(--ok); box-shadow: 0 0 6px rgba(129,201,149,0.6); }
+
+  .backdrop {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 25;
+  }
+
+  /* Main Area */
+  .main { flex: 1; display: flex; flex-direction: column; height: 100%; min-width: 0; background: var(--bg); }
+
+  .topbar {
+    height: 54px; flex-shrink: 0; padding: 0 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .tb-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 50%; border: none; background: transparent;
+    color: var(--muted); display: grid; place-items: center; cursor: pointer; font-size: 18px;
+  }
+  .icon-btn:hover { background: var(--surface-2); color: var(--text); }
+  .brand-title { font-size: 16px; font-weight: 600; letter-spacing: 0.2px; color: var(--text); white-space: nowrap; }
+  .model-tag {
+    font-size: 11.5px; color: var(--muted); background: var(--surface);
+    padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+  }
+  .tb-right { display: flex; align-items: center; gap: 8px; }
+  .di-select {
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    border-radius: 999px; padding: 6px 12px; font-size: 12.5px; max-width: 210px;
+    cursor: pointer; outline: none;
+  }
+
+  /* Chat Scroll Viewport */
+  .chat-scroll {
+    flex: 1; overflow-y: auto; padding: 12px 16px 24px;
+    scroll-behavior: smooth;
+  }
+  .chat-inner { max-width: 780px; margin: 0 auto; width: 100%; }
+
+  /* Empty Welcome State */
+  .welcome {
+    min-height: calc(100dvh - 210px);
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    text-align: center; padding: 24px 12px;
+  }
+  .welcome h2 {
+    margin: 0 0 10px; font-size: clamp(22px, 4vw, 30px); font-weight: 500;
+    background: linear-gradient(90deg, #8ab4f8, #c58af9);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .welcome p { margin: 0 0 24px; font-size: 14px; color: var(--muted); max-width: 440px; line-height: 1.6; }
+  .quick-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .quick-pill {
+    background: var(--surface); border: 1px solid var(--border); color: #cfd5df;
+    border-radius: 999px; padding: 7px 14px; font-size: 12.5px; cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .quick-pill:hover { background: var(--surface-2); border-color: #4b505a; color: #fff; }
+
+  /* Messages */
+  .msg { margin-bottom: 24px; display: flex; flex-direction: column; }
+  .msg.user { align-items: flex-end; }
+  .user-bubble {
+    background: var(--user-bubble); color: var(--text);
+    padding: 11px 16px; border-radius: 20px 20px 6px 20px;
+    max-width: 82%; font-size: 14.5px; line-height: 1.6; white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .user-meta { font-size: 11px; color: var(--muted); margin-top: 4px; padding-right: 4px; }
+
+  .msg.assistant { align-items: flex-start; }
+  .asst-wrap { width: 100%; display: flex; gap: 12px; align-items: flex-start; }
+  .asst-avatar {
+    width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; margin-top: 2px;
+    background: linear-gradient(135deg, #4285f4, #a142f4);
+    display: grid; place-items: center; font-size: 13px;
+  }
+  .asst-body { flex: 1; min-width: 0; }
+  .cot-text {
+    font-size: 14.5px; line-height: 1.72; color: #e2e5eb;
+    white-space: pre-wrap; word-break: break-word; margin-bottom: 12px;
+  }
+  .err-box {
+    background: rgba(242,139,130,0.1); border: 1px solid rgba(242,139,130,0.35);
+    color: var(--err); border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 10px;
+  }
+
+  /* Compact Audio Dock at bottom of assistant card */
+  .audio-dock {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .dock-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  .play-row { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px; }
+  .play-btn {
+    width: 34px; height: 34px; border-radius: 50%; border: none; flex-shrink: 0;
+    background: var(--accent); color: #0e131f; font-size: 13px; font-weight: 700;
+    display: grid; place-items: center; cursor: pointer;
+  }
+  .play-btn:hover { filter: brightness(1.08); }
+  .play-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .prog-wrap { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 110px; }
+  .prog-bar {
+    width: 100%; height: 5px; background: #33363c; border-radius: 999px;
+    cursor: pointer; position: relative; overflow: hidden;
+  }
+  .prog-fill { height: 100%; width: 0%; background: var(--accent); border-radius: 999px; transition: width 0.08s linear; }
+  .time-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; }
+
+  .ab-pills { display: inline-flex; background: #141517; border-radius: 999px; padding: 2px; border: 1px solid var(--border); }
+  .ab-pills button {
+    background: transparent; border: none; color: var(--muted);
+    padding: 4px 10px; border-radius: 999px; font-size: 11.5px; cursor: pointer;
+  }
+  .ab-pills button.active { background: var(--surface-hover); color: #fff; font-weight: 500; }
+
+  .dock-actions {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.05);
+  }
+  .chain-summary { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 440px; }
+  .dock-btns { display: flex; align-items: center; gap: 6px; }
+  .subtle-btn {
+    background: transparent; border: 1px solid var(--border); color: #cfd5df;
+    border-radius: 999px; padding: 4px 11px; font-size: 12px; cursor: pointer;
+  }
+  .subtle-btn:hover { background: var(--surface-2); color: #fff; }
+  .subtle-btn.open { border-color: var(--accent); color: var(--accent); }
+
+  /* Collapsible Chain Details Drawer */
+  .details-drawer {
+    display: none; margin-top: 8px; padding-top: 10px;
+    border-top: 1px solid rgba(255,255,255,0.07);
+  }
+  .details-drawer.open { display: block; }
+  .rack { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin-bottom: 10px; }
+  .pedal-card {
+    flex: 1 1 190px; max-width: 250px; background: #151618;
+    border: 1px solid var(--border); border-top: 2.5px solid var(--accent);
+    border-radius: 10px; padding: 9px 10px;
+  }
+  .pedal-card.grp-amp_cab_sim { border-top-color: var(--amp); }
+  .pedal-card.grp-stompbox_drive { border-top-color: var(--drive); }
+  .pedal-card.grp-dynamics_eq_filter { border-top-color: var(--dyn); }
+  .pedal-card.grp-ambient_mod_fx { border-top-color: var(--mod); }
+  .pedal-title { font-size: 12.5px; font-weight: 600; color: #fff; margin-bottom: 6px; }
+  .knob-row { margin-bottom: 5px; font-size: 11px; }
+  .knob-lbl { display: flex; justify-content: space-between; color: #bcc1c9; }
+  .knob-lbl b { color: var(--accent); font-family: ui-monospace, monospace; font-weight: 500; }
+  .knob-row input[type=range] { width: 100%; height: 3px; accent-color: var(--accent); cursor: pointer; }
+
+  .dsl-box {
+    width: 100%; min-height: 76px; background: #121315; color: #a8c7fa;
+    border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px;
+    font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.5; resize: vertical;
+  }
+  .detail-foot {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px;
+  }
+  .meter-strip { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--muted); }
+  .meter-strip span b { color: var(--text); font-weight: 500; }
+
+  /* Loading pulse */
+  .thinking-row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13.5px; padding: 6px 0; }
+  .spinner {
+    width: 15px; height: 15px; border: 2px solid rgba(138,180,248,0.25);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 0.75s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Sticky Bottom Composer (Gemini Style) */
+  .composer-wrap {
+    flex-shrink: 0; padding: 8px 16px 14px;
+    background: linear-gradient(180deg, rgba(19,19,20,0) 0%, var(--bg) 28%);
+  }
+  .composer-inner { max-width: 780px; margin: 0 auto; }
+  .composer {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 26px; padding: 8px 10px 8px 14px;
+    display: flex; align-items: flex-end; gap: 8px;
+    transition: border-color 0.15s;
+  }
+  .composer:focus-within { border-color: #4d515a; }
+  .composer textarea {
+    flex: 1; background: transparent; border: none; color: var(--text);
+    font-family: inherit; font-size: 14.5px; line-height: 1.5;
+    resize: none; outline: none; max-height: 140px; padding: 6px 0;
+  }
+  .composer textarea::placeholder { color: var(--muted); }
+  .send-btn {
+    width: 36px; height: 36px; border-radius: 50%; border: none; flex-shrink: 0;
+    background: var(--accent); color: #0e131f; font-size: 16px; font-weight: 700;
+    display: grid; place-items: center; cursor: pointer; transition: opacity 0.15s;
+  }
+  .send-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .composer-hint {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 5px 14px 0; font-size: 11.5px; color: var(--muted);
+  }
+  .iter-badge { color: var(--accent); }
+
+  /* Settings Modal */
+  .modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 60;
+    align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--sidebar); border: 1px solid var(--border); border-radius: 16px;
+    padding: 18px; width: 100%; max-width: 440px;
+  }
+  .modal h3 { margin: 0 0 12px; font-size: 15px; }
+  .modal label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .modal input[type=text], .modal input[type=range] {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 10px; font-size: 13px;
+  }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .btn-primary {
+    background: var(--accent); color: #0e131f; border: none; border-radius: 999px;
+    padding: 7px 16px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .btn-live-on {
+    background: #81c995; color: #0b1c11; border: none; border-radius: 999px;
+    padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .btn-live-stop {
+    background: #f28b82; color: #2b0d0b; border: none; border-radius: 999px;
+    padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .live-modal { max-width: 520px; }
+  .live-stats {
+    display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+  }
+  .live-pill {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 999px;
+    padding: 3px 10px; font-size: 11.5px; color: var(--muted);
+  }
+  .live-pill b { color: var(--text); font-weight: 500; }
+  .live-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+  .live-select {
+    flex: 1; min-width: 170px; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; font-size: 12.5px;
+  }
+  .vu-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+  .vu-box { font-size: 11px; color: var(--muted); }
+  .vu-track { height: 7px; background: #141517; border-radius: 999px; overflow: hidden; margin-top: 4px; border: 1px solid var(--border); }
+  .vu-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #81c995, #fdd663, #f28b82); transition: width 0.05s linear; }
+  .live-knobs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 10px; }
+  .live-knob label { margin: 0 0 4px; display: flex; justify-content: space-between; font-size: 12px; color: #cfd5df; }
+  .live-knob input[type=range] { padding: 0; height: 4px; accent-color: var(--accent); border: none; }
+  .subtle-btn.baked { border-color: rgba(129,201,149,0.5); color: var(--ok); }
+  .toast {
+    position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 70;
+    background: #2b2d30; color: #fff; border: 1px solid var(--border);
+    padding: 8px 16px; border-radius: 999px; font-size: 12.5px; display: none;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+  }
+
+  /* Responsive Mobile Drawer */
+  @media (max-width: 768px) {
+    .sidebar { position: fixed; left: 0; top: 0; bottom: 0; margin-left: 0 !important; transform: translateX(-100%); }
+    .sidebar.mobile-open { transform: translateX(0); }
+    .backdrop.open { display: block; }
+    .model-tag { display: none; }
+    .di-select { max-width: 150px; font-size: 12px; padding: 5px 9px; }
+    .user-bubble { max-width: 90%; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Sidebar -->
+  <aside id="sidebar" class="sidebar">
+    <div class="sb-top">
+      <button class="new-chat-btn" onclick="createNewSession()">
+        <span style="font-size:17px;line-height:1;">＋</span><span>新建音色对话</span>
+      </button>
+    </div>
+    <div class="sb-label">最近对话</div>
+    <div id="sessionList" class="session-list"></div>
+    <div class="sb-foot">
+      <button class="sb-foot-btn" onclick="openSettings()">
+        <span style="display:flex;align-items:center;gap:8px;overflow:hidden;">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusLabel" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">初始化中…</span>
+        </span>
+        <span>⚙️</span>
+      </button>
+    </div>
+  </aside>
+  <div id="backdrop" class="backdrop" onclick="toggleSidebar(false)"></div>
+
+  <!-- Main Chat Column -->
+  <section class="main">
+    <header class="topbar">
+      <div class="tb-left">
+        <button class="icon-btn" onclick="toggleSidebar()" title="展开/收起会话列表">☰</button>
+        <span class="brand-title">pedaLM</span>
+        <span class="model-tag">Qwen3-0.6B · LV2</span>
+      </div>
+      <div class="tb-right">
+        <select id="diSelect" class="di-select" title="选择当前对话绑定的试听干声 DI" onchange="onDiChange()"></select>
+        <select id="trimSelect" class="di-select" style="max-width:96px;" title="输入电平微调 (Input Trim，消除不同吉他/拾音器电平差异防爆音)" onchange="onTrimChange()">
+          <option value="-9">-9 dB</option>
+          <option value="-6">-6 dB</option>
+          <option value="-3">-3 dB</option>
+          <option value="0" selected>0 dB</option>
+          <option value="3">+3 dB</option>
+          <option value="6">+6 dB</option>
+        </select>
+        <button class="icon-btn" onclick="document.getElementById('fileUpload').click()" title="上传自定义干声 WAV/MP3">📎</button>
+        <input id="fileUpload" type="file" accept="audio/*" style="display:none" onchange="handleCustomUpload(event)"/>
+      </div>
+    </header>
+
+    <div id="chatScroll" class="chat-scroll">
+      <div id="chatInner" class="chat-inner"></div>
+    </div>
+
+    <!-- Sticky Bottom Composer -->
+    <div class="composer-wrap">
+      <div class="composer-inner">
+        <div class="composer">
+          <textarea id="promptInput" rows="1" placeholder="描述你想要的吉他或贝斯音色…" onkeydown="handleKey(event)" oninput="autoGrow(this)"></textarea>
+          <button id="sendBtn" class="send-btn" onclick="sendMessage()" title="发送 (Enter)">↑</button>
+        </div>
+        <div class="composer-hint">
+          <span id="modeHint">首轮 One-Shot 生成，完成后自动进入多轮微调</span>
+          <span id="customDiHint"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Minimal Settings Modal (Generation Parameters Only, Zero Endpoint Exposure) -->
+<div id="settingsModal" class="modal-bg" onclick="if(event.target===this)closeSettings()">
+  <div class="modal">
+    <h3>生成参数设置</h3>
+    <label>采样温度 Temperature：<b id="tempVal">0.0</b>（0.0 最稳定，0.3–0.6 更具创意）</label>
+    <input id="tempSlider" type="range" min="0" max="0.8" step="0.1" value="0" oninput="document.getElementById('tempVal').textContent=this.value"/>
+    <p id="settingsModeNote" style="margin:12px 0 0;font-size:12px;color:var(--muted);line-height:1.55;"></p>
+    <div class="modal-actions">
+      <button class="subtle-btn" onclick="closeSettings()">取消</button>
+      <button class="btn-primary" onclick="saveSettings()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Live Sound-Card Neural Rig Modal -->
+<div id="liveModal" class="modal-bg" onclick="if(event.target===this)closeLiveModal()">
+  <div class="modal live-modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <h3 style="margin:0;">🎸 浏览器实时神经音箱（AudioWorklet · 48kHz）</h3>
+      <button class="icon-btn" style="width:28px;height:28px;font-size:14px;" onclick="closeLiveModal()">✕</button>
+    </div>
+    <div id="liveStats" class="live-stats"></div>
+
+    <div class="live-row">
+      <select id="audioInSelect" class="live-select" onchange="onAudioDeviceChange()"><option value="">默认声卡 / 麦克风（开启后可切换）</option></select>
+      <select id="chanModeSelect" class="live-select" style="flex:0 0 118px;min-width:118px;" onchange="onChanModeChange()">
+        <option value="ch1">Input 1 (左)</option>
+        <option value="ch2">Input 2 (右)</option>
+        <option value="mix">L+R 混合</option>
+      </select>
+    </div>
+
+    <div class="live-row">
+      <button id="liveStartBtn" class="btn-live-on" onclick="toggleLiveSoundCard()">🎙️ 接入声卡实时演奏</button>
+      <button id="liveDiBtn" class="subtle-btn" onclick="toggleLiveDiTest()">▶ 用干声试听烘培音色</button>
+      <button id="liveBypassBtn" class="subtle-btn" onclick="toggleLiveBypass()">Bypass: 关</button>
+    </div>
+
+    <div class="vu-wrap">
+      <div class="vu-box">输入电平 (Input)<div class="vu-track"><div id="vuIn" class="vu-fill"></div></div></div>
+      <div class="vu-box">输出电平 (Baked Wet)<div class="vu-track"><div id="vuOut" class="vu-fill"></div></div></div>
+    </div>
+
+    <div class="live-knobs">
+      <div class="live-knob">
+        <label><span>输入增益 (Input)</span><b id="lgInVal">0 dB</b></label>
+        <input id="lgIn" type="range" min="-12" max="18" step="1" value="0" oninput="onLiveKnob()"/>
+      </div>
+      <div class="live-knob">
+        <label><span>输出音量 (Output)</span><b id="lgOutVal">85%</b></label>
+        <input id="lgOut" type="range" min="0" max="150" step="5" value="85" oninput="onLiveKnob()"/>
+      </div>
+      <div class="live-knob">
+        <label><span>噪声门 (Gate)</span><b id="lgGateVal">关</b></label>
+        <input id="lgGate" type="range" min="-80" max="-25" step="1" value="-80" oninput="onLiveKnob()"/>
+      </div>
+      <div class="live-knob" id="lgRevWrap">
+        <label><span>混响比例 (Reverb IR)</span><b id="lgRevVal">100%</b></label>
+        <input id="lgRev" type="range" min="0" max="150" step="5" value="100" oninput="onLiveKnob()"/>
+      </div>
+    </div>
+
+    <div class="modal-actions" style="justify-content:space-between;align-items:center;">
+      <span id="liveLatHint" style="font-size:11.5px;color:var(--muted);">建议佩戴耳机以防麦克风/音箱啸叫</span>
+      <button class="subtle-btn" onclick="downloadTonePack()">⬇️ 导出 .tonepack.json</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<audio id="globalAudio" preload="auto"></audio>
+
+<script src="demo_presets.js"></script>
+<script src="live_engine.js"></script>
+<script>
+const STORAGE_SESSIONS = "pedalm_sessions_v1";
+const STORAGE_ACTIVE = "pedalm_active_session_v1";
+const IS_STATIC_HOST = (
+  window.location.protocol === "file:" ||
+  window.location.hostname.endsWith(".github.io") ||
+  window.location.hostname === "github.io"
+);
+
+const DEFAULT_DIS = [
+  { key: "rock_strat", label: "吉他 · 摇滚节奏" },
+  { key: "funk_strat", label: "吉他 · 放克切音" },
+  { key: "gibson_jazz", label: "吉他 · 温暖爵士" },
+  { key: "gibson_chug", label: "吉他 · 重型闷音" },
+  { key: "gibson_solo", label: "吉他 · 主音独奏" },
+  { key: "finger_bass", label: "贝斯 · 指弹律动" },
+  { key: "slap_bass", label: "贝斯 · 放克拍弦" },
+  { key: "probe_strat", label: "单线圈综合 DI" },
+  { key: "probe_gibson", label: "双线圈综合 DI" },
+  { key: "probe_bass", label: "电贝斯综合 DI" }
+];
+
+// Keep minimal (just 3 clean starter ideas for empty screen)
+const STARTERS = [
+  { di: "rock_strat", text: "来个温暖的英式轻过载清音，带一点房间混响" },
+  { di: "gibson_chug", text: "紧实凶猛的现代金属闷音，干爽贴脸不要混响" },
+  { di: "finger_bass", text: "厚实有弹性的指弹贝斯，带轻微暖管颗粒感" }
+];
+
+let backendOnline = false;
+let temperature = 0.0;
+let isGenerating = false;
+let allDisList = [...DEFAULT_DIS];
+
+// Per-session custom DI audio & runtime caches (not persisted to localStorage to avoid 5MB quota overflow)
+const sessionCustomDi = {}; // sessId -> { b64, name }
+const audioCache = {};      // msgId -> { sig, dry, before, wet }
+const bakedCache = {};      // msgId -> tonepack object
+let liveModalMsgId = null;
+let vuRafId = null;
+let sessions = [];
+let activeSessionId = null;
+
+function getDiLabelByKey(key) {
+  const f = allDisList.find(d => d.key === key);
+  return f ? f.label : (key || "rock_strat");
+}
+
+function getSessionAudition(sess) {
+  const s = sess || getActiveSession();
+  const diKey = (s && s.di_key) || "rock_strat";
+  const trimDb = Number((s && s.input_trim_db) || 0);
+  const cust = s ? sessionCustomDi[s.id] : null;
+  const customB64 = cust ? cust.b64 : null;
+  const customName = cust ? cust.name : "";
+  const trimTag = trimDb !== 0 ? ` (${trimDb > 0 ? "+" : ""}${trimDb}dB)` : "";
+  const diLabel = (customName ? `自定义: ${customName}` : getDiLabelByKey(diKey)) + trimTag;
+  const cacheSig = (customB64 ? `custom:${customName}:${customB64.length}` : `di:${diKey}`) + `:trim=${trimDb}`;
+  return { diKey, trimDb, customB64, customName, diLabel, cacheSig };
+}
+
+// Global single-player state
+const gAudio = document.getElementById("globalAudio");
+let playingMsgId = null;
+let playingTrack = "wet"; // 'wet' | 'dry' | 'before'
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function esc(s) { return String(s || "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function fmtTime(sec) {
+  if (!isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  return `${m}:${s < 10 ? "0" : ""}${s}`;
+}
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(window._tToast);
+  window._tToast = setTimeout(() => { el.style.display = "none"; }, 2800);
+}
+
+function purgeLegacyEndpointStorage() {
+  try { localStorage.removeItem("guitar_lv2_api_url"); } catch {}
+}
+
+function loadSessions() {
+  try {
+    const raw = localStorage.getItem(STORAGE_SESSIONS) || localStorage.getItem("amplm_sessions_v1") || "[]";
+    sessions = JSON.parse(raw);
+  } catch { sessions = []; }
+  activeSessionId = localStorage.getItem(STORAGE_ACTIVE) || localStorage.getItem("amplm_active_session_v1");
+  if (!sessions.length) {
+    createNewSession(true);
+  } else if (!sessions.some(s => s.id === activeSessionId)) {
+    activeSessionId = sessions[0].id;
+  }
+}
+
+function saveSessions() {
+  try {
+    // Strip heavy audio blobs if any ever existed; keep lightweight metadata
+    localStorage.setItem(STORAGE_SESSIONS, JSON.stringify(sessions.slice(0, 30)));
+    localStorage.setItem(STORAGE_ACTIVE, activeSessionId || "");
+  } catch (e) { console.warn("localStorage save skipped:", e); }
+}
+
+function getActiveSession() {
+  return sessions.find(s => s.id === activeSessionId) || sessions[0];
+}
+
+function getLatestDslInSession(sess) {
+  for (let i = sess.messages.length - 1; i >= 0; i--) {
+    const m = sess.messages[i];
+    if (m.role === "assistant" && m.ok && m.dsl) return m.dsl;
+  }
+  return "";
+}
+
+function createNewSession(silent = false) {
+  stopPlayback();
+  const s = {
+    id: uid(),
+    title: "新音色对话",
+    di_key: document.getElementById("diSelect").value || "rock_strat",
+    input_trim_db: 0,
+    updated_at: Date.now(),
+    messages: []
+  };
+  sessions.unshift(s);
+  activeSessionId = s.id;
+  syncDiControlsToSession(s);
+  saveSessions();
+  renderSidebar();
+  renderChat();
+  updateComposerHint();
+  if (!silent && window.innerWidth <= 768) toggleSidebar(false);
+  document.getElementById("promptInput").focus();
+}
+
+function syncDiControlsToSession(sess) {
+  if (!sess) return;
+  const sel = document.getElementById("diSelect");
+  const want = sess.di_key || "rock_strat";
+  if ([...sel.options].some(o => o.value === want)) sel.value = want;
+  const tSel = document.getElementById("trimSelect");
+  if (tSel) tSel.value = String(Number(sess.input_trim_db || 0));
+  document.getElementById("fileUpload").value = "";
+}
+
+function selectSession(id) {
+  if (id === activeSessionId) { if (window.innerWidth <= 768) toggleSidebar(false); return; }
+  stopPlayback();
+  activeSessionId = id;
+  const sess = getActiveSession();
+  syncDiControlsToSession(sess);
+  saveSessions();
+  renderSidebar();
+  renderChat();
+  updateComposerHint();
+  if (window.innerWidth <= 768) toggleSidebar(false);
+  // If switching to a session whose messages don't have audio cached for its bound DI, refresh them cleanly
+  if (sess && backendOnline) {
+    const aud = getSessionAudition(sess);
+    const needRefresh = sess.messages.some(m =>
+      m.role === "assistant" && m.ok && m.dsl && !m.is_offline_demo && (!audioCache[m.id] || audioCache[m.id].sig !== aud.cacheSig)
+    );
+    if (needRefresh) refreshSessionAudioDocks(sess, true);
+  }
+}
+
+function deleteSession(ev, id) {
+  ev.stopPropagation();
+  delete sessionCustomDi[id];
+  const wasActive = activeSessionId === id;
+  if (wasActive) stopPlayback();
+  sessions = sessions.filter(s => s.id !== id);
+  if (!sessions.length) {
+    createNewSession(true);
+    return;
+  }
+  if (wasActive) activeSessionId = sessions[0].id;
+  syncDiControlsToSession(getActiveSession());
+  saveSessions();
+  renderSidebar();
+  renderChat();
+  updateComposerHint();
+}
+
+function toggleSidebar(force) {
+  const sb = document.getElementById("sidebar");
+  const bd = document.getElementById("backdrop");
+  if (window.innerWidth <= 768) {
+    const open = typeof force === "boolean" ? force : !sb.classList.contains("mobile-open");
+    sb.classList.toggle("mobile-open", open);
+    bd.classList.toggle("open", open);
+  } else {
+    sb.classList.toggle("collapsed");
+  }
+}
+
+function populateDis(list) {
+  allDisList = list && list.length ? list : [...DEFAULT_DIS];
+  const sel = document.getElementById("diSelect");
+  const sess = getActiveSession();
+  const want = (sess && sess.di_key) || sel.value || "rock_strat";
+  sel.innerHTML = allDisList.map(d => `<option value="${esc(d.key)}">${esc(d.label)}</option>`).join("");
+  if (allDisList.some(d => d.key === want)) sel.value = want;
+}
+
+async function onDiChange() {
+  const sess = getActiveSession();
+  if (!sess) return;
+  const newKey = document.getElementById("diSelect").value;
+  sess.di_key = newKey;
+  // Selecting a built-in DI clears any uploaded custom DI bound to this session
+  if (sessionCustomDi[sess.id]) delete sessionCustomDi[sess.id];
+  saveSessions();
+  renderSidebar();
+  updateComposerHint();
+  await refreshSessionAudioDocks(sess, false);
+}
+
+async function onTrimChange() {
+  const sess = getActiveSession();
+  if (!sess) return;
+  sess.input_trim_db = Number(document.getElementById("trimSelect").value || 0);
+  saveSessions();
+  renderSidebar();
+  updateComposerHint();
+  await refreshSessionAudioDocks(sess, false);
+}
+
+function handleCustomUpload(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  if (f.size > 10 * 1024 * 1024) { toast("音频不能超过 10MB"); return; }
+  const sess = getActiveSession();
+  if (!sess) return;
+  const rd = new FileReader();
+  rd.onload = async () => {
+    sessionCustomDi[sess.id] = { b64: rd.result, name: f.name };
+    renderSidebar();
+    updateComposerHint();
+    toast("已绑定到当前对话并重渲染：" + f.name);
+    await refreshSessionAudioDocks(sess, false);
+  };
+  rd.readAsDataURL(f);
+}
+
+async function clearCustomDi() {
+  const sess = getActiveSession();
+  if (!sess) return;
+  delete sessionCustomDi[sess.id];
+  document.getElementById("fileUpload").value = "";
+  renderSidebar();
+  updateComposerHint();
+  await refreshSessionAudioDocks(sess, false);
+}
+
+async function refreshSessionAudioDocks(sess, silentToast = false) {
+  if (!sess) return;
+  const targets = sess.messages.filter(m => m.role === "assistant" && m.ok && m.dsl && !m.is_offline_demo);
+  const aud = getSessionAudition(sess);
+  if (!targets.length) return;
+  if (!backendOnline) {
+    if (!silentToast) toast("当前为静态演示模式，实时重渲染需在本地自部署后端");
+    return;
+  }
+
+  stopPlayback();
+  const epoch = (sess._renderEpoch || 0) + 1;
+  sess._renderEpoch = epoch;
+
+  // Immediately show refreshing state on every audio dock in this session
+  targets.forEach(m => {
+    m.di_key = aud.diKey;
+    m.di_label = aud.diLabel;
+    m.reRendering = true;
+    delete audioCache[m.id];
+    delete bakedCache[m.id];
+  });
+  if (activeSessionId === sess.id) renderChat(true);
+
+  let okCount = 0;
+  await Promise.all(targets.map(async (m) => {
+    try {
+      const r = await fetch("/api/render_dsl", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dsl: m.dsl, di_key: aud.diKey, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 }),
+      });
+      const d = await r.json();
+      if (sess._renderEpoch !== epoch) return; // superseded by newer switch
+      if (!d.ok) throw new Error(d.error || "LV2 渲染失败");
+
+      const entry = { sig: aud.cacheSig, dry: d.dry_audio_b64, wet: d.wet_audio_b64, before: null };
+      if (m.is_edit && m.prev_dsl) {
+        try {
+          const rb = await fetch("/api/render_dsl", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ dsl: m.prev_dsl, di_key: aud.diKey, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 }),
+          });
+          const db = await rb.json();
+          if (db.ok) entry.before = db.wet_audio_b64;
+        } catch {}
+      }
+      audioCache[m.id] = entry;
+      m.meters = d.meters;
+      m.render_ms = d.render_ms;
+      m.di_key = aud.diKey;
+      m.di_label = aud.diLabel;
+      okCount++;
+    } catch (e) {
+      console.warn("Re-render failed for", m.id, e);
+    } finally {
+      if (sess._renderEpoch === epoch) m.reRendering = false;
+    }
+  }));
+
+  if (sess._renderEpoch !== epoch) return;
+  saveSessions();
+  if (activeSessionId === sess.id) {
+    renderChat(true);
+    if (!silentToast && okCount > 0) toast(`已切换试听干声「${aud.diLabel}」并实时刷新 ${okCount} 个音频框`);
+  }
+}
+
+function updateComposerHint() {
+  const sess = getActiveSession();
+  const aud = getSessionAudition(sess);
+  const hasDsl = sess && !!getLatestDslInSession(sess);
+  const inp = document.getElementById("promptInput");
+  const hint = document.getElementById("modeHint");
+  if (!backendOnline) {
+    inp.placeholder = "静态演示模式：点击上方预设直接试听（实时生成需本地部署后端）";
+    hint.textContent = "公开静态演示界面 · 不连接任何外部推理地址";
+  } else if (hasDsl) {
+    inp.placeholder = "继续微调当前音色，例如：低频收紧一点、混响淡些、加点过载颗粒…";
+    hint.innerHTML = `<span class="iter-badge">● 迭代微调模式</span> · 基于上一轮效果器链持续编辑`;
+  } else {
+    inp.placeholder = "描述你想要的吉他或贝斯音色…";
+    hint.textContent = "首轮 One-Shot 生成，完成后自动进入多轮微调";
+  }
+  const ch = document.getElementById("customDiHint");
+  ch.innerHTML = aud.customName
+    ? `当前会话干声: ${esc(aud.customName)} <a href="#" style="color:var(--err);text-decoration:none;" onclick="event.preventDefault();clearCustomDi()">✕</a>`
+    : `当前会话干声: ${esc(aud.diLabel)}`;
+}
+
+function autoGrow(el) {
+  el.style.height = "auto";
+  el.style.height = Math.min(el.scrollHeight, 140) + "px";
+}
+
+function handleKey(e) {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+function useStarter(idx) {
+  const st = STARTERS[idx];
+  if (!st) return;
+  const sess = getActiveSession();
+  const sel = document.getElementById("diSelect");
+  if ([...sel.options].some(o => o.value === st.di)) {
+    sel.value = st.di;
+    if (sess) { sess.di_key = st.di; delete sessionCustomDi[sess.id]; saveSessions(); }
+    renderSidebar();
+    updateComposerHint();
+  }
+  const inp = document.getElementById("promptInput");
+  inp.value = st.text;
+  autoGrow(inp);
+  sendMessage();
+}
+
+function useOfflineDemo(idx) {
+  const demos = Array.isArray(window.OFFLINE_DEMOS) ? window.OFFLINE_DEMOS : [];
+  const demo = demos[idx];
+  if (!demo) return;
+  const sess = getActiveSession();
+  if (!sess) return;
+  const diKey = demo.di_key || "rock_strat";
+  const diLabel = getDiLabelByKey(diKey);
+  if (!sess.messages.length) {
+    sess.title = demo.title || (demo.prompt.slice(0, 18) + "…");
+  }
+  sess.di_key = diKey;
+  sess.updated_at = Date.now();
+  const userMsg = { id: uid(), role: "user", text: demo.prompt, is_edit: false, di_key: diKey, di_label: diLabel };
+  const asstId = uid();
+  const asstMsg = {
+    id: asstId,
+    role: "assistant",
+    loading: false,
+    ok: true,
+    is_edit: false,
+    is_offline_demo: true,
+    offline_dry: demo.dry_mp3,
+    offline_wet: demo.wet_mp3,
+    think: demo.think || "",
+    dsl: demo.dsl || "",
+    ui_blocks: demo.ui_blocks || [],
+    meters: demo.meters || null,
+    di_key: diKey,
+    di_label: diLabel,
+    activeTrack: "wet",
+    detailsOpen: false,
+  };
+  sess.messages.push(userMsg, asstMsg);
+  audioCache[asstId] = { sig: "offline", dry: demo.dry_mp3, wet: demo.wet_mp3, before: null };
+  syncDiControlsToSession(sess);
+  saveSessions();
+  renderSidebar();
+  renderChat();
+  updateComposerHint();
+}
+
+async function checkHealth() {
+  const dot = document.getElementById("statusDot");
+  const lbl = document.getElementById("statusLabel");
+  if (IS_STATIC_HOST) {
+    backendOnline = false;
+    dot.className = "dot";
+    lbl.textContent = "静态演示模式（离线试听）";
+    populateDis(DEFAULT_DIS);
+    renderChat();
+    updateComposerHint();
+    return;
+  }
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 5000);
+    const r = await fetch("/api/health", { signal: ctrl.signal });
+    clearTimeout(t);
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error();
+    backendOnline = true;
+    dot.className = "dot online";
+    lbl.textContent = "同源推理服务在线";
+    try {
+      const rd = await fetch("/api/dis");
+      const dd = await rd.json();
+      if (dd.dis && dd.dis.length) populateDis(dd.dis);
+    } catch {}
+    renderSidebar();
+    renderChat();
+    updateComposerHint();
+    const curSess = getActiveSession();
+    if (curSess && curSess.messages.some(m => m.role === "assistant" && m.ok && m.dsl && !m.is_offline_demo && !audioCache[m.id])) {
+      refreshSessionAudioDocks(curSess, true);
+    }
+  } catch {
+    backendOnline = false;
+    dot.className = "dot";
+    lbl.textContent = "静态演示模式（离线试听）";
+    populateDis(DEFAULT_DIS);
+    renderChat();
+    updateComposerHint();
+  }
+}
+
+function openSettings() {
+  document.getElementById("tempSlider").value = temperature;
+  document.getElementById("tempVal").textContent = temperature;
+  document.getElementById("settingsModeNote").textContent = backendOnline
+    ? "当前已通过同源方式连接本地/自部署推理服务，前端不暴露任何外部后端地址。"
+    : "当前为公开静态演示模式，仅展示预渲染 LV2 音色案例。如需完整实时生成与多轮微调，请按仓库 README 在本地部署推理后端。";
+  document.getElementById("settingsModal").classList.add("open");
+}
+function closeSettings() { document.getElementById("settingsModal").classList.remove("open"); }
+function saveSettings() {
+  temperature = parseFloat(document.getElementById("tempSlider").value || "0");
+  closeSettings();
+  toast(`采样温度已设为 ${temperature}`);
+}
+
+function renderSidebar() {
+  const list = document.getElementById("sessionList");
+  list.innerHTML = sessions.map(s => {
+    const aud = getSessionAudition(s);
+    return `<div class="session-item ${s.id === activeSessionId ? 'active' : ''}" onclick="selectSession('${s.id}')" title="${esc(s.title)} · ${esc(aud.diLabel)}">
+      <div style="flex:1;min-width:0;">
+        <div class="session-title">${esc(s.title)}</div>
+        <div style="font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎵 ${esc(aud.diLabel)}</div>
+      </div>
+      <button class="session-del" onclick="deleteSession(event, '${s.id}')" title="删除对话">✕</button>
+    </div>`;
+  }).join("");
+}
+
+function renderChat(preserveScroll = false) {
+  const sc = document.getElementById("chatScroll");
+  const prevTop = sc ? sc.scrollTop : 0;
+  const sess = getActiveSession();
+  const box = document.getElementById("chatInner");
+  if (!sess || !sess.messages.length) {
+    const demos = Array.isArray(window.OFFLINE_DEMOS) ? window.OFFLINE_DEMOS : [];
+    const pillsHtml = backendOnline
+      ? STARTERS.map((s, i) => `<button class="quick-pill" onclick="useStarter(${i})">${esc(s.text)}</button>`).join("")
+      : demos.map((d, i) => `<button class="quick-pill" onclick="useOfflineDemo(${i})">${esc(d.title)} · ${esc(d.tag)}</button>`).join("");
+    const subtitle = backendOnline
+      ? "输入自然语言需求即可一步生成真实 LV2 效果器链并试听，随后在下方继续对话即可迭代微调。"
+      : "当前为公开静态演示界面，点击下方案例可直接试听真实 LV2 渲染的 Dry / Wet 对比音频与推演过程；如需实时生成请按 README 本地部署后端。";
+    box.innerHTML = `
+      <div class="welcome">
+        <h2>今天想要什么吉他或贝斯音色？</h2>
+        <p>${subtitle}</p>
+        <div class="quick-row">
+          ${pillsHtml}
+        </div>
+      </div>`;
+    return;
+  }
+  box.innerHTML = sess.messages.map(renderMessageHtml).join("");
+  if (preserveScroll && sc) sc.scrollTop = prevTop;
+  else scrollToBottom();
+}
+
+function renderMessageHtml(m) {
+  if (m.role === "user") {
+    return `<div class="msg user">
+      <div class="user-bubble">${esc(m.text)}</div>
+      <div class="user-meta">${m.is_edit ? '多轮微调' : 'One-Shot 生成'} · ${esc(m.di_label || m.di_key || '')}</div>
+    </div>`;
+  }
+  if (m.loading) {
+    return `<div class="msg assistant" id="msg_${m.id}">
+      <div class="asst-wrap">
+        <div class="asst-avatar">🎸</div>
+        <div class="asst-body">
+          <div class="thinking-row"><span class="spinner"></span><span>正在思考信号流并渲染真实 LV2 音频…</span></div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  const isPlayingThis = playingMsgId === m.id && !gAudio.paused;
+  const activeTr = playingMsgId === m.id ? playingTrack : (m.activeTrack || "wet");
+  const chainStr = (m.ui_blocks || []).map(b => b.plugin).join(" → ") || "LV2 效果器链";
+  const drawerOpen = !!m.detailsOpen;
+  const grpMap = { amp_cab_sim: "amp_cab_sim", stompbox_drive: "stompbox_drive", dynamics_eq_filter: "dynamics_eq_filter", ambient_mod_fx: "ambient_mod_fx" };
+
+  const rackHtml = (m.ui_blocks || []).map((b, bi) => {
+    const setP = (b.params || []).filter(p => p.is_set);
+    const restP = (b.params || []).filter(p => !p.is_set);
+    const shown = [...setP, ...restP.slice(0, Math.max(0, 5 - setP.length))];
+    const knobs = shown.map((p, pi) => {
+      const span = Math.max(1e-4, p.max - p.min);
+      const step = span <= 2 ? 0.01 : (span <= 30 ? 0.1 : 1);
+      return `<div class="knob-row">
+        <div class="knob-lbl"><span>${esc(p.symbol)}</span><b id="kv_${m.id}_${bi}_${pi}">${p.value}</b></div>
+        <input type="range" min="${p.min}" max="${p.max}" step="${step}" value="${p.value}"
+          oninput="onKnobChange('${m.id}', ${bi}, '${esc(p.symbol)}', this.value, 'kv_${m.id}_${bi}_${pi}')"/>
+      </div>`;
+    }).join("");
+    return `<div class="pedal-card grp-${grpMap[b.group] || ''}">
+      <div class="pedal-title">${esc(b.plugin)}</div>
+      ${knobs || `<div style="font-size:11px;color:var(--muted);">(无旋钮参数)</div>`}
+    </div>`;
+  }).join("");
+
+  const metersHtml = m.meters ? `
+    <div class="meter-strip">
+      <span>质心 <b>${m.meters.centroid_hz}Hz</b></span>
+      <span>Crest <b>${m.meters.crest_db}dB</b></span>
+      <span>尾音比 <b>${m.meters.tail_vs_body_db}dB</b></span>
+      <span>宽度 <b>${m.meters.stereo_width}</b></span>
+      ${m.gen_ms != null ? `<span>耗时 <b>${(m.gen_ms/1000).toFixed(1)}s + ${m.render_ms}ms</b></span>` : ''}
+    </div>` : "";
+
+  const sessAud = getSessionAudition(getActiveSession());
+  const dockDiLabel = m.di_label || sessAud.diLabel;
+  const audioDock = m.ok ? `
+    <div class="audio-dock">
+      <div class="dock-top">
+        <div class="play-row">
+          <button class="play-btn" id="pbtn_${m.id}" ${m.reRendering ? 'disabled' : ''} onclick="togglePlay('${m.id}')">${m.reRendering ? '…' : (isPlayingThis ? '❚❚' : '▶')}</button>
+          <div class="prog-wrap">
+            ${m.reRendering
+              ? `<div style="font-size:12px;color:var(--accent);display:flex;align-items:center;gap:6px;"><span class="spinner" style="width:12px;height:12px;"></span>正在用「${esc(dockDiLabel)}」实时重渲染 LV2…</div>`
+              : `<div class="prog-bar" onclick="seekAudio(event, '${m.id}')"><div class="prog-fill" id="pfill_${m.id}"></div></div>
+                 <div class="time-row"><span id="tcur_${m.id}">0:00</span><span style="color:var(--muted);font-family:inherit;">🎵 ${esc(dockDiLabel)}</span><span id="tdur_${m.id}">--:--</span></div>`}
+          </div>
+        </div>
+        <div class="ab-pills">
+          <button class="${activeTr==='dry'?'active':''}" ${m.reRendering?'disabled':''} onclick="switchTrack('${m.id}','dry')">Dry</button>
+          ${m.is_edit ? `<button class="${activeTr==='before'?'active':''}" ${m.reRendering?'disabled':''} onclick="switchTrack('${m.id}','before')">Before</button>` : ''}
+          <button class="${activeTr==='wet'?'active':''}" ${m.reRendering?'disabled':''} onclick="switchTrack('${m.id}','wet')">Wet</button>
+        </div>
+      </div>
+
+      <div class="dock-actions">
+        <div class="chain-summary" title="${esc(chainStr)}">🎛️ ${esc(chainStr)}</div>
+        <div class="dock-btns">
+          ${backendOnline ? `<button class="subtle-btn ${bakedCache[m.id]?'baked':''}" id="bakebtn_${m.id}" onclick="bakeAndOpenLive('${m.id}')" title="在后端将此音色烘培为轻量实时模型并接入本地声卡演奏">${bakedCache[m.id] ? `🎸 声卡实弹 (ESR ${bakedCache[m.id].metrics.val_esr_pct}%)` : '🎙️ 烘培实弹'}</button>` : ''}
+          <button class="subtle-btn" onclick="downloadMsgAudio('${m.id}')" title="下载当前 Wet MP3">⬇️</button>
+          <button class="subtle-btn ${drawerOpen?'open':''}" onclick="toggleDetails('${m.id}')">${drawerOpen ? '收起细节 ▲' : '效果器链 ▼'}</button>
+        </div>
+      </div>
+
+      <div class="details-drawer ${drawerOpen?'open':''}" id="det_${m.id}">
+        <div class="rack">${rackHtml}</div>
+        <textarea class="dsl-box" id="dsl_${m.id}" spellcheck="false" ${backendOnline ? '' : 'readonly'}>${esc(m.dsl)}</textarea>
+        <div class="detail-foot">
+          ${metersHtml}
+          ${backendOnline ? `<button class="subtle-btn" id="rbtn_${m.id}" onclick="reRenderMsg('${m.id}')">⚡ 应用旋钮/代码并重渲染</button>` : `<span style="font-size:11.5px;color:var(--muted);">离线展示模式（只读）</span>`}
+        </div>
+      </div>
+    </div>` : `<div class="err-box">生成或渲染失败：${esc(m.error || '未知错误')}</div>`;
+
+  return `<div class="msg assistant" id="msg_${m.id}">
+    <div class="asst-wrap">
+      <div class="asst-avatar">🎸</div>
+      <div class="asst-body">
+        ${m.think ? `<div class="cot-text">${esc(m.think)}</div>` : ''}
+        ${audioDock}
+      </div>
+    </div>
+  </div>`;
+}
+
+function scrollToBottom() {
+  const sc = document.getElementById("chatScroll");
+  requestAnimationFrame(() => { sc.scrollTop = sc.scrollHeight; });
+}
+
+async function sendMessage() {
+  if (isGenerating) return;
+  const inp = document.getElementById("promptInput");
+  const text = inp.value.trim();
+  if (!text) return;
+  if (!backendOnline) {
+    toast("当前为公开静态演示模式，可点击示例试听；实时生成请按 README 本地部署后端");
+    return;
+  }
+
+  const sess = getActiveSession();
+  const prevDsl = getLatestDslInSession(sess);
+  const isEdit = !!prevDsl;
+  const aud = getSessionAudition(sess);
+  const diKey = aud.diKey;
+  const diLabel = aud.diLabel;
+
+  if (!sess.messages.length) {
+    sess.title = text.length > 18 ? text.slice(0, 18) + "…" : text;
+  }
+  sess.di_key = diKey;
+  sess.updated_at = Date.now();
+
+  const userMsg = { id: uid(), role: "user", text, is_edit: isEdit, di_key: diKey, di_label: diLabel };
+  const asstId = uid();
+  const pendingMsg = { id: asstId, role: "assistant", loading: true, is_edit: isEdit, di_key: diKey, di_label: diLabel };
+  sess.messages.push(userMsg, pendingMsg);
+
+  inp.value = "";
+  autoGrow(inp);
+  isGenerating = true;
+  document.getElementById("sendBtn").disabled = true;
+  renderSidebar();
+  renderChat();
+
+  try {
+    const endpoint = isEdit ? "/api/edit" : "/api/generate";
+    const payload = isEdit
+      ? { prev_dsl: prevDsl, followup: text, di_key: diKey, temperature, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 }
+      : { prompt: text, di_key: diKey, temperature, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 };
+
+    const r = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || "HTTP " + r.status);
+
+    Object.assign(pendingMsg, {
+      loading: false,
+      ok: !!d.ok,
+      error: d.error || null,
+      think: d.think || "",
+      dsl: d.dsl || "",
+      ui_blocks: d.ui_blocks || [],
+      meters: d.meters || null,
+      gen_ms: d.gen_ms,
+      render_ms: d.render_ms,
+      di_key: diKey,
+      di_label: diLabel,
+      prev_dsl: isEdit ? prevDsl : "",
+      activeTrack: "wet",
+      detailsOpen: false,
+    });
+    audioCache[asstId] = {
+      sig: aud.cacheSig,
+      dry: d.dry_audio_b64 || null,
+      before: d.before_audio_b64 || null,
+      wet: d.wet_audio_b64 || null,
+    };
+    saveSessions();
+    renderChat();
+    updateComposerHint();
+  } catch (e) {
+    Object.assign(pendingMsg, { loading: false, ok: false, error: e.message });
+    saveSessions();
+    renderChat();
+  } finally {
+    isGenerating = false;
+    document.getElementById("sendBtn").disabled = false;
+    document.getElementById("promptInput").focus();
+  }
+}
+
+function findMsg(msgId) {
+  const sess = getActiveSession();
+  return sess ? sess.messages.find(m => m.id === msgId) : null;
+}
+
+function toggleDetails(msgId) {
+  const m = findMsg(msgId);
+  if (!m) return;
+  m.detailsOpen = !m.detailsOpen;
+  renderChat(true);
+}
+
+function onKnobChange(msgId, bi, sym, val, lblId) {
+  const m = findMsg(msgId);
+  if (!m) return;
+  const v = Number(val);
+  const el = document.getElementById(lblId);
+  if (el) el.textContent = v;
+  const blk = (m.ui_blocks || [])[bi];
+  if (!blk) return;
+  const p = blk.params.find(x => x.symbol === sym);
+  if (p) { p.value = v; p.is_set = true; }
+  if (!String(m.dsl || "").includes("split:")) {
+    m.dsl = m.ui_blocks.map(b => {
+      const args = b.params
+        .filter(x => x.is_set || Math.abs(x.value - x.default) > 1e-4)
+        .map(x => `${x.symbol}=${Number(x.value.toFixed(4))}`)
+        .join(", ");
+      return `${b.plugin}(${args})`;
+    }).join("\n");
+    const ta = document.getElementById("dsl_" + msgId);
+    if (ta) ta.value = m.dsl;
+  }
+}
+
+async function reRenderMsg(msgId) {
+  const m = findMsg(msgId);
+  if (!m || !backendOnline) { toast("实时重渲染仅在本地/自部署后端模式下可用"); return; }
+  const aud = getSessionAudition(getActiveSession());
+  const ta = document.getElementById("dsl_" + msgId);
+  const dsl = (ta ? ta.value : m.dsl).trim();
+  const btn = document.getElementById("rbtn_" + msgId);
+  if (btn) { btn.disabled = true; btn.textContent = "渲染中…"; }
+  try {
+    const r = await fetch("/api/render_dsl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dsl, di_key: aud.diKey, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 }),
+    });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "LV2 渲染失败");
+    m.dsl = d.dsl;
+    m.ui_blocks = d.ui_blocks || m.ui_blocks;
+    m.meters = d.meters;
+    m.render_ms = d.render_ms;
+    m.di_key = aud.diKey;
+    m.di_label = aud.diLabel;
+    delete bakedCache[msgId];
+    if (playingMsgId === msgId) stopPlayback();
+    audioCache[msgId] = { ...(audioCache[msgId] || {}), sig: aud.cacheSig, dry: d.dry_audio_b64, wet: d.wet_audio_b64 };
+    saveSessions();
+    renderChat(true);
+    toast(`已重渲染 (${d.render_ms}ms)`);
+  } catch (e) {
+    toast("重渲染失败：" + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "⚡ 应用旋钮/代码并重渲染"; }
+  }
+}
+
+async function ensureAudioCached(msgId) {
+  const sess = getActiveSession();
+  const m = findMsg(msgId);
+  if (!m) return null;
+  const aud = getSessionAudition(sess);
+  if (m.is_offline_demo && m.offline_wet) {
+    const entry = { sig: "offline", dry: m.offline_dry || null, wet: m.offline_wet, before: null };
+    audioCache[msgId] = entry;
+    return entry;
+  }
+  if (audioCache[msgId] && audioCache[msgId].wet && audioCache[msgId].sig === aud.cacheSig) {
+    return audioCache[msgId];
+  }
+  if (!backendOnline || !m.dsl) { toast("重播动态渲染历史音频需在本地自部署后端模式下使用"); return null; }
+  m.reRendering = true;
+  m.di_key = aud.diKey;
+  m.di_label = aud.diLabel;
+  renderChat(true);
+  try {
+    const r = await fetch("/api/render_dsl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dsl: m.dsl, di_key: aud.diKey, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 }),
+    });
+    const d = await r.json();
+    if (!d.ok) { toast("音频渲染失败"); return null; }
+    const entry = { sig: aud.cacheSig, dry: d.dry_audio_b64, wet: d.wet_audio_b64, before: null };
+    if (m.is_edit && m.prev_dsl) {
+      try {
+        const rb = await fetch("/api/render_dsl", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dsl: m.prev_dsl, di_key: aud.diKey, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 }),
+        });
+        const db = await rb.json();
+        if (db.ok) entry.before = db.wet_audio_b64;
+      } catch {}
+    }
+    audioCache[msgId] = entry;
+    m.meters = d.meters;
+    m.render_ms = d.render_ms;
+    return entry;
+  } finally {
+    m.reRendering = false;
+    renderChat(true);
+  }
+}
+
+function stopPlayback() {
+  gAudio.pause();
+  gAudio.removeAttribute("src");
+  playingMsgId = null;
+  updatePlayIcons();
+}
+
+function updatePlayIcons() {
+  document.querySelectorAll("[id^='pbtn_']").forEach(btn => {
+    const mid = btn.id.slice(5);
+    btn.textContent = (playingMsgId === mid && !gAudio.paused) ? "❚❚" : "▶";
+  });
+}
+
+async function togglePlay(msgId) {
+  const m = findMsg(msgId);
+  if (!m) return;
+  const track = m.activeTrack || "wet";
+  if (playingMsgId === msgId && playingTrack === track && gAudio.src) {
+    if (gAudio.paused) gAudio.play(); else gAudio.pause();
+    updatePlayIcons();
+    return;
+  }
+  const entry = await ensureAudioCached(msgId);
+  if (!entry) return;
+  const src = entry[track] || entry.wet;
+  if (!src) { toast("该轨道暂不可用"); return; }
+  playingMsgId = msgId;
+  playingTrack = track;
+  gAudio.src = src;
+  gAudio.currentTime = 0;
+  gAudio.play();
+  updatePlayIcons();
+}
+
+async function switchTrack(msgId, track) {
+  const m = findMsg(msgId);
+  if (!m) return;
+  const wasPlayingThis = (playingMsgId === msgId && !gAudio.paused);
+  const keepTime = playingMsgId === msgId ? gAudio.currentTime : 0;
+  m.activeTrack = track;
+  renderChat(true);
+  const entry = await ensureAudioCached(msgId);
+  if (!entry || !entry[track]) return;
+  if (wasPlayingThis || playingMsgId === msgId) {
+    playingMsgId = msgId;
+    playingTrack = track;
+    gAudio.src = entry[track];
+    gAudio.onloadedmetadata = () => {
+      gAudio.currentTime = Math.min(keepTime, gAudio.duration || keepTime);
+      if (wasPlayingThis) gAudio.play();
+      updatePlayIcons();
+    };
+  }
+}
+
+function seekAudio(ev, msgId) {
+  if (playingMsgId !== msgId || !isFinite(gAudio.duration)) return;
+  const rect = ev.currentTarget.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+  gAudio.currentTime = ratio * gAudio.duration;
+}
+
+async function downloadMsgAudio(msgId) {
+  const entry = await ensureAudioCached(msgId);
+  if (!entry || !entry.wet) return;
+  const a = document.createElement("a");
+  a.href = entry.wet;
+  a.download = `pedalm_${msgId}.mp3`;
+  a.click();
+}
+
+gAudio.addEventListener("timeupdate", () => {
+  if (!playingMsgId) return;
+  const fill = document.getElementById("pfill_" + playingMsgId);
+  const cur = document.getElementById("tcur_" + playingMsgId);
+  const dur = document.getElementById("tdur_" + playingMsgId);
+  if (fill && isFinite(gAudio.duration) && gAudio.duration > 0) {
+    fill.style.width = ((gAudio.currentTime / gAudio.duration) * 100).toFixed(1) + "%";
+  }
+  if (cur) cur.textContent = fmtTime(gAudio.currentTime);
+  if (dur && isFinite(gAudio.duration)) dur.textContent = fmtTime(gAudio.duration);
+});
+gAudio.addEventListener("ended", updatePlayIcons);
+gAudio.addEventListener("pause", updatePlayIcons);
+gAudio.addEventListener("play", updatePlayIcons);
+
+// ---- Neural Tone Baker & Browser Sound-Card Live Play ----
+async function bakeAndOpenLive(msgId) {
+  const m = findMsg(msgId);
+  if (!m || !m.dsl) return;
+  const aud = getSessionAudition(getActiveSession());
+  if (!bakedCache[msgId]) {
+    if (!backendOnline) { toast("实时音色烘培仅在本地/自部署后端模式下可用"); return; }
+    const btn = document.getElementById("bakebtn_" + msgId);
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ 神经音色烘培中 (~3s)…"; }
+    try {
+      const r = await fetch("/api/bake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dsl: m.dsl, di_key: aud.diKey, steps: 520 }),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || d.detail || "bake failed");
+      bakedCache[msgId] = d.tonepack;
+      const mt = d.tonepack.metrics;
+      toast(d.cached ? `命中缓存 · ESR ${mt.val_esr_pct}%` : `烘培完成 (${(mt.bake_total_ms/1000).toFixed(1)}s) · 精度 ESR ${mt.val_esr_pct}%`);
+      renderChat(true);
+    } catch (e) {
+      toast("烘培失败：" + e.message);
+      if (btn) { btn.disabled = false; btn.textContent = "🎙️ 烘培实弹"; }
+      return;
+    }
+  }
+  await openLiveModal(msgId);
+}
+
+async function openLiveModal(msgId) {
+  const pack = bakedCache[msgId];
+  if (!pack) return;
+  stopPlayback();
+  liveModalMsgId = msgId;
+  await window.pedaLMLive.loadTonePack(pack);
+  onLiveKnob();
+
+  const mt = pack.metrics || {};
+  const szKb = (JSON.stringify(pack).length / 1024).toFixed(1);
+  document.getElementById("liveStats").innerHTML = `
+    <span class="live-pill">内核: <b>NAM-Nano + FIR512${mt.has_reverb_ir ? ' + Reverb IR' : ''}</b></span>
+    <span class="live-pill">验证 ESR: <b>${mt.val_esr_pct}%</b></span>
+    <span class="live-pill">MR-STFT: <b>${mt.val_mr_stft}</b></span>
+    <span class="live-pill">音色包: <b>${szKb} KB</b></span>
+  `;
+  document.getElementById("lgRevWrap").style.opacity = mt.has_reverb_ir ? "1" : "0.4";
+  document.getElementById("lgRev").disabled = !mt.has_reverb_ir;
+  document.getElementById("liveModal").classList.add("open");
+  await refreshAudioInputs();
+  startVuLoop();
+}
+
+function closeLiveModal() {
+  window.pedaLMLive.stopLiveInput();
+  window.pedaLMLive.stopDiTest();
+  stopVuLoop();
+  updateLiveButtons();
+  document.getElementById("liveModal").classList.remove("open");
+}
+
+async function refreshAudioInputs() {
+  const devs = await window.pedaLMLive.listInputDevices();
+  const sel = document.getElementById("audioInSelect");
+  const prev = sel.value;
+  if (!devs.length) return;
+  sel.innerHTML = `<option value="">系统默认音频输入</option>` + devs.map((d, i) =>
+    `<option value="${esc(d.deviceId)}">${esc(d.label || ('音频输入设备 #' + (i + 1)))}</option>`
+  ).join("");
+  if (devs.some(d => d.deviceId === prev)) sel.value = prev;
+}
+
+function updateLiveButtons() {
+  const sBtn = document.getElementById("liveStartBtn");
+  const dBtn = document.getElementById("liveDiBtn");
+  const bBtn = document.getElementById("liveBypassBtn");
+  if (window.pedaLMLive.liveActive) {
+    sBtn.className = "btn-live-stop"; sBtn.textContent = "⏹ 停止声卡监听";
+  } else {
+    sBtn.className = "btn-live-on"; sBtn.textContent = "🎙️ 接入声卡实时演奏";
+  }
+  dBtn.textContent = window.pedaLMLive.diPlaying ? "⏹ 停止干声试听" : "▶ 用干声试听烘培音色";
+  bBtn.textContent = window.pedaLMLive.bypass ? "Bypass: 开 (干声)" : "Bypass: 关 (湿声)";
+  bBtn.classList.toggle("open", window.pedaLMLive.bypass);
+}
+
+async function toggleLiveSoundCard() {
+  if (window.pedaLMLive.liveActive) {
+    window.pedaLMLive.stopLiveInput();
+    document.getElementById("liveLatHint").textContent = "已停止声卡监听";
+    updateLiveButtons();
+    return;
+  }
+  try {
+    const devId = document.getElementById("audioInSelect").value;
+    const info = await window.pedaLMLive.startLiveInput(devId);
+    await refreshAudioInputs();
+    document.getElementById("liveLatHint").textContent = `实时运行中 · ${info.sampleRate} Hz · 音频引擎延迟约 ${info.latencyMs} ms`;
+    toast("声卡已接入，可以直接弹琴试听！");
+  } catch (e) {
+    toast("无法访问声卡/麦克风：" + e.message);
+  }
+  updateLiveButtons();
+}
+
+async function onAudioDeviceChange() {
+  if (window.pedaLMLive.liveActive) {
+    window.pedaLMLive.stopLiveInput();
+    await toggleLiveSoundCard();
+  }
+}
+
+function onChanModeChange() {
+  window.pedaLMLive.setChannelMode(document.getElementById("chanModeSelect").value);
+}
+
+async function toggleLiveDiTest() {
+  if (window.pedaLMLive.diPlaying) {
+    window.pedaLMLive.stopDiTest();
+    updateLiveButtons();
+    return;
+  }
+  if (!liveModalMsgId) return;
+  const entry = await ensureAudioCached(liveModalMsgId);
+  if (!entry || !entry.dry) { toast("未找到干声音频"); return; }
+  await window.pedaLMLive.playDiThroughBaked(entry.dry, () => updateLiveButtons());
+  updateLiveButtons();
+}
+
+function toggleLiveBypass() {
+  window.pedaLMLive.setBypass(!window.pedaLMLive.bypass);
+  updateLiveButtons();
+}
+
+function onLiveKnob() {
+  const inDb = Number(document.getElementById("lgIn").value);
+  const outP = Number(document.getElementById("lgOut").value);
+  const gateDb = Number(document.getElementById("lgGate").value);
+  const revP = Number(document.getElementById("lgRev").value);
+  document.getElementById("lgInVal").textContent = (inDb > 0 ? "+" : "") + inDb + " dB";
+  document.getElementById("lgOutVal").textContent = outP + "%";
+  document.getElementById("lgGateVal").textContent = gateDb <= -79 ? "关" : (gateDb + " dB");
+  document.getElementById("lgRevVal").textContent = revP + "%";
+  window.pedaLMLive.setInputGainDb(inDb);
+  window.pedaLMLive.setOutputVol(outP / 100);
+  window.pedaLMLive.setGateDb(gateDb);
+  window.pedaLMLive.setReverbMix(revP / 100);
+}
+
+function startVuLoop() {
+  stopVuLoop();
+  const tick = () => {
+    const { inLvl, outLvl } = window.pedaLMLive.getLevels();
+    const ei = document.getElementById("vuIn"), eo = document.getElementById("vuOut");
+    if (ei) ei.style.width = (inLvl * 100).toFixed(1) + "%";
+    if (eo) eo.style.width = (outLvl * 100).toFixed(1) + "%";
+    vuRafId = requestAnimationFrame(tick);
+  };
+  vuRafId = requestAnimationFrame(tick);
+}
+
+function stopVuLoop() {
+  if (vuRafId) { cancelAnimationFrame(vuRafId); vuRafId = null; }
+}
+
+function downloadTonePack() {
+  const pack = bakedCache[liveModalMsgId];
+  if (!pack) return;
+  const blob = new Blob([JSON.stringify(pack)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `pedalm_baked_${liveModalMsgId}.tonepack.json`;
+  a.click();
+}
+
+// Boot
+purgeLegacyEndpointStorage();
+populateDis(DEFAULT_DIS);
+loadSessions();
+renderSidebar();
+renderChat();
+updateComposerHint();
+checkHealth();
+</script>
+</body>
+</html>

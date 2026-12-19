@@ -1,0 +1,624 @@
+#!/usr/bin/env python3
+"""
+pedaLM — Live FastAPI Inference & Real MOD Desktop LV2 DSP Backend.
+
+Serves:
+  - Qwen3-0.6B (SP-Tree Line DSL SFT) on GPU (~0.55s/gen, ~1.3GB VRAM)
+  - Real C/C++ MOD Desktop LV2 DSP Engine (~35ms/render, 124 plugins, serial + parallel SP-Tree DAG)
+  - Strict same-origin serving at `/` by default (zero wildcard CORS, OpenAPI docs disabled unless PEDALM_ENABLE_DOCS=1, optional PEDALM_API_TOKEN auth)
+  - Endpoints:
+      GET  /api/health
+      GET  /api/dis
+      GET  /api/di/{di_key}.mp3
+      POST /api/generate       (Single-turn text -> <think> + SP-DSL + real LV2 Wet/Dry MP3 + meters + interactive knobs)
+      POST /api/edit           (Multi-turn prev_dsl + followup -> updated SP-DSL + Before/After MP3 + meters)
+      POST /api/render_dsl     (Live knob slider / manual SP-DSL tweak -> real LV2 MP3 in ~50ms)
+"""
+
+import base64
+import hmac
+import io
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+import soundfile as sf
+import torch
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+ROOT = Path("/data/local/guitar_oia_train")
+sys.path.insert(0, str(ROOT / "lv2_env"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import lv2_engine_linux as eng
+import lv2_rl_env as rl_env
+import sp_dsl
+from pack_sft_dataset import format_multi_turn_user_msg, get_system_prompt
+from tone_baker import NeuralToneBaker
+
+MODEL_DIR = Path(os.environ.get("GUITAR_MODEL_DIR", str(ROOT / "checkpoints/qwen3_0.6b_sft_v5_sp")))
+DI_DIR = ROOT / "di_bank"
+WEB_DIR = Path(os.environ.get("GUITAR_WEB_DIR", str(ROOT / "web_demo/docs")))
+
+DI_CATALOG = [
+    {"key": "funk_strat", "file": "Funk_strat.wav", "instrument": "guitar", "label": "电吉他 · 放克切音 (Funk Strat)", "max_sec": 5.5, "act_rms_db": -27.0},
+    {"key": "rock_strat", "file": "Rock_strat.wav", "instrument": "guitar", "label": "电吉他 · 摇滚节奏 (Rock Strat)", "max_sec": 5.5, "act_rms_db": -26.5},
+    {"key": "gibson_jazz", "file": "Gibson_jazz.wav", "instrument": "guitar", "label": "电吉他 · 温暖爵士和弦 (Jazz Chords)", "max_sec": 5.5, "act_rms_db": -30.5},
+    {"key": "gibson_chug", "file": "Gibson_chug.wav", "instrument": "guitar", "label": "电吉他 · 重型闷音 (Metal Chug)", "max_sec": 5.5, "act_rms_db": -25.5},
+    {"key": "gibson_solo", "file": "Gibson_rock_solo.wav", "instrument": "guitar", "label": "电吉他 · 主音独奏 (Rock Solo)", "max_sec": 5.5, "act_rms_db": -26.0},
+    {"key": "finger_bass", "file": "fingering_bass.wav", "instrument": "bass", "label": "电贝斯 · 指弹律动 (Fingerstyle Bass)", "max_sec": 5.5, "act_rms_db": -27.5},
+    {"key": "slap_bass", "file": "Funky_slap_bass.wav", "instrument": "bass", "label": "电贝斯 · 放克拍弦 (Slap Bass)", "max_sec": 5.5, "act_rms_db": -27.0},
+    {"key": "probe_strat", "file": "Composite_probe_strat.wav", "instrument": "guitar", "label": "测试干声 · 单线圈综合 (Probe Strat)", "max_sec": 3.0, "act_rms_db": -26.0},
+    {"key": "probe_gibson", "file": "Composite_probe_gibson.wav", "instrument": "guitar", "label": "测试干声 · 双线圈综合 (Probe Humbucker)", "max_sec": 3.0, "act_rms_db": -26.0},
+    {"key": "probe_bass", "file": "Composite_probe_bass.wav", "instrument": "bass", "label": "测试干声 · 电贝斯综合 (Probe Bass)", "max_sec": 3.0, "act_rms_db": -26.0},
+]
+
+_ENABLE_DOCS = os.environ.get("PEDALM_ENABLE_DOCS", "0") == "1"
+_API_TOKEN = os.environ.get("PEDALM_API_TOKEN", "").strip()
+_CORS_ORIGINS = [x.strip() for x in os.environ.get("PEDALM_CORS_ORIGINS", "").split(",") if x.strip()]
+
+app = FastAPI(
+    title="pedaLM · Guitar & Bass LV2 Tone Studio API",
+    version="1.1.0",
+    docs_url="/docs" if _ENABLE_DOCS else None,
+    redoc_url="/redoc" if _ENABLE_DOCS else None,
+    openapi_url="/openapi.json" if _ENABLE_DOCS else None,
+)
+if _CORS_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_CORS_ORIGINS,
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "Authorization", "X-API-Key"],
+    )
+
+
+@app.middleware("http")
+async def _optional_token_guard(request: Request, call_next):
+    if _API_TOKEN and request.url.path.startswith("/api/"):
+        auth = request.headers.get("authorization", "")
+        bearer = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        xkey = request.headers.get("x-api-key", "").strip()
+        supplied = bearer or xkey
+        if not supplied or not hmac.compare_digest(supplied, _API_TOKEN):
+            return JSONResponse({"ok": False, "detail": "Unauthorized"}, status_code=401)
+    return await call_next(request)
+
+GEN_LOCK = threading.Lock()
+LV2_LOCK = threading.Lock()
+
+STATE: Dict[str, Any] = {
+    "tok": None,
+    "model": None,
+    "host": None,
+    "baker": None,
+    "bake_cache": {},
+    "dis": {},
+    "di_mp3": {},
+    "plugin_groups": {},
+    "plugin_classes": {},
+    "system_prompt": get_system_prompt("sp_dsl"),
+}
+
+
+def loudness_norm_body(audio_lr: np.ndarray, sr: int = 48000, act_sec: float = 4.0, target_rms_db: float = -17.5) -> np.ndarray:
+    arr = np.asarray(audio_lr, dtype=np.float32)
+    if arr.ndim == 1:
+        arr = np.stack([arr, arr], axis=0)
+    act_n = min(arr.shape[1], int(max(act_sec, 0.5) * sr))
+    mono = 0.5 * (arr[0, :act_n] + arr[1, :act_n]).astype(np.float64)
+    rms = float(np.sqrt(np.mean(mono ** 2)) + 1e-12)
+    gain = min((10.0 ** (target_rms_db / 20.0)) / rms, 12.0)
+    y = arr * float(gain)
+    pk = float(np.max(np.abs(y)) + 1e-12)
+    max_pk = 10.0 ** (-1.0 / 20.0)
+    if pk > max_pk:
+        y = y * (max_pk / pk)
+    return np.clip(y, -1.0, 1.0).astype(np.float32)
+
+
+def encode_mp3_bytes(audio_lr: np.ndarray, sr: int = 48000) -> bytes:
+    with tempfile.TemporaryDirectory() as td:
+        wav_p = Path(td) / "in.wav"
+        mp3_p = Path(td) / "out.mp3"
+        sf.write(str(wav_p), np.clip(audio_lr.T, -1.0, 1.0), sr, subtype="PCM_16")
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", str(wav_p), "-codec:a", "libmp3lame", "-b:a", "192k", str(mp3_p)],
+            stdin=subprocess.DEVNULL,
+            check=True,
+        )
+        return mp3_p.read_bytes()
+
+
+def calibrate_di_active_rms(audio_lr: np.ndarray, sr: int, act_sec: float, target_act_rms_db: float = -26.5) -> np.ndarray:
+    """Calibrates DI input by Active-RMS (not Peak!) so low-crest jazz/clean clips never overdrive clean amps."""
+    arr = np.asarray(audio_lr, dtype=np.float32)
+    act_n = min(arr.shape[1], int(max(act_sec, 0.5) * sr))
+    mono = 0.5 * (arr[0, :act_n] + arr[1, :act_n]).astype(np.float64)
+    win = max(1, int(0.05 * sr))
+    frms = [math.sqrt(float(np.mean(mono[i : i + win] ** 2)) + 1e-12) for i in range(0, max(1, len(mono) - win), win)]
+    peak_frm = max(frms) if frms else 1e-6
+    act_vals = [v for v in frms if v > peak_frm * 0.15]
+    act_rms = float(np.mean(act_vals)) if act_vals else math.sqrt(float(np.mean(mono ** 2)) + 1e-12)
+    gain = (10.0 ** (target_act_rms_db / 20.0)) / (act_rms + 1e-12)
+    y = (arr * float(gain)).astype(np.float32)
+    # Soft digital ceiling at -4 dBFS to prevent spiky clips from hard-clipping before LV2
+    pk = float(np.max(np.abs(y)) + 1e-12)
+    max_pk = 10.0 ** (-4.0 / 20.0)
+    if pk > max_pk:
+        y = y * (max_pk / pk)
+    return y.astype(np.float32)
+
+
+def decode_custom_audio_b64(b64_str: str, max_sec: float = 8.0, tail_sec: float = 1.5) -> Tuple[np.ndarray, int, float]:
+    raw_b64 = b64_str.split(",", 1)[-1]
+    raw_bytes = base64.b64decode(raw_b64)
+    if len(raw_bytes) > 12 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Uploaded audio exceeds 12MB limit.")
+    with tempfile.TemporaryDirectory() as td:
+        in_p = Path(td) / "upload.bin"
+        in_p.write_bytes(raw_bytes)
+        cmd = [
+            "ffmpeg", "-nostdin", "-v", "error", "-i", str(in_p),
+            "-ac", "2", "-ar", "48000", "-t", str(max_sec), "-f", "f32le", "-"
+        ]
+        pcm = subprocess.check_output(cmd, stdin=subprocess.DEVNULL)
+    arr = np.frombuffer(pcm, dtype=np.float32).reshape(-1, 2).T.copy()  # (2, N)
+    if arr.shape[1] < 4800:
+        raise HTTPException(status_code=400, detail="Uploaded audio is too short (<0.1s).")
+    sr = 48000
+    act_sec = arr.shape[1] / sr
+    # Calibrate custom DI by Active-RMS (-26.5 dBFS) so clean amps never accidentally clip!
+    arr = calibrate_di_active_rms(arr, sr=sr, act_sec=act_sec, target_act_rms_db=-26.5)
+    tail = np.zeros((2, int(tail_sec * sr)), dtype=np.float32)
+    return np.concatenate([arr, tail], axis=1), sr, act_sec
+
+
+def get_di_audio(di_key: str, custom_di_b64: Optional[str], input_trim_db: float = 0.0) -> Tuple[np.ndarray, int, float, str]:
+    if custom_di_b64:
+        y, sr, act_sec = decode_custom_audio_b64(custom_di_b64)
+        dk = "custom"
+    else:
+        if di_key not in STATE["dis"]:
+            di_key = "rock_strat" if "rock_strat" in STATE["dis"] else next(iter(STATE["dis"].keys()))
+        y, sr, act_sec = STATE["dis"][di_key]
+        dk = di_key
+    trim = max(-15.0, min(15.0, float(input_trim_db or 0.0)))
+    if abs(trim) > 1e-3:
+        y = np.clip(y * float(10.0 ** (trim / 20.0)), -0.99, 0.99).astype(np.float32)
+    return y, sr, act_sec, dk
+
+
+def resolve_and_render_board(board: Dict[str, Any], di_lr: np.ndarray, sr: int, act_sec: float) -> Dict[str, Any]:
+    host: eng.LV2LinuxEngine = STATE["host"]
+    if not board or not isinstance(board.get("blocks"), list) or len(board["blocks"]) == 0:
+        return {"ok": False, "error": "empty_or_invalid_board"}
+    if len(board["blocks"]) > 8:
+        return {"ok": False, "error": "too_many_blocks (max 8)"}
+
+    resolved_blocks = []
+    ui_blocks = []
+
+    def _resolve_one(b: Dict[str, Any], node_id: str = ""):
+        key = b.get("uri") or b.get("plugin")
+        try:
+            meta = host.resolve(key)
+        except KeyError:
+            return None, None, f"unknown_plugin:{key}"
+        ctrl_ports = [p for p in meta["ports"] if p["kind"] == eng.PORT_CTRL_IN]
+        by_sym_l = {p["symbol"].lower(): p for p in ctrl_ports}
+        raw_params = b.get("params") or {}
+        clean_params: Dict[str, float] = {}
+        for k, v in raw_params.items():
+            pinfo = by_sym_l.get(str(k).lower())
+            if pinfo is None:
+                continue
+            try:
+                fv = float(v)
+            except Exception:
+                continue
+            if not math.isfinite(fv):
+                continue
+            if pinfo["min"] is not None:
+                fv = max(float(pinfo["min"]), fv)
+            if pinfo["max"] is not None:
+                fv = min(float(pinfo["max"]), fv)
+            clean_params[pinfo["symbol"]] = fv
+
+        # Build UI knob descriptors (all control ports with active value + bounds)
+        ui_params = []
+        for p in ctrl_ports:
+            sym = p["symbol"]
+            df = float(p["default"]) if p.get("default") is not None else 0.0
+            val = clean_params.get(sym, df)
+            ui_params.append({
+                "symbol": sym,
+                "name": p.get("name") or sym,
+                "value": round(val, 4),
+                "default": round(df, 4),
+                "min": round(float(p["min"]), 4) if p.get("min") is not None else 0.0,
+                "max": round(float(p["max"]), 4) if p.get("max") is not None else 1.0,
+                "is_set": sym in clean_params,
+            })
+
+        rb = {"uri": meta["uri"], "plugin": meta["name"], "params": clean_params}
+        ub = {
+            "node_id": node_id,
+            "plugin": meta["name"],
+            "uri": meta["uri"],
+            "group": STATE["plugin_groups"].get(meta["uri"], "fx"),
+            "params": ui_params,
+        }
+        return rb, ub, None
+
+    has_dag = isinstance(board.get("nodes"), list) and isinstance(board.get("edges"), list)
+    resolved_dag = None
+    if has_dag:
+        resolved_nodes = []
+        for n in board["nodes"]:
+            if n.get("kind", "fx") == "fx":
+                rb, ub, err = _resolve_one(n, node_id=n.get("id", ""))
+                if err:
+                    return {"ok": False, "error": err}
+                resolved_blocks.append(rb)
+                ui_blocks.append(ub)
+                resolved_nodes.append({"id": n["id"], "kind": "fx", **rb})
+            else:
+                resolved_nodes.append(dict(n))
+        resolved_dag = {
+            "topology": board.get("topology", "dag"),
+            "input": board.get("input", "in"),
+            "output": board.get("output", resolved_nodes[-1]["id"]),
+            "nodes": resolved_nodes,
+            "edges": board["edges"],
+            "blocks": resolved_blocks,
+        }
+    else:
+        for idx, b in enumerate(board["blocks"]):
+            rb, ub, err = _resolve_one(b, node_id=f"n{idx}")
+            if err:
+                return {"ok": False, "error": err}
+            resolved_blocks.append(rb)
+            ui_blocks.append(ub)
+
+    t0 = time.time()
+    try:
+        with LV2_LOCK:
+            y_raw = host.run_dag(resolved_dag, di_lr) if resolved_dag is not None else host.run_serial_chain(resolved_blocks, di_lr)
+        metrics = eng.compute_guitar_psychoacoustics(y_raw, sr, act_sec)
+    except Exception as e:
+        return {"ok": False, "error": f"lv2_runtime_error:{e}"}
+    render_ms = round((time.time() - t0) * 1000, 1)
+
+    if not metrics.get("valid"):
+        return {"ok": False, "error": "audio_qc_fail_silent_or_clip", "render_ms": render_ms, "ui_blocks": ui_blocks}
+
+    y_norm = loudness_norm_body(y_raw, sr=sr, act_sec=act_sec)
+    wet_mp3 = encode_mp3_bytes(y_norm, sr=sr)
+
+    arr64 = np.asarray(y_raw, dtype=np.float64)
+    rms_db = round(20.0 * math.log10(float(np.sqrt(np.mean(arr64 ** 2)) + 1e-12)), 1)
+    peak_db = round(20.0 * math.log10(float(np.max(np.abs(arr64)) + 1e-12)), 1)
+
+    return {
+        "ok": True,
+        "error": None,
+        "render_ms": render_ms,
+        "topology": board.get("topology", "serial"),
+        "ui_blocks": ui_blocks,
+        "wet_audio_b64": "data:audio/mpeg;base64," + base64.b64encode(wet_mp3).decode("ascii"),
+        "meters": {
+            "rms_db": rms_db,
+            "peak_db": peak_db,
+            "crest_db": round(float(metrics["crest_db"]), 1),
+            "centroid_hz": round(float(metrics["centroid_hz"]), 0),
+            "tail_vs_body_db": round(float(metrics["tail_vs_body_db"]), 1),
+            "stereo_width": round(float(metrics["stereo_width"]), 2),
+            "bands_6": [round(float(x) * 100.0, 1) for x in metrics["bands_6"]],
+        },
+    }
+
+
+def split_think_and_dsl(raw_text: str) -> Tuple[str, str]:
+    think = ""
+    m = re.search(r"<think>(.*?)</think>", raw_text, flags=re.S)
+    if m:
+        think = m.group(1).strip()
+    dsl = sp_dsl.extract_sp_dsl_code(raw_text) or ""
+    return think, dsl.strip()
+
+
+def run_llm(messages: List[Dict[str, str]], temperature: float = 0.0, max_new_tokens: int = 1280) -> Tuple[str, float]:
+    tok = STATE["tok"]
+    model = STATE["model"]
+    text_in = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    enc = tok([text_in], return_tensors="pt", truncation=True, max_length=2048).to(model.device)
+    t0 = time.time()
+    with GEN_LOCK:
+        with torch.no_grad():
+            gen_kwargs: Dict[str, Any] = {
+                "max_new_tokens": int(max(128, min(max_new_tokens, 1600))),
+                "pad_token_id": tok.pad_token_id,
+            }
+            if temperature and temperature > 0.05:
+                gen_kwargs.update({"do_sample": True, "temperature": float(min(temperature, 1.2)), "top_p": 0.9})
+            else:
+                gen_kwargs["do_sample"] = False
+            out = model.generate(**enc, **gen_kwargs)
+    gen_ms = round((time.time() - t0) * 1000, 1)
+    decoded = tok.decode(out[0][enc["input_ids"].shape[1] :], skip_special_tokens=True)
+    return decoded, gen_ms
+
+
+@app.on_event("startup")
+def startup_load():
+    print(f"[Startup] Loading LV2LinuxEngine and DI bank from {DI_DIR}...", flush=True)
+    STATE["host"] = eng.LV2LinuxEngine(force_rebuild=False)
+    full_cat_p = ROOT / "lv2_env/lv2_fx_catalog_full.json"
+    if full_cat_p.exists():
+        cat = json.loads(full_cat_p.read_text(encoding="utf-8"))
+        STATE["plugin_groups"] = {p["uri"]: p.get("group", "fx") for p in cat.get("plugins", [])}
+        STATE["plugin_classes"] = {p["uri"]: p.get("lv2_classes", []) for p in cat.get("plugins", [])}
+    STATE["baker"] = NeuralToneBaker(
+        STATE["host"],
+        STATE["plugin_classes"],
+        device="cuda:0" if torch.cuda.is_available() else "cpu",
+    )
+    print("[Startup] NeuralToneBaker initialized (guitar + bass excitation probes ready).", flush=True)
+
+    for item in DI_CATALOG:
+        p = DI_DIR / item["file"]
+        if p.exists():
+            y_lr, sr, act_sec = eng.load_di_wav(str(p), max_sec=item["max_sec"], tail_sec=1.5)
+            # Calibrate DI input by Active-RMS (preventing low-crest jazz/clean DIs from clipping clean amps!)
+            y_cal = calibrate_di_active_rms(y_lr, sr=sr, act_sec=act_sec, target_act_rms_db=item.get("act_rms_db", -26.5))
+            STATE["dis"][item["key"]] = (y_cal, sr, act_sec)
+            yn = loudness_norm_body(y_cal, sr=sr, act_sec=act_sec)
+            STATE["di_mp3"][item["key"]] = encode_mp3_bytes(yn, sr=sr)
+    print(f"[Startup] Loaded {len(STATE['dis'])} DI clips.", flush=True)
+
+    print(f"[Startup] Loading Qwen3-0.6B SP-DSL from {MODEL_DIR}...", flush=True)
+    tok = AutoTokenizer.from_pretrained(str(MODEL_DIR), padding_side="left")
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = AutoModelForCausalLM.from_pretrained(
+        str(MODEL_DIR),
+        dtype=torch.bfloat16 if device == "cuda" else torch.float32,
+        device_map="auto" if device == "cuda" else None,
+    ).eval()
+    STATE["tok"] = tok
+    STATE["model"] = model
+    print(f"[Startup] Ready! Model loaded on {device}.", flush=True)
+
+
+class GenerateReq(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=1000)
+    di_key: str = "rock_strat"
+    temperature: float = 0.0
+    input_trim_db: float = 0.0
+    custom_di_b64: Optional[str] = None
+
+
+class EditReq(BaseModel):
+    prev_dsl: str = Field(..., min_length=1, max_length=4000)
+    followup: str = Field(..., min_length=1, max_length=800)
+    di_key: str = "rock_strat"
+    temperature: float = 0.0
+    input_trim_db: float = 0.0
+    custom_di_b64: Optional[str] = None
+
+
+class RenderDSLReq(BaseModel):
+    dsl: str = Field(..., min_length=1, max_length=4000)
+    di_key: str = "rock_strat"
+    input_trim_db: float = 0.0
+    custom_di_b64: Optional[str] = None
+
+
+class BakeReq(BaseModel):
+    dsl: str = Field(..., min_length=1, max_length=4000)
+    di_key: str = "rock_strat"
+    steps: int = 520
+
+
+@app.get("/api/health")
+def api_health():
+    return {
+        "ok": STATE["model"] is not None,
+        "format": "sp_dsl",
+        "dis_count": len(STATE["dis"]),
+        "lv2_plugins": 124,
+    }
+
+
+@app.get("/api/dis")
+def api_dis():
+    return {
+        "dis": [
+            {
+                "key": d["key"],
+                "label": d["label"],
+                "instrument": d["instrument"],
+                "audio_url": f"/api/di/{d['key']}.mp3",
+            }
+            for d in DI_CATALOG
+            if d["key"] in STATE["dis"]
+        ]
+    }
+
+
+@app.get("/api/di/{di_key}.mp3")
+def api_di_mp3(di_key: str):
+    if di_key not in STATE["di_mp3"]:
+        raise HTTPException(status_code=404, detail="DI not found")
+    return Response(content=STATE["di_mp3"][di_key], media_type="audio/mpeg")
+
+
+@app.post("/api/generate")
+def api_generate(req: GenerateReq):
+    di_lr, sr, act_sec, resolved_dk = get_di_audio(req.di_key, req.custom_di_b64, req.input_trim_db)
+    msgs = [
+        {"role": "system", "content": STATE["system_prompt"]},
+        {"role": "user", "content": req.prompt.strip()},
+    ]
+    raw_out, gen_ms = run_llm(msgs, temperature=req.temperature)
+    think, dsl_code = split_think_and_dsl(raw_out)
+    board, parse_err = sp_dsl.extract_board_from_text(raw_out, allow_json_fallback=True)
+
+    dry_mp3_bytes = STATE["di_mp3"][resolved_dk] if resolved_dk in STATE["di_mp3"] else encode_mp3_bytes(loudness_norm_body(di_lr, sr, act_sec), sr)
+    dry_b64 = "data:audio/mpeg;base64," + base64.b64encode(dry_mp3_bytes).decode("ascii")
+
+    if board is None:
+        return {
+            "ok": False,
+            "error": f"dsl_parse_error:{parse_err}",
+            "gen_ms": gen_ms,
+            "think": think,
+            "dsl": dsl_code,
+            "raw_output": raw_out,
+            "dry_audio_b64": dry_b64,
+            "di_key": resolved_dk,
+        }
+
+    rend = resolve_and_render_board(board, di_lr, sr, act_sec)
+    return {
+        "ok": rend["ok"],
+        "error": rend.get("error"),
+        "gen_ms": gen_ms,
+        "render_ms": rend.get("render_ms"),
+        "di_key": resolved_dk,
+        "think": think,
+        "dsl": dsl_code,
+        "raw_output": raw_out,
+        "topology": rend.get("topology", "serial"),
+        "ui_blocks": rend.get("ui_blocks", []),
+        "dry_audio_b64": dry_b64,
+        "wet_audio_b64": rend.get("wet_audio_b64"),
+        "meters": rend.get("meters"),
+    }
+
+
+@app.post("/api/edit")
+def api_edit(req: EditReq):
+    di_lr, sr, act_sec, resolved_dk = get_di_audio(req.di_key, req.custom_di_b64, req.input_trim_db)
+    prev_board, prev_err = sp_dsl.parse_sp_dsl(req.prev_dsl.strip())
+    if prev_board is None:
+        raise HTTPException(status_code=400, detail=f"Invalid prev_dsl: {prev_err}")
+
+    prev_rend = resolve_and_render_board(prev_board, di_lr, sr, act_sec)
+    user_msg = format_multi_turn_user_msg(prev_board, req.followup.strip(), fmt="sp_dsl")
+    msgs = [
+        {"role": "system", "content": STATE["system_prompt"]},
+        {"role": "user", "content": user_msg},
+    ]
+    raw_out, gen_ms = run_llm(msgs, temperature=req.temperature)
+    think, dsl_code = split_think_and_dsl(raw_out)
+    board, parse_err = sp_dsl.extract_board_from_text(raw_out, allow_json_fallback=True)
+
+    dry_mp3_bytes = STATE["di_mp3"][resolved_dk] if resolved_dk in STATE["di_mp3"] else encode_mp3_bytes(loudness_norm_body(di_lr, sr, act_sec), sr)
+    dry_b64 = "data:audio/mpeg;base64," + base64.b64encode(dry_mp3_bytes).decode("ascii")
+
+    if board is None:
+        return {
+            "ok": False,
+            "error": f"dsl_parse_error:{parse_err}",
+            "gen_ms": gen_ms,
+            "think": think,
+            "dsl": dsl_code,
+            "raw_output": raw_out,
+            "dry_audio_b64": dry_b64,
+            "before_audio_b64": prev_rend.get("wet_audio_b64"),
+            "di_key": resolved_dk,
+        }
+
+    rend = resolve_and_render_board(board, di_lr, sr, act_sec)
+    return {
+        "ok": rend["ok"],
+        "error": rend.get("error"),
+        "gen_ms": gen_ms,
+        "render_ms": rend.get("render_ms"),
+        "di_key": resolved_dk,
+        "think": think,
+        "dsl": dsl_code,
+        "raw_output": raw_out,
+        "topology": rend.get("topology", "serial"),
+        "ui_blocks": rend.get("ui_blocks", []),
+        "dry_audio_b64": dry_b64,
+        "before_audio_b64": prev_rend.get("wet_audio_b64"),
+        "wet_audio_b64": rend.get("wet_audio_b64"),
+        "meters": rend.get("meters"),
+    }
+
+
+@app.post("/api/render_dsl")
+def api_render_dsl(req: RenderDSLReq):
+    di_lr, sr, act_sec, resolved_dk = get_di_audio(req.di_key, req.custom_di_b64, req.input_trim_db)
+    cleaned = sp_dsl.extract_sp_dsl_code(req.dsl) if "```" in req.dsl else req.dsl.strip()
+    board, parse_err = sp_dsl.parse_sp_dsl(cleaned or req.dsl.strip())
+    dry_mp3_bytes = STATE["di_mp3"][resolved_dk] if resolved_dk in STATE["di_mp3"] else encode_mp3_bytes(loudness_norm_body(di_lr, sr, act_sec), sr)
+    dry_b64 = "data:audio/mpeg;base64," + base64.b64encode(dry_mp3_bytes).decode("ascii")
+
+    if board is None:
+        return {"ok": False, "error": f"dsl_parse_error:{parse_err}", "dry_audio_b64": dry_b64}
+
+    rend = resolve_and_render_board(board, di_lr, sr, act_sec)
+    return {
+        "ok": rend["ok"],
+        "error": rend.get("error"),
+        "render_ms": rend.get("render_ms"),
+        "di_key": resolved_dk,
+        "dsl": cleaned or req.dsl.strip(),
+        "topology": rend.get("topology", "serial"),
+        "ui_blocks": rend.get("ui_blocks", []),
+        "dry_audio_b64": dry_b64,
+        "wet_audio_b64": rend.get("wet_audio_b64"),
+        "meters": rend.get("meters"),
+    }
+
+
+@app.post("/api/bake")
+def api_bake(req: BakeReq):
+    cleaned = sp_dsl.extract_sp_dsl_code(req.dsl) if "```" in req.dsl else req.dsl.strip()
+    dsl_str = (cleaned or req.dsl).strip()
+    board, parse_err = sp_dsl.parse_sp_dsl(dsl_str)
+    if board is None:
+        return {"ok": False, "error": f"dsl_parse_error:{parse_err}"}
+
+    inst = "bass" if "bass" in (req.di_key or "").lower() else "guitar"
+    steps = max(200, min(int(req.steps or 520), 700))
+    cache_key = (dsl_str, inst, steps)
+    if cache_key in STATE["bake_cache"]:
+        tp = STATE["bake_cache"][cache_key]
+        return {"ok": True, "cached": True, "tonepack": tp}
+
+    try:
+        with GEN_LOCK:
+            tp = STATE["baker"].bake_board(board, instrument=inst, steps=steps, lv2_lock=LV2_LOCK)
+    except Exception:
+        return {"ok": False, "error": "bake_error"}
+
+    # Keep bounded RAM cache (last 24 baked tones)
+    if len(STATE["bake_cache"]) >= 24:
+        STATE["bake_cache"].pop(next(iter(STATE["bake_cache"])))
+    STATE["bake_cache"][cache_key] = tp
+    return {"ok": True, "cached": False, "tonepack": tp}
+
+
+if WEB_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="static")
