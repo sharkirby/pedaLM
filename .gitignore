@@ -16,8 +16,9 @@ cf/
 creds.json
 *_creds.json
 
-# Hugging Face staging & compiled C host binaries
+# Hugging Face / ModelScope staging & compiled C host binaries
 hf_stage/
+ms_stage/
 hf_export_*/
 *.tar.gz
 lv2_env/*.so

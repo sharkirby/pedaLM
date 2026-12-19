@@ -42,6 +42,11 @@ pedaLM/
 │   ├── README.md                   # HF Space YAML frontmatter & configuration guide
 │   ├── requirements.txt            # Minimal runtime dependencies
 │   └── deploy_to_hf.py             # Package 124 LV2 bundles (~22 MB) + weights & push to HF Hub / Space
+├── modelscope_space/               # ModelScope Docker Studio deployment kit (China-fast Aliyun mirrors, CPU/GPU)
+│   ├── Dockerfile                  # Ubuntu 22.04 + Aliyun mirrors + LV2 C host + ModelScope Hub auto-loader (port 7860)
+│   ├── README.md                   # ModelScope Studio YAML frontmatter (`sdk: docker`, `app_port: 7860`)
+│   ├── requirements.txt            # Runtime deps incl. `modelscope`
+│   └── deploy_to_modelscope.py     # Upload weights & 124 LV2 assets + push Docker Studio
 ├── modal_app/                      # Modal Serverless GPU deployment (L4/T4, scale-to-zero, max_containers=1)
 │   ├── serve.py                    # Self-contained Modal ASGI app baking weights + 124 LV2 plugins at build time
 │   └── README.md                   # 2-command Modal deployment guide
@@ -178,9 +183,21 @@ python evaluation/eval_v6_cross_excitation.py \
   --out-json ./checkpoints/eval_v6_cross_excitation.json
 ```
 
-### 4. Launch Locally or Deploy Live Demo (Modal Serverless GPU / HF Docker Space)
+### 4. Launch Locally or Deploy Live Demo (ModelScope Docker Studio / Modal / HF Space)
 
-**Deploy public live GPU demo on Modal (Recommended — $30/mo free credit, scales to 0 when idle, full NAM-Nano baking):**
+**Deploy public live demo on ModelScope Docker Studio (Recommended for China / Free CPU & GPU Studios):**
+```bash
+pip install -U modelscope
+export MODELSCOPE_API_TOKEN="<your_token_from_modelscope.cn/my/myaccesstoken>"
+python modelscope_space/deploy_to_modelscope.py \
+  --push-model --stage-space --push-space \
+  --model-stage ./hf_stage/model_repo \
+  --model-repo <your_ms_user>/pedaLM-0.6B-v6 \
+  --studio-repo <your_ms_user>/pedaLM
+```
+*(Create a blank Docker Studio at `https://modelscope.cn/studios/create` first; uses Aliyun mirrors + ModelScope Hub domestic CDN for fast builds and downloads.)*
+
+**Alternative: Deploy public live GPU demo on Modal ($30/mo free credit, scales to 0 when idle, full NAM-Nano baking):**
 ```bash
 pip install -U modal
 modal setup

@@ -60,6 +60,7 @@ MODEL_SOURCE = os.environ.get(
     "GUITAR_MODEL_DIR",
     os.environ.get("PEDALM_MODEL_ID", "nitze/pedaLM-0.6B-v6"),
 ).strip()
+HUB_BACKEND = os.environ.get("PEDALM_HUB", "huggingface").strip().lower()
 ASSETS_REPO = os.environ.get("PEDALM_ASSETS_REPO", "").strip()
 ASSETS_DIR = Path(os.environ.get("PEDALM_ASSETS_DIR", "/tmp/pedalm_assets"))
 DI_DIR = Path(os.environ.get("PEDALM_DI_DIR", str(ROOT / "di_bank")))
@@ -424,12 +425,36 @@ def _safe_extract_tar(tar_path: Path, dest_dir: Path) -> None:
             tf.extract(member, dest_dir)
 
 
-def _bootstrap_runtime_assets() -> Path:
-    """Auto-fetch compact LV2 plugins & DI bank from Hugging Face Hub when running in a fresh Docker Space."""
+def _bootstrap_runtime_assets() -> Tuple[Path, str]:
+    """Auto-fetch compact LV2 plugins, DI bank & model weights from ModelScope or Hugging Face Hub."""
     di_dir = DI_DIR
+    resolved_model_source = MODEL_SOURCE
     repo = ASSETS_REPO or (MODEL_SOURCE if not Path(MODEL_SOURCE).exists() and "/" in MODEL_SOURCE else "")
     has_local_plugins = bool(eng._discover_lv2_bundles())
     has_local_dis = di_dir.exists() and any((di_dir / item["file"]).exists() for item in DI_CATALOG)
+
+    if HUB_BACKEND == "modelscope" and not Path(MODEL_SOURCE).exists() and "/" in MODEL_SOURCE:
+        from modelscope.hub.snapshot_download import snapshot_download as ms_snapshot_download
+
+        print(f"[Startup] Downloading snapshot from ModelScope Hub ({MODEL_SOURCE})...", flush=True)
+        ms_dir = Path(ms_snapshot_download(MODEL_SOURCE))
+        resolved_model_source = str(ms_dir)
+        ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+        if not has_local_plugins:
+            plug_dir = ASSETS_DIR / "lv2_plugins"
+            if not (plug_dir.exists() and any(plug_dir.rglob("*.lv2"))):
+                lv2_tgz = ms_dir / "lv2_plugins_124.tar.gz"
+                assert lv2_tgz.exists(), f"Missing {lv2_tgz} in ModelScope repo {MODEL_SOURCE}"
+                _safe_extract_tar(lv2_tgz, plug_dir)
+            os.environ["PEDALM_LV2_PLUGIN_DIR"] = str(plug_dir)
+        if not has_local_dis:
+            di_cache = ASSETS_DIR / "di_bank"
+            if not (di_cache.exists() and any(di_cache.glob("*.wav"))):
+                di_tgz = ms_dir / "di_bank_10.tar.gz"
+                assert di_tgz.exists(), f"Missing {di_tgz} in ModelScope repo {MODEL_SOURCE}"
+                _safe_extract_tar(di_tgz, di_cache)
+            di_dir = di_cache
+        return di_dir, resolved_model_source
 
     if repo and (not has_local_plugins or not has_local_dis):
         from huggingface_hub import hf_hub_download
@@ -449,14 +474,14 @@ def _bootstrap_runtime_assets() -> Path:
                 tgz = Path(hf_hub_download(repo_id=repo, filename="di_bank_10.tar.gz"))
                 _safe_extract_tar(tgz, di_cache)
             di_dir = di_cache
-    return di_dir
+    return di_dir, resolved_model_source
 
 
 @app.on_event("startup")
 def startup_load():
     if STATE["model"] is not None:
         return
-    di_dir = _bootstrap_runtime_assets()
+    di_dir, resolved_model_source = _bootstrap_runtime_assets()
     print(f"[Startup] Loading LV2LinuxEngine and DI bank from {di_dir}...", flush=True)
     STATE["host"] = eng.LV2LinuxEngine(force_rebuild=False)
     full_cat_p = eng.LV2_ENV_DIR / "lv2_fx_catalog_full.json"
@@ -490,8 +515,8 @@ def startup_load():
     if not has_cuda:
         n_threads = int(os.environ.get("PEDALM_CPU_THREADS", str(min(4, max(1, os.cpu_count() or 2)))))
         torch.set_num_threads(n_threads)
-    print(f"[Startup] Loading Qwen3-0.6B SP-DSL from {MODEL_SOURCE}...", flush=True)
-    tok = AutoTokenizer.from_pretrained(MODEL_SOURCE, padding_side="left")
+    print(f"[Startup] Loading Qwen3-0.6B SP-DSL from {resolved_model_source}...", flush=True)
+    tok = AutoTokenizer.from_pretrained(resolved_model_source, padding_side="left")
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     device = "cuda" if has_cuda else "cpu"
@@ -501,7 +526,7 @@ def startup_load():
     else:
         dtype = torch.bfloat16 if use_cpu_bf16 else torch.float32
     model = AutoModelForCausalLM.from_pretrained(
-        MODEL_SOURCE,
+        resolved_model_source,
         dtype=dtype,
         device_map="auto" if has_cuda else None,
         low_cpu_mem_usage=True,
