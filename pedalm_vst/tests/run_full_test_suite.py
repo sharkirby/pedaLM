@@ -202,15 +202,28 @@ def test_t02_single_bundle_vst3_integrity() -> str:
         res / "local_assets" / "lv2_port_index_linux.json",
         res / "local_assets" / "canonical_aliases.json",
         res / "local_assets" / "probe_bank_v3" / "manifest.json",
+        res / "local_assets" / "mod_textures" / "knob_gold_65.png",
+        res / "local_assets" / "mod_textures" / "grille_tweed.png",
+        res / "local_assets" / "mod_textures" / "tolex_pebble.png",
     ]
     missing = [str(p) for p in required if not p.is_file() or p.stat().st_size == 0]
     assert not missing, f"Zero-Python VST3 bundle missing required assets: {missing}"
 
-    # Pluggable LV2 architecture: NO hardcoded full `Resources/lv2`, ONLY lightweight 35-bundle `lv2_seed`!
+    # Pluggable LV2 architecture: NO hardcoded full `Resources/lv2`, ONLY lightweight Curated `lv2_seed` + neural models!
     assert not (res / "lv2").exists(), f"Legacy hardcoded Resources/lv2 should not exist in pluggable bundle: {res / 'lv2'}"
     seed_lv2_dir = res / "lv2_seed"
     seed_lv2s = list(seed_lv2_dir.glob("*.lv2")) if seed_lv2_dir.is_dir() else []
-    assert len(seed_lv2s) == 35, f"Expected exact 35 Curated seed LV2 bundles in {seed_lv2_dir}, found {len(seed_lv2s)}"
+    cat_obj = json.loads((res / "local_assets" / "gear_catalog.json").read_text(encoding="utf-8"))
+    exp_seed = len(cat_obj.get("curated_bundles", []))
+    assert exp_seed >= 35 and len(seed_lv2s) == exp_seed, f"Expected exact {exp_seed} Curated seed LV2 bundles in {seed_lv2_dir}, found {len(seed_lv2s)}"
+
+    # Verify bundled classic amp neural models (AIDA-X .json + NAM .nam)
+    nm_dir = res / "local_assets" / "neural_models"
+    aidax_models = list((nm_dir / "aidax").glob("*.json")) if (nm_dir / "aidax").is_dir() else []
+    nam_models = list((nm_dir / "nam").glob("*.nam")) if (nm_dir / "nam").is_dir() else []
+    assert len(aidax_models) >= 15 and len(nam_models) >= 5, (
+        f"Expected bundled classic neural amp models in {nm_dir}, found {len(aidax_models)} AIDA-X + {len(nam_models)} NAM"
+    )
 
     # STRICT ZERO-PYTHON & ZERO-NDSP-PRIOR CHECK across entire bundle!
     py_files = list(bundle.rglob("*.py"))
@@ -245,7 +258,7 @@ def test_t03_first_launch_kv_build_and_disk_restore() -> str:
         code, h1 = eng1.get("/api/health")
         assert code == 200 and h1.get("ready"), f"Unhealthy: {h1}"
         assert h1.get("kv_cache_needs_first_build") is True, f"Expected kv_cache_needs_first_build=True: {h1}"
-        c_b, res_b = eng1.post("/api/kv_cache/refresh", {"max_devices": 130})
+        c_b, res_b = eng1.post("/api/kv_cache/refresh", {"max_devices": 180})
         assert c_b == 200 and res_b.get("ok"), f"First-launch KV build failed: {c_b} {res_b}"
         built_toks = int(res_b.get("tokens", 0))
         assert built_toks > 2500, f"Expected active LV2 pool (>2500 tok), got {res_b}"
@@ -264,7 +277,7 @@ def test_t03_first_launch_kv_build_and_disk_restore() -> str:
         assert restored_toks > 2000, f"Expected >2000 auto-restored tokens, got {restored_toks}"
         events = eng2.post_ndjson("/api/orchestrate_stream", {
             "prompt": "Warm vintage blues crunch with subtle spring reverb",
-            "max_devices": 130,
+            "max_devices": 180,
             "max_new_tokens": 640,
             "use_trie": True,
         })
@@ -286,7 +299,7 @@ def test_t04_kv_cache_refresh_after_gear_change(eng: NativeEngineSession) -> str
     assert len(ndsp_items) == 0, f"Found unexpected NDSP prior items in default pool: {ndsp_items[:3]}"
     assert len(items) >= 35, f"Expected >=35 pluggable LV2 gears, got {len(items)}"
 
-    # Verify verified original hardware prototype display_name mapping
+    # Verify verified original hardware prototype display_name mapping (including Classic Amps!)
     by_name = {x["name"]: x for x in items}
     expected_hw = {
         "ChowCentaur": "Klon Centaur",
@@ -294,6 +307,13 @@ def test_t04_kv_cache_refresh_after_gear_change(eng: NativeEngineSession) -> str
         "GxSupersonic": "Rickenbacker M-16",
         "GxHotBox": "Matchless Hot Box",
         "MetalTone": "Boss MT-2 Metal Zone",
+        "GxPlexi": "Marshall 1959 Plexi",
+        "GxBlueAmp": "Fender Blues Junior",
+        "AidaFenderTwin": "Fender '68 Twin Reverb",
+        "AidaVoxAC30": "Vox AC30 Top Boost",
+        "AidaMarshallJVM": "Marshall JVM 410H",
+        "NamVoxAC15": "Vox AC15 Top Boost [NAM]",
+        "Nam5150BlockLetter": "Peavey 5150 Block [NAM]",
     }
     for canon, hw_disp in expected_hw.items():
         assert canon in by_name, f"Missing expected Curated gear {canon}"
@@ -336,7 +356,7 @@ def test_t04_kv_cache_refresh_after_gear_change(eng: NativeEngineSession) -> str
     c_d, r_d = eng.call("DELETE", "/api/pool_configs/__TestMiniPool__")
     assert c_d == 200 and r_d.get("ok") and r_d.get("active_pool_config") == "Default", r_d
 
-    code, res = eng.post("/api/kv_cache/refresh", {"max_devices": 130})
+    code, res = eng.post("/api/kv_cache/refresh", {"max_devices": 180})
     assert code == 200 and res.get("ok"), f"KV refresh failed: {code} {res}"
     assert int(res.get("tokens", 0)) > 2500, f"Unexpected refreshed token count: {res}"
     kv_path = Path(res["path"])

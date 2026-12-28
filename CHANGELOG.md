@@ -3,6 +3,20 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.2.0-alpha.2] - 2026-12-28
+
+### Improved
+- **Authentic MOD Desktop Hardware Textures, Materials & Photographed Knob Sprites (`pedalm_vst/assets/mod_textures/`)**:
+  - Extracted 19 authentic hardware surface textures and 50–70 frame rotating knob filmstrips directly from MOD Desktop LV2 MODGUIs (woven tweed grille cloth, acoustic cab mesh, pebbled leather tolex, vintage amp wood grain, dark brushed anodized metal, cream powder-coat enamel, 65-frame Marshall gold-cap / dark studio / fluted black / vintage cream / NAM hardware knobs, chrome stomp footswitch, and ruby jewel LED) and bundled them into `RigBot.vst3`, `RigBot_Standalone`, and the Windows installer.
+  - Upgraded MODGUI artwork discovery (`GearRegistry.cpp`) to prefer high-resolution photorealistic `*_ss.png` and `*screenshot*.png` hardware assets (e.g., `Rickenbacker M-16`, `BK 911 Tube Driver`, `Vemuram Jan Ray`, `DigiTech Drop`, `EHX Big Muff Pi`).
+  - Integrated authentic cloned tolex, woven grille, brushed metal faceplate, and 65/70-frame photographed rotating knobs across both Upper Studio Stage hardware units (including all 29 newly added classic/neural amps) and the Lower Deck Hardware Detail Editor.
+- **Ultra-Soft Studio Contact & Penumbra Shadows (`HardwareArt.cpp`)**:
+  - Added automatic transparent alpha-margin trimming on cached MOD hardware PNGs so every pedal and amp sits flush on the cyclorama studio floor with zero floating gap.
+  - Replaced hard flat elliptical drop shadows with a cached C2-smooth 2D Gaussian-feathered multi-pass studio light shadow (wide softbox spill + mid penumbra + soft feathered contact AO).
+- **Proportional UI Scale-Up & Larger Typography**:
+  - Proportionally scaled the default window from `1080×700` to `1280×830` (preserving exact aspect ratio, resize range `960×622` to `1920×1245`), expanding stage pedals, grid tiles, hardware detail chassis, bars, and modals in lockstep.
+  - Enlarged global typography (`1.13×`) across display headers, hardware prototype labels, knobs, telemetry strip, and Gear Settings lists with generously expanded row heights and label boxes for zero clipping.
+
 ## [0.2.0-alpha.1] - 2026-12-28
 
 ### Added
@@ -13,10 +27,17 @@ The project follows [Semantic Versioning](https://semver.org/) driven by the roo
 - **Verified Original Hardware Prototype Naming Across UI (`pedalm_vst/catalog/gear_catalog.json` & `docs/GEAR_HARDWARE_CATALOG.md`)**:
   - Audited all 121 cards directly against upstream `.ttl` metadata (fixing inaccurate legacy mappings such as `GxSupersonic` -> `Rickenbacker M-16`, `GxUVox720k` -> `Univox U-720K`, `GxTimRay` -> `Vemuram Jan Ray`, `GxToneBender` -> `Vox ToneBender MkIII`, etc.).
   - Renamed every gear across the Lower Deck Gear Grid, Search, Hardware Detail Editor, Upper 3D Studio Stage, Chat History chips, and Gear Settings -> AI Accessibility dual-list to its recognizable original hardware prototype name (`Klon Centaur`, `Fulltone OCD`, `Matchless Hot Box`, `Mesa Bottle Rocket`, `Boss MT-2 Metal Zone`, `EHX Big Muff Pi`, `Ampeg SVT`, `DigiTech Whammy`, etc.) while keeping internal canonical IDs intact for 100% LLM SP-DSL Trie compatibility.
+- **Classic Guitar & Bass Amplifier Expansion (+29 Iconic Amps — Native LV2 + MOD Community AIDA-X + GPL-3.0 NAM)**:
+  - Expanded Curated Essentials from 7 amps to **34 iconic guitar & bass amps** (**62 curated gears** across 40 `.lv2` bundles; **108 total Windows gears** across 78 `.lv2` bundles in Full Pack), directly covering Marshall, Fender, Vox, Matchless, Mesa/Boogie, Peavey/EVH 5150, Orange, Soldano, Dumble, Hiwatt, Friedman, Polytone Jazz, Gallien-Krueger, and Darkglass:
+    - **5 Official Windows x64 Native LV2 Amps (`brummer10/GxPlugins.lv2` v1.0)**: `Marshall 1959 Plexi` (`GxPlexi`), `Fender Blues Junior` (`GxBlueAmp`), `H&K Cream Machine` (`GxCreamMachine`) in Curated; plus `Low-Voltage Tube Pre` (`GxBoobTube`) and `MXR Micro Amp` (`GxMicroAmp`) in Full Pack.
+    - **19 MOD Desktop Community AIDA-X Neural Amps (`rt-neural-generic.lv2` with full 7-knob amp tone stack)**: `Fender '68 Twin Reverb`, `Fender Blues Deluxe`, `Fender Princeton Reverb`, `Fender Tweed Champ 5F1`, `Marshall JMP 1959`, `Marshall JCM900`, `Marshall JVM 410H`, `Vox AC30 Top Boost`, `Matchless DC30`, `Mesa Dual Rectifier`, `Mesa Mark II-B/C+`, `Orange Rockerverb 50`, `Peavey 6505+ / 5150`, `Soldano SLO-100`, `Dumble ODS`, `Hiwatt DR504`, `Polytone Mini Brute`, `GK 700RB-II Bass`, and `Darkglass AO900 Bass`.
+    - **5 GPL-3.0 NAM WaveNet Amp Captures (`neural_amp_modeler.lv2` v0.2.5)**: `Vox AC15 Top Boost [NAM]`, `Marshall JCM2000 [NAM]`, `Peavey 5150 Block [NAM]`, `Fender Twin Vibrato [NAM]`, and `Friedman Dirty Shirley [NAM]`.
+  - Probed all 24 neural amps through the real 48 kHz LV2 + AudioCommons 7-dim **Psycho-Card v3.2** pipeline (`local_assets/cards/v3_2/profiles_psycho.jsonl`, `local_assets/neural_models/MANIFEST.json`) with peak-safe default output gain trims, and added 9 classic-amp factory presets (`Fender '68 Twin Clean`, `Vox AC30 British Chime`, `Marshall 1959 Plexi Rock`, `Mesa Dual Rectifier Metal`, `Peavey 5150 Block [NAM]`, `Dumble ODS Blues Fusion`, `Orange Rockerverb Grunge`, `Fender Blues Deluxe Crunch`, `Darkglass Modern Metal Bass`).
+  - Added full asset-backed LV2 neural model hosting in C++20 (`GearRegistry` + `PedaLMProcessor` per-asset `instancePool` isolation, bespoke brand-colored 3D amp chassis in `HardwareArt.cpp`), and patched JUCE 8.0.15 LV2 hosting (`pedalm_vst/patches/juce-8.0.15-rigbot.patch`) for `LV2_STATE__mapPath` / `freePath`, real-time-safe Release `LV2_LOG__log` (preventing upstream `rt-neural-generic.dll` null-logger crash), and `LV2::prepareToPlay` fast-path (preventing MinGW/MSVC cross-CRT `free()` crash on unchanged SR/blockSize).
 - **Interactive Windows Installer Gear Pack Chooser (`RigBot.iss`)**:
   - Added mutually-exclusive Gear Library selection in `RigBot-v0.2.0-alpha.1-Windows-x64-Setup.exe`:
-    - **Curated Essentials Pack (Recommended)** — 35 pure 1-to-1 iconic hardware clones & studio staples (zero multi-plugin bundle bleed, 21 curated factory presets spanning all 9 genres).
-    - **Full MOD Desktop Pack** — all 79 Windows MOD LV2 effects (71 `.lv2` bundles, all 28 factory presets).
+    - **Curated Essentials Pack (Recommended)** — 62 iconic hardware clones & 34 classic amps (40 `.lv2` bundles + 24 neural amp models, 30 curated factory presets spanning all 9 genres).
+    - **Full MOD Desktop Pack** — all 108 Windows gears (78 `.lv2` bundles + 24 neural amp models, all 37 factory presets).
     - **No Built-in LV2 Gear** — bring your own third-party VST3 plugins only (`Add new gear`).
   - Cleanly upgrades/switches between packs via `managed_lv2_bundles.txt` without touching custom user `.lv2` folders.
 

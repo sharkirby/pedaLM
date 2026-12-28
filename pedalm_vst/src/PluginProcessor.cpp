@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "HardwareArt.h"
 #include <algorithm>
 #include <cstdlib>
 #include <unordered_map>
@@ -305,6 +306,17 @@ void PedaLMProcessor::loadConfig() {
                              : repoRoot.getFullPathName();
     backendUrl = "native://pedalm";
     NativeEngineClient::get().configure(juce::File(nativeEngineDllPath), juce::File(bundleResourcesDir));
+
+    // Locate cloned MOD Desktop hardware textures & rotating knob filmstrips
+    {
+        auto modTexDir = juce::File(bundleResourcesDir).getChildFile("local_assets").getChildFile("mod_textures");
+        if (!modTexDir.isDirectory())
+            modTexDir = repoRoot.getChildFile("pedalm_vst/assets/mod_textures");
+        if (!modTexDir.isDirectory())
+            modTexDir = repoRoot.getChildFile("local_assets/mod_textures");
+        if (modTexDir.isDirectory())
+            art::setModTexturesRoot(modTexDir);
+    }
 
     const auto localAppData = juce::SystemStats::getEnvironmentVariable("LOCALAPPDATA", "");
     const auto roamingAppData = juce::SystemStats::getEnvironmentVariable("APPDATA", "");
@@ -762,7 +774,7 @@ OrchestrateOutcome PedaLMProcessor::requestOrchestrate(const juce::String& promp
     req->setProperty("prompt", prompt);
     req->setProperty("pool_mode", poolMode);
     req->setProperty("current_dsl", multiTurnEdit ? getCurrentDsl() : juce::String());
-    req->setProperty("max_devices", 130);
+    req->setProperty("max_devices", 180);
     req->setProperty("max_new_tokens", 1024);
     req->setProperty("use_trie", true);
 
@@ -818,7 +830,7 @@ bool PedaLMProcessor::orchestrateStreamAt(const juce::String& url,
         req->setProperty("temperature", static_cast<double>(temperature));
     if (regenerate)
         req->setProperty("regenerate", true);
-    req->setProperty("max_devices", 130);
+    req->setProperty("max_devices", 180);
     req->setProperty("max_new_tokens", 768);
     req->setProperty("use_trie", true);
 
@@ -887,7 +899,7 @@ bool PedaLMProcessor::requestSetTemperature(float temp) {
 bool PedaLMProcessor::refreshKvCacheAt(const juce::String& url, const juce::String& poolMode, juce::String& summaryOut) {
     auto req = std::make_unique<juce::DynamicObject>();
     req->setProperty("pool_mode", poolMode);
-    req->setProperty("max_devices", 130);
+    req->setProperty("max_devices", 180);
     const auto res = httpPostJson(url + "/api/kv_cache/refresh", juce::var(req.release()), 90000);
     if (!res.ok || !res.json.isObject()) {
         summaryOut = res.error.isNotEmpty() ? res.error : res.rawBody;
@@ -1072,6 +1084,17 @@ juce::AudioPluginInstance* PedaLMProcessor::unwrapNodeProcessor(juce::AudioProce
     return dynamic_cast<juce::AudioPluginInstance*>(proc);
 }
 
+static juce::String makeFxPoolKey(const juce::DynamicObject* obj) {
+    if (obj == nullptr) return {};
+    const auto fmt = obj->getProperty("format").toString();
+    if (fmt == "lv2") {
+        const auto uri = obj->getProperty("lv2_uri").toString();
+        const auto asset = obj->getProperty("lv2_asset_path").toString().toLowerCase();
+        return asset.isNotEmpty() ? ("lv2::" + uri + "::" + asset) : ("lv2::" + uri);
+    }
+    return fmt + "::" + obj->getProperty("file").toString().toLowerCase();
+}
+
 PedaLMProcessor::PooledInstance* PedaLMProcessor::acquirePooledInstance(const juce::var& fxVar, juce::String& errOut, bool* wasNewlyCreatedOut) {
     if (wasNewlyCreatedOut != nullptr) *wasNewlyCreatedOut = false;
     auto* obj = fxVar.getDynamicObject();
@@ -1081,8 +1104,7 @@ PedaLMProcessor::PooledInstance* PedaLMProcessor::acquirePooledInstance(const ju
     }
 
     const auto fmt = obj->getProperty("format").toString();
-    const auto poolKey = fmt + "::" + ((fmt == "lv2") ? obj->getProperty("lv2_uri").toString()
-                                                      : obj->getProperty("file").toString().toLowerCase());
+    const auto poolKey = makeFxPoolKey(obj);
 
     // 1) Reuse an idle instance already resident in our process pool (0ms instant rig switch, zero NDSP unload!)
     for (auto& entry : instancePool) {
@@ -1132,6 +1154,54 @@ PedaLMProcessor::PooledInstance* PedaLMProcessor::acquirePooledInstance(const ju
     // Prepare right upon creation so swapping it into mainGraph never blocks audio later!
     inst->prepareToPlay(currentSampleRate, currentBlockSize);
 
+    // If this is an asset-backed LV2 neural model (AIDA-X .json / NAM .nam / Cabinet IR),
+    // restore its external model path cleanly using the standard LV2 Worker + Atom protocol:
+    // 1) Pump one silent block FIRST so the plugin's notify atom forge is initialized and
+    //    any default-state worker request settles safely;
+    // 2) Call setStateInformation() in normal realtime worker mode (NOT setNonRealtime(true),
+    //    because plugins like AIDA-X write notify atoms inside work_response() right after run());
+    // 3) Pump silent blocks with short sleeps so the worker finishes loading the neural model
+    //    and processResponses() swaps it cleanly into DSP before audio starts.
+    const auto stateProp = obj->getProperty("lv2_state_prop").toString();
+    const auto assetPath = obj->getProperty("lv2_asset_path").toString();
+    if (fmt == "lv2" && stateProp.isNotEmpty() && assetPath.isNotEmpty()) {
+        const int settleCh = std::max(1, std::max(nIn, nOut));
+        juce::AudioBuffer<float> settleBuf(settleCh, std::max(64, currentBlockSize));
+        juce::MidiBuffer settleMidi;
+
+        // 1) Prime notify atom port & drain any default-state worker response
+        for (int w = 0; w < 2; ++w) {
+            settleBuf.clear();
+            settleMidi.clear();
+            inst->processBlock(settleBuf, settleMidi);
+            juce::Thread::sleep(15);
+        }
+
+        // 2) Restore our exact .json / .nam model path via LV2 Turtle state
+        const auto baseUri = obj->getProperty("lv2_uri").toString();
+        const auto normPath = assetPath.replaceCharacter('\\', '/').replace("\"", "\\\"");
+        juce::String ttl;
+        ttl << "@prefix atom: <http://lv2plug.in/ns/ext/atom#> .\n"
+            << "@prefix lv2: <http://lv2plug.in/ns/lv2core#> .\n"
+            << "@prefix pset: <http://lv2plug.in/ns/ext/presets#> .\n"
+            << "@prefix state: <http://lv2plug.in/ns/ext/state#> .\n\n"
+            << "<urn:pedalm:state>\n"
+            << "    a pset:Preset ;\n"
+            << "    lv2:appliesTo <" << baseUri << "> ;\n"
+            << "    state:state [\n"
+            << "        <" << stateProp << "> \"" << normPath << "\"^^atom:Path\n"
+            << "    ] .\n";
+        inst->setStateInformation(ttl.toRawUTF8(), static_cast<int>(ttl.getNumBytesAsUTF8()));
+
+        // 3) Let background LV2 worker finish loading & processResponses() swap model cleanly
+        for (int w = 0; w < 12; ++w) {
+            juce::Thread::sleep(15);
+            settleBuf.clear();
+            settleMidi.clear();
+            inst->processBlock(settleBuf, settleMidi);
+        }
+    }
+
     auto pooled = std::make_unique<PooledInstance>();
     pooled->poolKey = poolKey;
     pooled->instance = std::move(inst);
@@ -1146,9 +1216,7 @@ PedaLMProcessor::PooledInstance* PedaLMProcessor::acquirePooledInstance(const ju
 void PedaLMProcessor::prewarmFxNode(const juce::var& fxNodeVar) {
     auto* obj = fxNodeVar.getDynamicObject();
     if (obj == nullptr) return;
-    const auto fmt = obj->getProperty("format").toString();
-    const auto poolKey = fmt + "::" + ((fmt == "lv2") ? obj->getProperty("lv2_uri").toString()
-                                                      : obj->getProperty("file").toString().toLowerCase());
+    const auto poolKey = makeFxPoolKey(obj);
     for (auto& entry : instancePool) {
         if (entry && entry->poolKey == poolKey && entry->instance != nullptr)
             return; // Already warm in pool
@@ -1416,8 +1484,7 @@ bool PedaLMProcessor::applyCompiledGraph(const juce::var& graphVar,
             auto* o = fxItem.getDynamicObject();
             if (!o) continue;
             const auto fmt = o->getProperty("format").toString();
-            const auto pk = (fmt + "::" + ((fmt == "lv2") ? o->getProperty("lv2_uri").toString()
-                                                          : o->getProperty("file").toString().toLowerCase())).toStdString();
+            const auto pk = makeFxPoolKey(o).toStdString();
             const int need = ++needCount[pk];
             if (existingCount[pk] < need) {
                 juce::String warmErr;

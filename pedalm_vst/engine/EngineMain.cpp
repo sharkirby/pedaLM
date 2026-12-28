@@ -130,7 +130,7 @@ struct EngineCore {
         OrchestrateInputs out;
         const std::string prompt = req->getProperty("prompt").toString().trim().toStdString();
         const std::string curDsl = req->getProperty("current_dsl").toString().trim().toStdString();
-        const int maxDevices = req->hasProperty("max_devices") ? static_cast<int>(req->getProperty("max_devices")) : 130;
+        const int maxDevices = req->hasProperty("max_devices") ? static_cast<int>(req->getProperty("max_devices")) : 180;
 
         std::vector<std::string> mustInclude;
         if (!curDsl.empty()) {
@@ -145,7 +145,7 @@ struct EngineCore {
             }
         }
 
-        out.activeNames = registry->getActivePoolDeviceNames(mustInclude, std::clamp(maxDevices, 1, 130));
+        out.activeNames = registry->getActivePoolDeviceNames(mustInclude, std::clamp(maxDevices, 1, 180));
         std::tie(out.sysPrompt, out.pluginParams) = registry->buildPromptAndParams(out.activeNames, 8);
 
         if (auto* hist = req->getProperty("history").getArray(); hist && !hist->isEmpty()) {
@@ -328,9 +328,9 @@ struct EngineCore {
         // POST /api/kv_cache/refresh
         if (method == "POST" && path == "/api/kv_cache/refresh") {
             if (!llama->isReady()) { status = 503; return makeErrorObj("llama.cpp engine not ready"); }
-            const int maxDev = (reqObj && reqObj->hasProperty("max_devices")) ? static_cast<int>(reqObj->getProperty("max_devices")) : 130;
+            const int maxDev = (reqObj && reqObj->hasProperty("max_devices")) ? static_cast<int>(reqObj->getProperty("max_devices")) : 180;
             const std::string cfgName = registry->getActivePoolConfigName();
-            auto activeNames = registry->getActivePoolDeviceNames({}, std::clamp(maxDev, 1, 130));
+            auto activeNames = registry->getActivePoolDeviceNames({}, std::clamp(maxDev, 1, 180));
             if (activeNames.empty()) {
                 auto* o = new juce::DynamicObject();
                 o->setProperty("ok", true);

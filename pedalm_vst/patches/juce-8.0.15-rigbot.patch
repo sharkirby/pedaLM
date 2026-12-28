@@ -344,6 +344,151 @@ index a4ddcf2..c772e48 100644
          };
  
          //==============================================================================
+diff --git a/modules/juce_audio_processors_headless/format_types/juce_LV2PluginFormatImpl.h b/modules/juce_audio_processors_headless/format_types/juce_LV2PluginFormatImpl.h
+index 37f8dad..b2635d1 100644
+--- a/modules/juce_audio_processors_headless/format_types/juce_LV2PluginFormatImpl.h
++++ b/modules/juce_audio_processors_headless/format_types/juce_LV2PluginFormatImpl.h
+@@ -749,12 +749,16 @@ public:
+     LV2_Log_Log* getLogFeature() { return &logFeature; }
+ 
+ private:
+-    int vprintfCallback ([[maybe_unused]] LV2_URID type, const char* fmt, va_list ap) const
++    int vprintfCallback ([[maybe_unused]] LV2_URID type, [[maybe_unused]] const char* fmt, [[maybe_unused]] va_list ap) const
+     {
+-        // If this is hit, the plugin has encountered some kind of error
+         ignoreUnused (urids);
++       #if JUCE_DEBUG
++        // If this is hit, the plugin has encountered some kind of error
+         jassert (type != urids->mLV2_LOG__Error && type != urids->mLV2_LOG__Warning);
+         return std::vfprintf (stderr, fmt, ap);
++       #else
++        return 0;
++       #endif
+     }
+ 
+     static int vprintfCallback (LV2_Log_Handle handle,
+@@ -1269,13 +1273,17 @@ public:
+ 
+     int32_t getMaxBlockSize() const noexcept { return maxBlockSize; }
+ 
+-    void setNonRealtime (bool newValue) { realtime = ! newValue; }
++    void setNonRealtime (bool newValue)
++    {
++        realtime = ! newValue;
++        workScheduler.setNonRealtime (newValue);
++    }
+ 
+     const LV2_Feature* const* getFeatureArray() const noexcept { return features.pointers.data(); }
+ 
+     static std::vector<String> getFeatureUris()
+     {
+-        return Features::getUris (makeFeatures ({}, {}, {}, {}, {}, {}));
++        return Features::getUris (makeFeatures ({}, {}, {}, {}, {}, {}, {}, {}));
+     }
+ 
+     void processResponses() { workScheduler.processResponses(); }
+@@ -1284,23 +1292,46 @@ public:
+     void deregisterHandle (LV2_Handle handle) { workScheduler.deregisterHandle (handle); }
+ 
+ private:
++    static char* mapPathIdentity (LV2_State_Map_Path_Handle, const char* path)
++    {
++        if (path == nullptr)
++            return nullptr;
++       #if JUCE_WINDOWS
++        // Normalize URI-derived "/C:/..." paths on Windows to native "C:/..."
++        if (path[0] == '/' && std::isalpha (static_cast<unsigned char> (path[1])) && path[2] == ':')
++            ++path;
++       #endif
++        const auto len = std::strlen (path);
++        auto* copy = static_cast<char*> (std::malloc (len + 1));
++        if (copy != nullptr)
++            std::memcpy (copy, path, len + 1);
++        return copy;
++    }
++
++    static void freeMappedPath (LV2_State_Free_Path_Handle, char* path)
++    {
++        std::free (path);
++    }
++
+     static std::vector<LV2_Feature> makeFeatures (LV2_URID_Map* map,
+                                                   LV2_URID_Unmap* unmap,
+                                                   LV2_Options_Option* options,
+                                                   LV2_Worker_Schedule* schedule,
+                                                   LV2_Resize_Port_Resize* resize,
+-                                                  [[maybe_unused]] LV2_Log_Log* log)
++                                                  [[maybe_unused]] LV2_Log_Log* log,
++                                                  LV2_State_Map_Path* mapPath,
++                                                  LV2_State_Free_Path* freePath)
+     {
+         return { LV2_Feature { LV2_STATE__loadDefaultState,         nullptr },
++                 LV2_Feature { LV2_STATE__mapPath,                  mapPath },
++                 LV2_Feature { LV2_STATE__freePath,                 freePath },
+                  LV2_Feature { LV2_BUF_SIZE__boundedBlockLength,    nullptr },
+                  LV2_Feature { LV2_URID__map,                       map },
+                  LV2_Feature { LV2_URID__unmap,                     unmap },
+                  LV2_Feature { LV2_OPTIONS__options,                options },
+                  LV2_Feature { LV2_WORKER__schedule,                schedule },
+                  LV2_Feature { LV2_STATE__threadSafeRestore,        nullptr },
+-                #if JUCE_DEBUG
+                  LV2_Feature { LV2_LOG__log,                        log },
+-                #endif
+                  LV2_Feature { LV2_RESIZE_PORT__resize,             resize } };
+     }
+ 
+@@ -1332,12 +1363,16 @@ private:
+ 
+     LV2_URID_Map        map       = urids->symap.getMapFeature();
+     LV2_URID_Unmap      unmap     = urids->symap.getUnmapFeature();
++    LV2_State_Map_Path  mapPath   { this, mapPathIdentity, mapPathIdentity };
++    LV2_State_Free_Path freePath  { this, freeMappedPath };
+     Features features { makeFeatures (&map,
+                                       &unmap,
+                                       options.data(),
+                                       &workScheduler.getWorkerSchedule(),
+                                       &resize.getFeature(),
+-                                      log.getLogFeature()) };
++                                      log.getLogFeature(),
++                                      &mapPath,
++                                      &freePath) };
+ 
+     bool realtime = true;
+ 
+@@ -2011,6 +2046,7 @@ public:
+           ports (std::move (portsIn)),
+           features (*this, *this, initialBufferSize, lv2_host::Ports::sequenceSize, &urids),
+           instance (plugin, sampleRate, features.getFeatureArray()),
++          preparedSampleRate (sampleRate),
+           workerInterface (instance.getExtensionData<LV2_Worker_Interface> (world.newUri (LV2_WORKER__interface)))
+     {
+         if (instance == nullptr)
+@@ -2043,6 +2079,7 @@ public:
+     FeaturesData features;
+     Instance instance;
+     Messages<MessageHeader, RealtimeReadTrait> uiToProcessor;
++    double preparedSampleRate = 0.0;
+ 
+ private:
+     LV2_Handle handle = instance == nullptr ? nullptr : instance.getHandle();
+@@ -3447,6 +3484,17 @@ public:
+ 
+     void prepareToPlay (double sampleRate, int numSamples) override
+     {
++        // Fast path: if sample rate is unchanged and block size fits within maxBlockSize,
++        // avoid tearing down, serializing state, and recreating the LV2 instance!
++        if (instance != nullptr
++            && std::abs (sampleRate - instance->preparedSampleRate) < 0.5
++            && numSamples > 0
++            && numSamples <= instance->features.getMaxBlockSize())
++        {
++            activate();
++            return;
++        }
++
+         // In REAPER, changing the sample rate will deactivate the plugin,
+         // save its state, destroy it, create a new instance, restore the
+         // state, and then activate the new instance.
 diff --git a/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp b/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp
 index bfaf7e6..ef2b1c0 100644
 --- a/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp

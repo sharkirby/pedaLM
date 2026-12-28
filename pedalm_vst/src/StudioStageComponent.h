@@ -152,7 +152,7 @@ private:
     juce::Point<float> targetInWorldCenter{ 456.0f, 130.0f };
     juce::Point<float> targetOutWorldCenter{ 624.0f, 130.0f };
     bool ioPosInitialized = false;
-    juce::Point<float> ioWorldSize{ 46.0f, 20.0f };
+    juce::Point<float> ioWorldSize{ 54.0f, 23.0f };
     juce::Rectangle<float> inJackRect;
     juce::Rectangle<float> outJackRect;
 
@@ -180,8 +180,8 @@ private:
     bool thoughtExpanded = false;
     float thoughtSlide = 0.0f;
     float botPulsePhase = 0.0f;
-    float drawerWidth = 310.0f;
-    float dragStartDrawerWidth = 310.0f;
+    float drawerWidth = 340.0f;
+    float dragStartDrawerWidth = 340.0f;
     bool hoveringResizeEdge = false;
 
     std::vector<ToneVersionCommit> commits;

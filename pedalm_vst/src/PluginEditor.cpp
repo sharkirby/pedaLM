@@ -165,7 +165,7 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     : AudioProcessorEditor(&p), processor(p) {
     setLookAndFeel(&studioLnf);
     setResizable(true, true);
-    setResizeLimits(880, 580, 1720, 1120);
+    setResizeLimits(960, 622, 1920, 1245);
     setWantsKeyboardFocus(true);
 
     // --- Top Navigation Bar Controls ---
@@ -394,41 +394,41 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
 
     // --- Unified Clean Studio Settings Popover (Temperature + Compute + Pool + KV-Cache) ---
     settingsPopoverBox.onPaintContent = [this](juce::Graphics& g, juce::Rectangle<float> r) {
-        auto in = r.reduced(16.0f, 14.0f);
+        auto in = r.reduced(18.0f, 16.0f);
 
-        auto tHdr = in.removeFromTop(18.0f);
+        auto tHdr = in.removeFromTop(20.0f);
         g.setColour(juce::Colour(0xff8e96a6));
         g.setFont(art::displayFont(10.6f, true, 0.07f));
-        g.drawText("TEMPERATURE", tHdr.removeFromLeft(130.0f).toNearestInt(), juce::Justification::centredLeft);
+        g.drawText("TEMPERATURE", tHdr.removeFromLeft(150.0f).toNearestInt(), juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xffe6eaf0));
         g.setFont(art::monoFont(11.5f));
         g.drawText(juce::String(activeTemperature, 2), tHdr.toNearestInt(), juce::Justification::centredRight);
 
-        in.removeFromTop(24.0f);
-        auto poles = in.removeFromTop(15.0f);
+        in.removeFromTop(26.0f);
+        auto poles = in.removeFromTop(17.0f);
         g.setColour(juce::Colour(0xff727b8c));
         g.setFont(art::uiFont(10.4f, false, 0.02f));
-        g.drawText("Precise", poles.removeFromLeft(80.0f).toNearestInt(), juce::Justification::centredLeft);
-        g.drawText("Creative", poles.removeFromRight(90.0f).toNearestInt(), juce::Justification::centredRight);
+        g.drawText("Precise", poles.removeFromLeft(96.0f).toNearestInt(), juce::Justification::centredLeft);
+        g.drawText("Creative", poles.removeFromRight(96.0f).toNearestInt(), juce::Justification::centredRight);
 
-        in.removeFromTop(10.0f);
+        in.removeFromTop(11.0f);
         g.setColour(juce::Colour(0x16ffffff));
-        g.drawHorizontalLine(static_cast<int>(in.getY()), r.getX() + 16.0f, r.getRight() - 16.0f);
-        in.removeFromTop(8.0f);
+        g.drawHorizontalLine(static_cast<int>(in.getY()), r.getX() + 18.0f, r.getRight() - 18.0f);
+        in.removeFromTop(9.0f);
 
-        auto dHdr = in.removeFromTop(16.0f);
+        auto dHdr = in.removeFromTop(18.0f);
         g.setColour(juce::Colour(0xff8e96a6));
         g.setFont(art::displayFont(10.4f, true, 0.07f));
-        g.drawText("DEVICE", dHdr.removeFromLeft(66.0f).toNearestInt(), juce::Justification::centredLeft);
+        g.drawText("DEVICE", dHdr.removeFromLeft(78.0f).toNearestInt(), juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xffcfd6e2));
         g.setFont(art::uiFont(10.2f));
         g.drawText(activeDeviceLabel, dHdr.toNearestInt(), juce::Justification::centredRight, true);
 
-        in.removeFromTop(38.0f);
+        in.removeFromTop(42.0f);
         g.setColour(juce::Colour(0x16ffffff));
-        g.drawHorizontalLine(static_cast<int>(in.getY()), r.getX() + 16.0f, r.getRight() - 16.0f);
-        in.removeFromTop(8.0f);
-        auto kvHdr = in.removeFromTop(16.0f);
+        g.drawHorizontalLine(static_cast<int>(in.getY()), r.getX() + 18.0f, r.getRight() - 18.0f);
+        in.removeFromTop(9.0f);
+        auto kvHdr = in.removeFromTop(18.0f);
         g.setColour(kvCacheNeedsRefresh ? juce::Colour(0xffe6eaf0) : juce::Colour(0xff8e96a6));
         g.setFont(art::uiFont(10.6f));
         const auto kvInfo = kvCacheNeedsRefresh
@@ -479,29 +479,29 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
 
     // --- Unified Clean Studio About Modal (Compact, zero jargon, monochrome hierarchy) ---
     aboutModalBox.onPaintContent = [this](juce::Graphics& g, juce::Rectangle<float> r) {
-        auto in = r.reduced(20.0f, 16.0f);
-        auto hdr = in.removeFromTop(24.0f);
+        auto in = r.reduced(22.0f, 18.0f);
+        auto hdr = in.removeFromTop(26.0f);
         g.setColour(juce::Colour(0xfff1f4f9));
         g.setFont(art::displayFont(15.0f, true, 0.05f));
-        g.drawText("RigBot  1.0", hdr.toNearestInt(), juce::Justification::centredLeft);
+        g.drawText("RigBot  0.2", hdr.toNearestInt(), juce::Justification::centredLeft);
 
         in.removeFromTop(10.0f);
         g.setColour(juce::Colour(0x16ffffff));
-        g.drawHorizontalLine(static_cast<int>(in.getY()), r.getX() + 20.0f, r.getRight() - 20.0f);
+        g.drawHorizontalLine(static_cast<int>(in.getY()), r.getX() + 22.0f, r.getRight() - 22.0f);
         in.removeFromTop(12.0f);
 
-        auto teleBox = in.removeFromTop(112.0f);
+        auto teleBox = in.removeFromTop(134.0f);
         g.setColour(juce::Colour(0xff0d1015));
         g.fillRoundedRectangle(teleBox, 6.0f);
         g.setColour(juce::Colour(0x18ffffff));
         g.drawRoundedRectangle(teleBox.reduced(0.5f), 6.0f, 0.9f);
 
-        auto tIn = teleBox.reduced(12.0f, 10.0f);
+        auto tIn = teleBox.reduced(14.0f, 11.0f);
         auto drawRow = [&](const juce::String& k, const juce::String& v) {
-            auto row = tIn.removeFromTop(18.5f);
+            auto row = tIn.removeFromTop(22.0f);
             g.setColour(juce::Colour(0xff7f8899));
             g.setFont(art::uiFont(11.2f));
-            g.drawText(k, row.removeFromLeft(110.0f).toNearestInt(), juce::Justification::centredLeft);
+            g.drawText(k, row.removeFromLeft(126.0f).toNearestInt(), juce::Justification::centredLeft);
             g.setColour(juce::Colour(0xffe6eaf0));
             g.setFont(art::uiFont(11.3f, true, 0.015f));
             g.drawFittedText(v, row.toNearestInt(), juce::Justification::centredRight, 1);
@@ -666,7 +666,7 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     };
 
     refreshFromProcessor();
-    setSize(1080, 700);
+    setSize(1280, 830);
     startTimerHz(60);
     pollHealthAsync();
 }
@@ -703,7 +703,7 @@ void PedaLMEditor::mouseDown(const juce::MouseEvent& e) {
         toggleAboutModal(false);
 
     if (PedaLMProcessor::isStandaloneInputMuted()) {
-        auto inMuteZone = juce::Rectangle<float>(8.0f, bottomBarRect.getY(), 44.0f, bottomBarRect.getHeight() - 12.0f);
+        auto inMuteZone = juce::Rectangle<float>(8.0f, bottomBarRect.getY(), 54.0f, bottomBarRect.getHeight() - 16.0f);
         if (inMuteZone.contains(e.position)) {
             PedaLMProcessor::unmuteStandaloneInput();
             showToast("Audio input unmuted");
@@ -930,11 +930,11 @@ void PedaLMEditor::paint(juce::Graphics& g) {
     }
 
     if (omnibarMode == OmnibarMode::Preset && omnibarExpand < 0.25f) {
-        const float rightBtnsW = 86.0f;
-        auto txtArea = presetBoxRect.withTrimmedLeft(12.0f).withTrimmedRight(rightBtnsW);
+        const float rightBtnsW = 92.0f;
+        auto txtArea = presetBoxRect.withTrimmedLeft(13.0f).withTrimmedRight(rightBtnsW);
         g.setColour(art::colTextMuted());
         g.setFont(art::displayFont(11.0f, false, 0.06f));
-        const int catW = std::min(62, static_cast<int>(txtArea.getWidth() * 0.26f));
+        const int catW = std::min(74, static_cast<int>(txtArea.getWidth() * 0.26f));
         g.drawText(currentPresetCategory.toUpperCase(), txtArea.removeFromLeft(static_cast<float>(catW)).toNearestInt(),
                    juce::Justification::centredLeft, true);
         // Use drawText(..., useEllipsesIfTooBig=true) so long CJK/Latin titles NEVER get horizontally squished!
@@ -987,23 +987,23 @@ void PedaLMEditor::paint(juce::Graphics& g) {
 
     auto drawMeter = [&](juce::Rectangle<float> slBounds, float lvl, const juce::String& lbl,
                          juce::Slider& sl, bool showDb) {
-        auto mRect = juce::Rectangle<float>(slBounds.getX(), bottomBarRect.getY() + 8.0f, slBounds.getWidth(), 4.5f);
+        auto mRect = juce::Rectangle<float>(slBounds.getX(), bottomBarRect.getY() + 10.0f, slBounds.getWidth(), 5.0f);
         if (lbl.isNotEmpty()) {
             g.setColour(art::colTextMuted());
             g.setFont(art::displayFont(9.8f, true, 0.08f));
-            g.drawText(lbl, static_cast<int>(mRect.getX()) - 38, static_cast<int>(bottomBarRect.getY()), 34,
-                       static_cast<int>(bottomBarRect.getHeight()) - 12, juce::Justification::centredRight);
+            g.drawText(lbl, static_cast<int>(mRect.getX()) - 48, static_cast<int>(bottomBarRect.getY()), 44,
+                       static_cast<int>(bottomBarRect.getHeight()) - 16, juce::Justification::centredRight);
         }
 
         g.setColour(juce::Colour(0xff0b0d12));
-        g.fillRoundedRectangle(mRect, 2.2f);
+        g.fillRoundedRectangle(mRect, 2.5f);
         const float fillW = juce::jlimit(0.0f, 1.0f, lvl) * mRect.getWidth();
         if (fillW > 1.0f) {
             juce::ColourGradient mg(juce::Colour(0xff34d399), mRect.getX(), mRect.getY(),
                                     juce::Colour(0xffef4444), mRect.getRight(), mRect.getY(), false);
             mg.addColour(0.75, art::colAmber());
             g.setGradientFill(mg);
-            g.fillRoundedRectangle(mRect.withWidth(fillW), 2.2f);
+            g.fillRoundedRectangle(mRect.withWidth(fillW), 2.5f);
         }
 
         // Subtle 0 dB unity reference notch on slider track + numeric dB readout when adjusted or hovered
@@ -1017,8 +1017,8 @@ void PedaLMEditor::paint(juce::Graphics& g) {
             const juce::String dbStr = (dbVal >= 0.0f ? "+" : "") + juce::String(dbVal, 1) + " dB";
             g.setColour(sl.isMouseOverOrDragging() ? art::colAmber() : juce::Colour(0xff7e8799));
             g.setFont(art::uiFont(9.0f, false, 0.02f));
-            g.drawText(dbStr, static_cast<int>(slBounds.getRight()) - 48, static_cast<int>(bottomBarRect.getY()) - 1,
-                       48, 10, juce::Justification::centredRight);
+            g.drawText(dbStr, static_cast<int>(slBounds.getRight()) - 58, static_cast<int>(bottomBarRect.getY()) + 1,
+                       58, 12, juce::Justification::centredRight);
         }
     };
     const bool standInMuted = PedaLMProcessor::isStandaloneInputMuted();
@@ -1027,8 +1027,8 @@ void PedaLMEditor::paint(juce::Graphics& g) {
         auto slB = inTrimSlider.getBounds().toFloat();
         g.setColour(art::colAmber());
         g.setFont(art::displayFont(9.4f, true, 0.06f));
-        g.drawText("MUTE", static_cast<int>(slB.getX()) - 38, static_cast<int>(bottomBarRect.getY()), 34,
-                   static_cast<int>(bottomBarRect.getHeight()) - 12, juce::Justification::centredRight);
+        g.drawText("MUTE", static_cast<int>(slB.getX()) - 48, static_cast<int>(bottomBarRect.getY()), 44,
+                   static_cast<int>(bottomBarRect.getHeight()) - 16, juce::Justification::centredRight);
     }
     drawMeter(outGainSlider.getBounds().toFloat(), processor.isOutputMuted() ? 0.0f : outMeter, "OUT", outGainSlider, true);
 
@@ -1047,7 +1047,7 @@ void PedaLMEditor::paint(juce::Graphics& g) {
     g.setColour(juce::Colour(0xff5e6778));
     g.setFont(art::uiFont(9.8f, false, 0.03f));
     g.drawFittedText(teleStr,
-                     juce::Rectangle<int>(16, static_cast<int>(bottomBarRect.getBottom()) - 14, getWidth() - 32, 13),
+                     juce::Rectangle<int>(16, static_cast<int>(bottomBarRect.getBottom()) - 17, getWidth() - 32, 16),
                      juce::Justification::centred, 1);
 }
 
@@ -1055,8 +1055,8 @@ void PedaLMEditor::paintOverChildren(juce::Graphics& g) {
     // Unified quiet monochrome toast banner (zero icons, crisp subtle hairline)
     if (toastTicksLeft > 0 && toastText.isNotEmpty()) {
         const float alpha = std::min(1.0f, static_cast<float>(toastTicksLeft) / 20.0f);
-        const float tw = std::min(static_cast<float>(getWidth()) - 80.0f, std::max(220.0f, static_cast<float>(toastText.length()) * 7.0f + 36.0f));
-        juce::Rectangle<float> tr((static_cast<float>(getWidth()) - tw) * 0.5f, 54.0f, tw, 28.0f);
+        const float tw = std::min(static_cast<float>(getWidth()) - 80.0f, std::max(240.0f, static_cast<float>(toastText.length()) * 7.8f + 42.0f));
+        juce::Rectangle<float> tr((static_cast<float>(getWidth()) - tw) * 0.5f, 60.0f, tw, 32.0f);
         g.setColour(juce::Colour(0x42000000).withMultipliedAlpha(alpha));
         g.fillRoundedRectangle(tr.translated(0.0f, 3.0f), 6.0f);
         g.setColour(juce::Colour(0xf512151b).withMultipliedAlpha(alpha));
@@ -1074,162 +1074,162 @@ void PedaLMEditor::layoutTopOmnibar() {
     if (w <= 0)
         return;
 
-    const int presetX = 14;
-    const int baseW = juce::jlimit(270, 360, w * 32 / 100);
-    // Reserve space for Generate/Regenerate (114) + About/GearSettings/Settings (116)
-    const int maxExpW = std::max(baseW + 90, std::min(560, w - 280));
+    const int presetX = 16;
+    const int baseW = juce::jlimit(320, 440, w * 33 / 100);
+    // Reserve space for Generate/Regenerate (126) + Top-right utility icons (160)
+    const int maxExpW = std::max(baseW + 110, std::min(660, w - 330));
     const int curW = static_cast<int>(std::round(juce::jmap(omnibarExpand,
                                                             static_cast<float>(baseW),
                                                             static_cast<float>(maxExpW))));
-    presetBoxRect = juce::Rectangle<float>(static_cast<float>(presetX), 8.0f, static_cast<float>(curW), 30.0f);
+    presetBoxRect = juce::Rectangle<float>(static_cast<float>(presetX), 9.0f, static_cast<float>(curW), 34.0f);
 
-    const int inY = 10;
-    const int inH = 26;
-    presetMenuBtn.setBounds(presetX + curW - 30, inY, 26, inH);
-    presetNextBtn.setBounds(presetX + curW - 56, inY, 24, inH);
-    presetPrevBtn.setBounds(presetX + curW - 80, inY, 24, inH);
+    const int inY = 11;
+    const int inH = 30;
+    presetMenuBtn.setBounds(presetX + curW - 32, inY, 28, inH);
+    presetNextBtn.setBounds(presetX + curW - 60, inY, 26, inH);
+    presetPrevBtn.setBounds(presetX + curW - 86, inY, 26, inH);
 
-    omnibarCloseBtn.setBounds(presetX + curW - 28, inY, 24, inH);
-    omnibarInput.setBounds(presetX + 10, inY, std::max(60, curW - 40), inH);
+    omnibarCloseBtn.setBounds(presetX + curW - 30, inY, 26, inH);
+    omnibarInput.setBounds(presetX + 11, inY, std::max(70, curW - 44), inH);
 
-    renameCancelBtn.setBounds(presetX + curW - 28, inY, 24, inH);
-    renameConfirmBtn.setBounds(presetX + curW - 54, inY, 24, inH);
-    renameInput.setBounds(presetX + 26, inY, std::max(60, curW - 84), inH);
+    renameCancelBtn.setBounds(presetX + curW - 30, inY, 26, inH);
+    renameConfirmBtn.setBounds(presetX + curW - 58, inY, 26, inH);
+    renameInput.setBounds(presetX + 28, inY, std::max(70, curW - 90), inH);
 
-    makeToneBtn.setBounds(presetX + curW + 10, 5, 114, 36);
+    makeToneBtn.setBounds(presetX + curW + 12, 7, 126, 38);
 }
 
 void PedaLMEditor::resized() {
     auto area = getLocalBounds();
 
-    // 1) Top Navigation Bar (46px)
-    auto top = area.removeFromTop(46);
+    // 1) Top Navigation Bar (52px)
+    auto top = area.removeFromTop(52);
     topBarRect = top.toFloat();
     layoutTopOmnibar();
 
-    settingsBtn.setBounds(getWidth() - 42, 8, 30, 30);
-    scannerBtn.setBounds(getWidth() - 78, 8, 30, 30);
-    aboutBtn.setBounds(getWidth() - 114, 8, 30, 30);
+    settingsBtn.setBounds(getWidth() - 46, 10, 32, 32);
+    scannerBtn.setBounds(getWidth() - 84, 10, 32, 32);
+    aboutBtn.setBounds(getWidth() - 122, 10, 32, 32);
     if (PedaLMProcessor::isStandaloneAudioSettingsAvailable())
-        audioDeviceBtn.setBounds(getWidth() - 150, 8, 30, 30);
+        audioDeviceBtn.setBounds(getWidth() - 160, 10, 32, 32);
 
-    // 4) Bottom I/O, Quick Snap & Subtle Micro-Telemetry Bar (54px)
-    auto bot = area.removeFromBottom(54);
+    // 4) Bottom I/O, Quick Snap & Subtle Micro-Telemetry Bar (62px)
+    auto bot = area.removeFromBottom(62);
     bottomBarRect = bot.toFloat();
 
-    const int snapBlockW = 288;
+    const int snapBlockW = 304;
     const int snapX = (getWidth() - snapBlockW) / 2;
     for (size_t i = 0; i < snapButtons.size(); ++i)
         if (snapButtons[i] != nullptr)
-            snapButtons[i]->setBounds(snapX + static_cast<int>(i) * 36, bot.getY() + 8, 32, 24);
+            snapButtons[i]->setBounds(snapX + static_cast<int>(i) * 38, bot.getY() + 9, 34, 26);
 
-    const int ioW = std::min(190, std::max(100, snapX - 66));
-    inTrimSlider.setBounds(52, bot.getY() + 17, ioW, 18);
-    muteBtn.setBounds(getWidth() - 40, bot.getY() + 7, 28, 28);
-    outGainSlider.setBounds(getWidth() - 48 - ioW, bot.getY() + 17, ioW, 18);
+    const int ioW = std::min(220, std::max(120, snapX - 80));
+    inTrimSlider.setBounds(62, bot.getY() + 20, ioW, 20);
+    muteBtn.setBounds(getWidth() - 44, bot.getY() + 9, 30, 30);
+    outGainSlider.setBounds(getWidth() - 54 - ioW, bot.getY() + 20, ioW, 20);
 
     // 2) Upper White-Studio Hero Blueprint Stage (~47% of remaining height)
-    const int stageH = std::max(216, area.getHeight() * 47 / 100);
+    const int stageH = std::max(250, area.getHeight() * 47 / 100);
     auto stageRect = area.removeFromTop(stageH);
     studioStage.setBounds(stageRect);
 
     // Minimalist Top-Right Chain Edit Icons on the White Stage (Save / Clear / Undo / Redo — no dark pill)
-    const int pillW = 122;
-    const int pillH = 28;
-    stageToolsPill.setBounds(stageRect.getRight() - pillW - 14, stageRect.getY() + 11, pillW, pillH);
+    const int pillW = 136;
+    const int pillH = 30;
+    stageToolsPill.setBounds(stageRect.getRight() - pillW - 16, stageRect.getY() + 12, pillW, pillH);
     {
         auto pr = stageToolsPill.getLocalBounds().reduced(0, 1);
-        presetSaveBtn.setBounds(pr.removeFromLeft(26)); pr.removeFromLeft(6);
-        clearChainBtn.setBounds(pr.removeFromLeft(26)); pr.removeFromLeft(6);
-        undoBtn.setBounds(pr.removeFromLeft(26));       pr.removeFromLeft(6);
-        redoBtn.setBounds(pr.removeFromLeft(26));
+        presetSaveBtn.setBounds(pr.removeFromLeft(28)); pr.removeFromLeft(8);
+        clearChainBtn.setBounds(pr.removeFromLeft(28)); pr.removeFromLeft(8);
+        undoBtn.setBounds(pr.removeFromLeft(28));       pr.removeFromLeft(8);
+        redoBtn.setBounds(pr.removeFromLeft(28));
     }
 
-    // 3) Thin Mid Control Strip (32px: "GEARS" on left, `+` button cleanly on right)
-    auto mid = area.removeFromTop(32);
+    // 3) Thin Mid Control Strip (36px: "GEARS" on left, `+` button cleanly on right)
+    auto mid = area.removeFromTop(36);
     midStripRect = mid.toFloat();
-    addBlockBtn.setBounds(mid.getRight() - 40, mid.getY() + 3, 26, 26);
+    addBlockBtn.setBounds(mid.getRight() - 44, mid.getY() + 4, 28, 28);
 
     // 4) Lower Frosted-Glass Sliding Deck
     lowerDeck.setBounds(area);
 
     // Compact Unified Studio Settings Popover docked cleanly under top-right Settings icon
     const bool hasStandaloneAudio = PedaLMProcessor::isStandaloneAudioSettingsAvailable();
-    const int setW = 284;
-    const int setH = hasStandaloneAudio ? 264 : 232;
-    settingsPopoverBox.setBounds(getWidth() - setW - 12, 50, setW, setH);
+    const int setW = 316;
+    const int setH = hasStandaloneAudio ? 298 : 262;
+    settingsPopoverBox.setBounds(getWidth() - setW - 14, 56, setW, setH);
     {
-        auto sr = settingsPopoverBox.getLocalBounds().reduced(16, 14);
-        sr.removeFromTop(18); // Temperature label
-        tempSlider.setBounds(sr.removeFromTop(24));
-        sr.removeFromTop(48); // poles + hairline + Device header
-        auto devRow = sr.removeFromTop(26);
-        const int halfW = (devRow.getWidth() - 6) / 2;
+        auto sr = settingsPopoverBox.getLocalBounds().reduced(18, 16);
+        sr.removeFromTop(20); // Temperature label
+        tempSlider.setBounds(sr.removeFromTop(26));
+        sr.removeFromTop(54); // poles + hairline + Device header
+        auto devRow = sr.removeFromTop(29);
+        const int halfW = (devRow.getWidth() - 8) / 2;
         devGpuBtn.setBounds(devRow.removeFromLeft(halfW));
-        devRow.removeFromLeft(6);
+        devRow.removeFromLeft(8);
         devCpuBtn.setBounds(devRow);
 
-        sr.removeFromTop(34); // hairline + Cache status text
-        refreshKvBtn.setBounds(sr.removeFromTop(26));
-        sr.removeFromTop(6);
+        sr.removeFromTop(38); // hairline + Cache status text
+        refreshKvBtn.setBounds(sr.removeFromTop(29));
+        sr.removeFromTop(7);
         if (hasStandaloneAudio) {
-            openAudioSettingsBtn.setBounds(sr.removeFromTop(26));
-            sr.removeFromTop(6);
+            openAudioSettingsBtn.setBounds(sr.removeFromTop(29));
+            sr.removeFromTop(7);
         }
-        auto actRow = sr.removeFromTop(26);
-        const int ahw = (actRow.getWidth() - 6) / 2;
+        auto actRow = sr.removeFromTop(29);
+        const int ahw = (actRow.getWidth() - 8) / 2;
         openScannerSettingsBtn.setBounds(actRow.removeFromLeft(ahw));
-        actRow.removeFromLeft(6);
+        actRow.removeFromLeft(8);
         openAboutSettingsBtn.setBounds(actRow);
     }
 
     // Centered Compact About Modal
-    const int abW = std::min(430, getWidth() - 60);
-    const int abH = 204;
+    const int abW = std::min(480, getWidth() - 60);
+    const int abH = 236;
     aboutModalBox.setBounds((getWidth() - abW) / 2, (getHeight() - abH) / 2, abW, abH);
-    aboutCloseBtn.setBounds(abW - 42, 16, 26, 26);
+    aboutCloseBtn.setBounds(abW - 44, 17, 28, 28);
 
     // Centered Confirmation Modal
-    const int gdW = 368;
-    const int gdH = 144;
+    const int gdW = 416;
+    const int gdH = 160;
     guardModalBox.setBounds((getWidth() - gdW) / 2, (getHeight() - gdH) / 2 - 20, gdW, gdH);
     {
         auto gr = guardModalBox.getLocalBounds().reduced(20, 16);
-        auto btns = gr.removeFromBottom(28);
-        const int bw = (btns.getWidth() - 12) / 3;
-        guardSaveBtn.setBounds(btns.removeFromLeft(bw)); btns.removeFromLeft(6);
-        guardDiscardBtn.setBounds(btns.removeFromLeft(bw)); btns.removeFromLeft(6);
+        auto btns = gr.removeFromBottom(32);
+        const int bw = (btns.getWidth() - 14) / 3;
+        guardSaveBtn.setBounds(btns.removeFromLeft(bw)); btns.removeFromLeft(7);
+        guardDiscardBtn.setBounds(btns.removeFromLeft(bw)); btns.removeFromLeft(7);
         guardCancelBtn.setBounds(btns);
     }
 
     // Centered First-Launch Setup Modal
-    const int kvW = 380;
-    const int kvH = 142;
+    const int kvW = 430;
+    const int kvH = 160;
     kvWarmupModalBox.setBounds((getWidth() - kvW) / 2, (getHeight() - kvH) / 2 - 16, kvW, kvH);
     {
         auto kr = kvWarmupModalBox.getLocalBounds().reduced(20, 16);
-        auto kbtn = kr.removeFromBottom(28);
-        kvWarmupDismissBtn.setBounds(kbtn.removeFromRight(88));
+        auto kbtn = kr.removeFromBottom(32);
+        kvWarmupDismissBtn.setBounds(kbtn.removeFromRight(98));
     }
 
     // Embedded "Gear Settings" Modal + Click-Outside Scrim
     addGearScrim.setBounds(getLocalBounds());
     if (addGearModal != nullptr) {
-        const int agW = std::min(880, getWidth() - 56);
-        const int agH = std::min(516, getHeight() - 68);
+        const int agW = std::min(1020, getWidth() - 64);
+        const int agH = std::min(610, getHeight() - 72);
         addGearModal->setBounds((getWidth() - agW) / 2, (getHeight() - agH) / 2, agW, agH);
     }
 
     // Floating Code Popover anchored cleanly below the top-right Stage Tools Pill
-    const int dW = std::min(420, getWidth() - 40);
-    dslPopoverBox.setBounds(getWidth() - dW - 12, stageToolsPill.getBottom() + 6, dW, 188);
+    const int dW = std::min(480, getWidth() - 40);
+    dslPopoverBox.setBounds(getWidth() - dW - 14, stageToolsPill.getBottom() + 6, dW, 216);
     {
-        auto dr = dslPopoverBox.getLocalBounds().reduced(12, 12);
-        auto dt = dr.removeFromBottom(28);
-        dslCloseBtn.setBounds(dt.removeFromRight(28));
-        dt.removeFromRight(6);
-        dslApplyBtn.setBounds(dt.removeFromRight(68));
-        dr.removeFromBottom(6);
+        auto dr = dslPopoverBox.getLocalBounds().reduced(14, 14);
+        auto dt = dr.removeFromBottom(30);
+        dslCloseBtn.setBounds(dt.removeFromRight(30));
+        dt.removeFromRight(8);
+        dslApplyBtn.setBounds(dt.removeFromRight(76));
+        dr.removeFromBottom(8);
         dslEditor.setBounds(dr);
     }
 }

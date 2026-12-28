@@ -85,11 +85,11 @@ public:
 
     void resized() override {
         auto r = getLocalBounds().reduced(6, 4);
-        auto top = r.removeFromTop(24);
-        checkBtn.setBounds(top.removeFromLeft(24));
-        nameEdit.setBounds(top.removeFromLeft(162));
+        auto top = r.removeFromTop(28);
+        checkBtn.setBounds(top.removeFromLeft(26));
+        nameEdit.setBounds(top.removeFromLeft(182));
         top.removeFromLeft(6);
-        slotBox.setBounds(top.removeFromLeft(78));
+        slotBox.setBounds(top.removeFromLeft(88));
         top.removeFromLeft(8);
         detailLabel.setBounds(top);
     }
@@ -176,28 +176,28 @@ public:
 
         // Subtle format pill
         g.setColour(juce::Colour(0x14ffffff));
-        g.fillRoundedRectangle(8.0f, 8.0f, 36.0f, (float)h - 16.0f, 4.0f);
+        g.fillRoundedRectangle(8.0f, 9.0f, 42.0f, (float)h - 18.0f, 4.0f);
         g.setColour(juce::Colour(0xff9ba4b4));
         g.setFont(art::uiFont(9.5f, true));
-        g.drawText(it.format.toUpperCase(), 8, 8, 36, h - 16, juce::Justification::centred, true);
+        g.drawText(it.format.toUpperCase(), 8, 9, 42, h - 18, juce::Justification::centred, true);
 
         // Status pill on right
         const auto badgeTxt = statusBadgeLabel(it);
         const bool isAdded = (it.status == "user_sliced");
-        const int bw = 64;
+        const int bw = 74;
         g.setColour(isAdded ? juce::Colour(0x22ffffff) : juce::Colour(0x0cffffff));
-        g.fillRoundedRectangle((float)(w - bw - 8), 8.0f, (float)bw, (float)h - 16.0f, 4.0f);
+        g.fillRoundedRectangle((float)(w - bw - 8), 9.0f, (float)bw, (float)h - 18.0f, 4.0f);
         g.setColour(isAdded ? juce::Colour(0xffe6eaf0) : juce::Colour(0xff727b8c));
         g.setFont(art::uiFont(9.6f, isAdded));
-        g.drawText(badgeTxt, w - bw - 8, 8, bw, h - 16, juce::Justification::centred, true);
+        g.drawText(badgeTxt, w - bw - 8, 9, bw, h - 18, juce::Justification::centred, true);
 
         g.setColour(selected ? juce::Colours::white : juce::Colour(0xffe6eaf0));
         g.setFont(art::uiFont(11.8f, true));
-        g.drawText(it.name, 52, 4, w - bw - 66, 16, juce::Justification::left, true);
+        g.drawText(it.name, 58, 4, w - bw - 72, 19, juce::Justification::left, true);
 
         g.setColour(juce::Colour(0xff727b8c));
         g.setFont(art::uiFont(10.0f));
-        g.drawText(it.manufacturer, 52, 19, w - bw - 66, 14, juce::Justification::left, true);
+        g.drawText(it.manufacturer, 58, 22, w - bw - 72, 16, juce::Justification::left, true);
     }
 
     void selectedRowsChanged(int lastRowSelected) override {
@@ -335,7 +335,7 @@ AddGearModalComponent::AddGearModalComponent(PedaLMProcessor& proc,
 
     folderListModel = std::make_unique<FolderListModel>(*this);
     folderListBox.setModel(folderListModel.get());
-    folderListBox.setRowHeight(22);
+    folderListBox.setRowHeight(26);
     folderListBox.setColour(juce::ListBox::backgroundColourId, juce::Colour(0xff0b0e13));
     folderListBox.setColour(juce::ListBox::outlineColourId, juce::Colour(0x1cffffff));
     folderListBox.setOutlineThickness(1);
@@ -362,7 +362,7 @@ AddGearModalComponent::AddGearModalComponent(PedaLMProcessor& proc,
 
     pluginListModel = std::make_unique<PluginListModel>(*this);
     pluginListBox.setModel(pluginListModel.get());
-    pluginListBox.setRowHeight(36);
+    pluginListBox.setRowHeight(42);
     pluginListBox.setColour(juce::ListBox::backgroundColourId, juce::Colour(0xff0d1015));
     pluginListBox.setColour(juce::ListBox::outlineColourId, juce::Colour(0x18ffffff));
     pluginListBox.setOutlineThickness(1);
@@ -518,7 +518,7 @@ AddGearModalComponent::AddGearModalComponent(PedaLMProcessor& proc,
 
     leftListModel = std::make_unique<DualListModel>(*this, false);
     leftListBox.setModel(leftListModel.get());
-    leftListBox.setRowHeight(26);
+    leftListBox.setRowHeight(30);
     leftListBox.setMultipleSelectionEnabled(true);
     leftListBox.setColour(juce::ListBox::backgroundColourId, juce::Colour(0xff0d1015));
     leftListBox.setColour(juce::ListBox::outlineColourId, juce::Colour(0x18ffffff));
@@ -529,7 +529,7 @@ AddGearModalComponent::AddGearModalComponent(PedaLMProcessor& proc,
 
     rightListModel = std::make_unique<DualListModel>(*this, true);
     rightListBox.setModel(rightListModel.get());
-    rightListBox.setRowHeight(26);
+    rightListBox.setRowHeight(30);
     rightListBox.setMultipleSelectionEnabled(true);
     rightListBox.setColour(juce::ListBox::backgroundColourId, juce::Colour(0xff0d1015));
     rightListBox.setColour(juce::ListBox::outlineColourId, juce::Colour(0x22ffffff));
@@ -665,69 +665,69 @@ void AddGearModalComponent::paint(juce::Graphics& g) {
 }
 
 void AddGearModalComponent::resized() {
-    auto r = getLocalBounds().reduced(18, 14);
-    auto hdr = r.removeFromTop(26);
-    closeBtn.setBounds(hdr.removeFromRight(26));
+    auto r = getLocalBounds().reduced(20, 16);
+    auto hdr = r.removeFromTop(28);
+    closeBtn.setBounds(hdr.removeFromRight(28));
 
     r.removeFromTop(8);
 
     // True Tab Strip row (ONLY the two Tabs controlling the content panel below!)
-    auto tabBar = r.removeFromTop(30);
-    tabAddGearBtn.setBounds(tabBar.removeFromLeft(122));
-    tabBar.removeFromLeft(4);
-    tabAccessBtn.setBounds(tabBar.removeFromLeft(138));
+    auto tabBar = r.removeFromTop(34);
+    tabAddGearBtn.setBounds(tabBar.removeFromLeft(144));
+    tabBar.removeFromLeft(6);
+    tabAccessBtn.setBounds(tabBar.removeFromLeft(160));
     tabDividerY = tabBar.getBottom();
 
     r.removeFromTop(10);
-    statusLabel.setBounds(r.removeFromBottom(18));
+    statusLabel.setBounds(r.removeFromBottom(20));
     r.removeFromBottom(6);
 
     if (activeTab == 0) {
         // Tab 0 ONLY: VST Folders manager header ('VST FOLDERS' + compact '+' icon button + Rescan) + list
-        auto fHdr = r.removeFromTop(22);
-        foldersHeaderRect = fHdr.removeFromLeft(84);
+        auto fHdr = r.removeFromTop(26);
+        foldersHeaderRect = fHdr.removeFromLeft(102);
         fHdr.removeFromLeft(2);
-        addFolderBtn.setBounds(fHdr.removeFromLeft(22));
-        rescanBtn.setBounds(fHdr.removeFromRight(66));
+        addFolderBtn.setBounds(fHdr.removeFromLeft(26));
+        rescanBtn.setBounds(fHdr.removeFromRight(76));
 
-        r.removeFromTop(5);
-        const int fh = juce::jlimit(48, 72, static_cast<int>(scanFolders.size()) * 22 + 4);
+        r.removeFromTop(6);
+        const int fh = juce::jlimit(56, 86, static_cast<int>(scanFolders.size()) * 26 + 4);
         folderListBox.setBounds(r.removeFromTop(fh));
         r.removeFromTop(10);
 
-        const int leftW = std::max(270, r.getWidth() * 38 / 100);
+        const int leftW = std::max(300, r.getWidth() * 38 / 100);
         auto left = r.removeFromLeft(leftW);
-        r.removeFromLeft(14);
+        r.removeFromLeft(16);
         auto right = r;
 
-        auto lTop = left.removeFromTop(26);
-        formatFilterBox.setBounds(lTop.removeFromRight(78));
+        auto lTop = left.removeFromTop(30);
+        formatFilterBox.setBounds(lTop.removeFromRight(88));
         lTop.removeFromRight(6);
         pluginSearchInput.setBounds(lTop);
         left.removeFromTop(6);
         pluginListBox.setBounds(left);
 
-        inspectTitleLabel.setBounds(right.removeFromTop(20));
-        inspectSubtitleLabel.setBounds(right.removeFromTop(16));
+        inspectTitleLabel.setBounds(right.removeFromTop(24));
+        inspectSubtitleLabel.setBounds(right.removeFromTop(18));
         right.removeFromTop(6);
 
-        auto rBot = right.removeFromBottom(28);
-        selectAllBtn.setBounds(rBot.removeFromLeft(40));
-        rBot.removeFromLeft(5);
-        selectNoneBtn.setBounds(rBot.removeFromLeft(48));
+        auto rBot = right.removeFromBottom(32);
+        selectAllBtn.setBounds(rBot.removeFromLeft(46));
+        rBot.removeFromLeft(6);
+        selectNoneBtn.setBounds(rBot.removeFromLeft(56));
         rBot.removeFromLeft(8);
-        fastModeToggle.setBounds(rBot.removeFromLeft(58));
+        fastModeToggle.setBounds(rBot.removeFromLeft(66));
 
-        addSlicesBtn.setBounds(rBot.removeFromRight(70));
+        addSlicesBtn.setBounds(rBot.removeFromRight(82));
         rBot.removeFromRight(8);
         if (creatingNewCat) {
-            newCatConfirmBtn.setBounds(rBot.removeFromRight(38));
-            rBot.removeFromRight(4);
-            newCatInput.setBounds(rBot.removeFromRight(116));
-        } else {
-            newCatBtn.setBounds(rBot.removeFromRight(48));
+            newCatConfirmBtn.setBounds(rBot.removeFromRight(44));
             rBot.removeFromRight(5);
-            importCategoryBox.setBounds(rBot.removeFromRight(96));
+            newCatInput.setBounds(rBot.removeFromRight(130));
+        } else {
+            newCatBtn.setBounds(rBot.removeFromRight(56));
+            rBot.removeFromRight(6);
+            importCategoryBox.setBounds(rBot.removeFromRight(108));
         }
         importCategoryBox.setVisible(!creatingNewCat);
         newCatBtn.setVisible(!creatingNewCat);
@@ -741,19 +741,19 @@ void AddGearModalComponent::resized() {
         foldersHeaderRect = {};
 
         // Tab 1 ONLY: Unified search + type filter + Pool Config toolbar (ZERO VST folder controls!)
-        auto fTop = r.removeFromTop(26);
+        auto fTop = r.removeFromTop(30);
         if (creatingNewConfig) {
-            newConfigCancelBtn.setBounds(fTop.removeFromRight(60));
+            newConfigCancelBtn.setBounds(fTop.removeFromRight(68));
             fTop.removeFromRight(6);
-            newConfigConfirmBtn.setBounds(fTop.removeFromRight(62));
+            newConfigConfirmBtn.setBounds(fTop.removeFromRight(72));
             fTop.removeFromRight(6);
-            newConfigInput.setBounds(fTop.removeFromRight(152));
+            newConfigInput.setBounds(fTop.removeFromRight(174));
         } else {
-            deleteConfigBtn.setBounds(fTop.removeFromRight(58));
+            deleteConfigBtn.setBounds(fTop.removeFromRight(68));
             fTop.removeFromRight(6);
-            newConfigBtn.setBounds(fTop.removeFromRight(56));
+            newConfigBtn.setBounds(fTop.removeFromRight(64));
             fTop.removeFromRight(6);
-            poolConfigBox.setBounds(fTop.removeFromRight(152));
+            poolConfigBox.setBounds(fTop.removeFromRight(174));
         }
         poolConfigBox.setVisible(!creatingNewConfig);
         newConfigBtn.setVisible(!creatingNewConfig);
@@ -763,31 +763,31 @@ void AddGearModalComponent::resized() {
         newConfigCancelBtn.setVisible(creatingNewConfig);
 
         fTop.removeFromRight(12);
-        accessSearchInput.setBounds(fTop.removeFromLeft(std::min(220, std::max(120, fTop.getWidth() - 126))));
-        fTop.removeFromLeft(6);
-        accessTypeFilterBox.setBounds(fTop.removeFromLeft(118));
+        accessSearchInput.setBounds(fTop.removeFromLeft(std::min(250, std::max(140, fTop.getWidth() - 140))));
+        fTop.removeFromLeft(8);
+        accessTypeFilterBox.setBounds(fTop.removeFromLeft(132));
         r.removeFromTop(8);
 
-        const int midW = 54;
-        const int paneW = (r.getWidth() - midW - 16) / 2;
+        const int midW = 60;
+        const int paneW = (r.getWidth() - midW - 18) / 2;
         auto leftCol = r.removeFromLeft(paneW);
-        r.removeFromLeft(8);
+        r.removeFromLeft(9);
         auto midCol = r.removeFromLeft(midW);
-        r.removeFromLeft(8);
+        r.removeFromLeft(9);
         auto rightCol = r;
 
-        leftPaneHeader.setBounds(leftCol.removeFromTop(20));
+        leftPaneHeader.setBounds(leftCol.removeFromTop(24));
         leftCol.removeFromTop(4);
         leftListBox.setBounds(leftCol);
 
-        rightPaneHeader.setBounds(rightCol.removeFromTop(20));
+        rightPaneHeader.setBounds(rightCol.removeFromTop(24));
         rightCol.removeFromTop(4);
         rightListBox.setBounds(rightCol);
 
-        const int btnH = 26;
-        const int gap = 7;
+        const int btnH = 30;
+        const int gap = 8;
         const int totalH = btnH * 4 + gap * 3;
-        int cy = midCol.getY() + 24 + std::max(0, (midCol.getHeight() - 24 - totalH) / 2);
+        int cy = midCol.getY() + 28 + std::max(0, (midCol.getHeight() - 28 - totalH) / 2);
         moveRightBtn.setBounds(midCol.getX(), cy, midW, btnH); cy += btnH + gap;
         moveLeftBtn.setBounds(midCol.getX(), cy, midW, btnH); cy += btnH + gap;
         moveAllRightBtn.setBounds(midCol.getX(), cy, midW, btnH); cy += btnH + gap;
@@ -956,7 +956,7 @@ void AddGearModalComponent::rebuildDualLists() {
 
 void AddGearModalComponent::rebuildSliceRows() {
     sliceRows.clear();
-    const int rowH = 34;
+    const int rowH = 38;
     const int w = std::max(360, slicesViewport.getWidth() - 12);
     int y = 2;
     for (auto& sl : proposedSlices) {

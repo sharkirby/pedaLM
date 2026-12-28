@@ -51,7 +51,20 @@ struct HardwareVisualSpec {
     juce::String labelText() const { return displayName.isNotEmpty() ? displayName : name; }
 };
 
+enum class ModKnobStyle {
+    GoldAmp,
+    CreamVintage,
+    CairoDark,
+    BlackFluted,
+    NamDark
+};
+
 namespace art {
+
+// Configure root directory for cloned MOD Desktop textures & knob filmstrips (`mod_textures/`)
+void setModTexturesRoot(const juce::File& dir);
+juce::Image getModTexture(const juce::String& fileName);
+ModKnobStyle pickModKnobStyle(const juce::String& nameAndDisplay, const juce::String& slot);
 
 // Restrained NDSP-inspired design tokens & boutique geometric typography
 inline juce::Colour colChromeBg()       { return juce::Colour(0xff111318); }
@@ -92,13 +105,17 @@ void drawWhiteStudioBackdrop(juce::Graphics& g, juce::Rectangle<float> bounds);
 // Draws the dark NDSP frosted glass panel background + 1px inner specular border
 void drawFrostedGlassPanel(juce::Graphics& g, juce::Rectangle<float> bounds, float cornerRadius = 0.0f);
 
-// Draws a realistic metallic rotary hardware knob (used both on units and in interactive HardwareKnob)
+// Draws an ultra-soft multi-layer Gaussian-feathered studio ground shadow (zero hard edges!)
+void drawSoftStudioShadow(juce::Graphics& g, juce::Rectangle<float> unitRect, float intensity = 1.0f);
+
+// Draws a realistic metallic rotary hardware knob (preferring authentic 65-frame MOD Desktop filmstrips!)
 void drawRotaryKnobGraphic(juce::Graphics& g,
                            juce::Rectangle<float> bounds,
                            float norm01,
                            juce::Colour accentColour,
                            bool isAmpSkirt = false,
-                           bool isHighlighted = false);
+                           bool isHighlighted = false,
+                           ModKnobStyle knobStyle = ModKnobStyle::BlackFluted);
 
 } // namespace art
 
@@ -159,8 +176,9 @@ public:
 // Interactive photorealistic rotary hardware knob for the lower Detail Hardware Editor
 class HardwareKnobSlider final : public juce::Slider {
 public:
-    HardwareKnobSlider(const juce::String& sym, bool ampSkirtStyle = false);
+    HardwareKnobSlider(const juce::String& sym, bool ampSkirtStyle = false, ModKnobStyle style = ModKnobStyle::BlackFluted);
     void setDisplayMeta(const juce::String& labelText, float minV, float maxV, float defRaw, bool tunedFlag);
+    void setKnobStyle(ModKnobStyle s) { knobStyle = s; repaint(); }
     void setAiAnimatedHighlight(float alpha) { aiHighlight = alpha; repaint(); }
     void paint(juce::Graphics& g) override;
 
@@ -170,6 +188,7 @@ private:
     float physMax = 1.0f;
     float defaultRaw = 0.5f;
     bool ampSkirt = false;
+    ModKnobStyle knobStyle = ModKnobStyle::BlackFluted;
     bool tuned = false;
     float aiHighlight = 0.0f;
 };

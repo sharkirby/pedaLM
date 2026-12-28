@@ -67,13 +67,13 @@ public:
     }
 
     void updateLayout(int availWidth) {
-        const int w = std::max(320, availWidth);
-        const int pad = 12;
-        const int gap = 10;
-        const int minTileW = 128;
+        const int w = std::max(360, availWidth);
+        const int pad = 14;
+        const int gap = 12;
+        const int minTileW = 148;
         const int cols = std::max(3, (w - pad * 2 + gap) / (minTileW + gap));
         const float tileW = static_cast<float>(w - pad * 2 - (cols - 1) * gap) / static_cast<float>(cols);
-        const float tileH = 112.0f;
+        const float tileH = 130.0f;
 
         tileRects.clear();
         tileRects.reserve(entries.size());
@@ -86,7 +86,7 @@ public:
         }
         const int totalRows = entries.empty() ? 1 : (static_cast<int>(entries.size()) + cols - 1) / cols;
         const int totalH = pad * 2 + totalRows * (static_cast<int>(tileH) + gap);
-        setSize(w, std::max(180, totalH));
+        setSize(w, std::max(210, totalH));
     }
 
     void paint(juce::Graphics& g) override {
@@ -120,9 +120,9 @@ public:
             }
 
             // Realistic mini hardware rendering centered inside tile
-            auto imgZone = r.reduced(10.0f, 8.0f);
-            auto lblZone = imgZone.removeFromBottom(18.0f);
-            imgZone.removeFromBottom(3.0f);
+            auto imgZone = r.reduced(11.0f, 8.0f);
+            auto lblZone = imgZone.removeFromBottom(22.0f);
+            imgZone.removeFromBottom(4.0f);
 
             HardwareVisualSpec vis;
             vis.name = it.name;
@@ -298,29 +298,47 @@ public:
             return;
 
         // Top clean title (ONLY original hardware prototype name, zero clutter)
-        auto hdr = b.reduced(16.0f, 10.0f).removeFromTop(28.0f);
+        auto hdr = b.reduced(18.0f, 10.0f).removeFromTop(32.0f);
         g.setColour(art::colTextPrimary());
-        g.setFont(art::displayFont(14.8f, true, 0.05f));
-        g.drawFittedText(currentInfo.getDisplayTitle(), hdr.reduced(44.0f, 0.0f).toNearestInt(),
+        g.setFont(art::displayFont(15.2f, true, 0.05f));
+        g.drawFittedText(currentInfo.getDisplayTitle(), hdr.reduced(48.0f, 0.0f).toNearestInt(),
                          juce::Justification::centredLeft, 1);
 
         // Large realistic 3D Hardware Chassis centered inside the panel
         if (!chassisRect.isEmpty()) {
-            // Soft elevated shadow under the large hardware body
-            g.setColour(juce::Colour(0x66000000));
-            g.fillRoundedRectangle(chassisRect.translated(0.0f, 10.0f).expanded(4.0f), 14.0f);
+            // Soft multi-pass ambient elevation shadow under the large hardware body
+            g.setColour(juce::Colour(0x16000000));
+            g.fillRoundedRectangle(chassisRect.translated(0.0f, 14.0f).expanded(10.0f, 7.0f), 18.0f);
+            g.setColour(juce::Colour(0x24000000));
+            g.fillRoundedRectangle(chassisRect.translated(0.0f, 9.0f).expanded(5.0f, 4.0f), 15.0f);
+            g.setColour(juce::Colour(0x34000000));
+            g.fillRoundedRectangle(chassisRect.translated(0.0f, 4.0f).expanded(1.5f, 1.5f), 13.0f);
 
-            // If real MOD PNG exists, display it cleanly on a subtle lit studio showcase pad on the left + glass knob bay on right;
-            // otherwise render our wide high-detail procedural amp/pedal chassis spanning the entire knob bay!
+            // If real MOD PNG exists, display it cleanly on a subtle lit studio showcase pad on the left + textured knob bay on right;
+            // otherwise render our wide high-detail MOD-textured amp/pedal chassis spanning the entire knob bay!
             if (currentInfo.imagePath.isNotEmpty() && art::getCachedHardwareImage(currentInfo.imagePath).isValid()) {
                 art::drawFrostedGlassPanel(g, chassisRect, 12.0f);
-                const float leftW = std::min(210.0f, chassisRect.getWidth() * 0.28f);
-                auto showcaseBox = chassisRect.withWidth(leftW).reduced(10.0f);
-                juce::ColourGradient padGrad(juce::Colour(0xffedf0f5), showcaseBox.getX(), showcaseBox.getY(),
-                                             juce::Colour(0xffd7dde6), showcaseBox.getX(), showcaseBox.getBottom(), false);
+                const float leftW = std::min(250.0f, chassisRect.getWidth() * 0.28f);
+
+                // Subtle cloned MOD brushed metal finish across the interactive knob bay
+                const auto brushed = art::getModTexture("metal_brushed_dark.png");
+                if (brushed.isValid()) {
+                    auto rightBay = chassisRect.withTrimmedLeft(leftW).reduced(2.0f);
+                    juce::Graphics::ScopedSaveState ssBay(g);
+                    juce::Path bp;
+                    bp.addRoundedRectangle(rightBay, 10.0f);
+                    g.reduceClipRegion(bp);
+                    g.setOpacity(0.16f);
+                    g.drawImage(brushed, rightBay, juce::RectanglePlacement::stretchToFit);
+                    g.setOpacity(1.0f);
+                }
+
+                auto showcaseBox = chassisRect.withWidth(leftW).reduced(11.0f);
+                juce::ColourGradient padGrad(juce::Colour(0xfff1f4f8), showcaseBox.getX(), showcaseBox.getY(),
+                                             juce::Colour(0xffdce2eb), showcaseBox.getX(), showcaseBox.getBottom(), false);
                 g.setGradientFill(padGrad);
-                g.fillRoundedRectangle(showcaseBox, 8.0f);
-                auto leftPreview = showcaseBox.reduced(10.0f);
+                g.fillRoundedRectangle(showcaseBox, 9.0f);
+                auto leftPreview = showcaseBox.reduced(12.0f);
                 HardwareVisualSpec vis;
                 vis.name = currentInfo.pluginName;
                 vis.displayName = currentInfo.getDisplayTitle();
@@ -333,39 +351,105 @@ public:
                 g.drawVerticalLine(static_cast<int>(chassisRect.getX() + leftW),
                                    chassisRect.getY() + 14.0f, chassisRect.getBottom() - 14.0f);
             } else {
-                // Draw wide realistic 3D hardware chassis faceplate (Amp Head / Stompbox / Rack)
+                // Draw wide realistic 3D hardware chassis faceplate cloned from MOD Desktop materials!
                 const bool isAmp = (currentInfo.slot == "amp" || currentInfo.slot == "cab" || currentInfo.slot == "eq_filter");
-                juce::ColourGradient frameGrad(isAmp ? juce::Colour(0xff2c2620) : juce::Colour(0xff232833),
-                                               chassisRect.getX(), chassisRect.getY(),
-                                               juce::Colour(0xff13161c), chassisRect.getX(), chassisRect.getBottom(), false);
+                const auto lowNm = (currentInfo.pluginName + " " + currentInfo.getDisplayTitle()).toLowerCase();
+                const bool isTweedBrand = lowNm.contains("tweed") || lowNm.contains("champ") || lowNm.contains("blues deluxe");
+                const bool isOrangeBrand = lowNm.contains("orange") || lowNm.contains("rockerverb");
+                const bool isVoxBrand = lowNm.contains("vox") || lowNm.contains("ac30") || lowNm.contains("ac15") || lowNm.contains("matchless");
+                const bool isMarshallBrand = lowNm.contains("marshall") || lowNm.contains("plexi") || lowNm.contains("jcm")
+                                          || lowNm.contains("jvm") || lowNm.contains("jmp") || lowNm.contains("friedman");
+                const bool isLightFace = isOrangeBrand || isTweedBrand || lowNm.contains("hiwatt")
+                                      || lowNm.contains("fender") || lowNm.contains("twin") || lowNm.contains("princeton");
+
+                // 1) Outer Cabinet Tolex / Stomp Chassis
+                juce::Colour frameTop = isOrangeBrand ? juce::Colour(0xffc9561a)
+                                      : isTweedBrand  ? juce::Colour(0xff9f7a44)
+                                      : isVoxBrand    ? juce::Colour(0xff461c22)
+                                      : isAmp         ? juce::Colour(0xff2a2520)
+                                                      : juce::Colour(0xff232833);
+                juce::Colour frameBot = frameTop.darker(0.55f);
+                juce::ColourGradient frameGrad(frameTop, chassisRect.getX(), chassisRect.getY(),
+                                               frameBot, chassisRect.getX(), chassisRect.getBottom(), false);
                 g.setGradientFill(frameGrad);
                 g.fillRoundedRectangle(chassisRect, 12.0f);
 
-                // Upper woven amp grille band (for amp/cab) or brushed metallic top strip (for stompbox)
-                auto inner = chassisRect.reduced(12.0f, 10.0f);
-                auto headerBand = inner.removeFromTop(std::min(52.0f, inner.getHeight() * 0.26f));
-                g.setColour(juce::Colour(0x55000000));
+                {
+                    const auto shellTex = art::getModTexture(isAmp ? "tolex_pebble.png" : "metal_brushed_dark.png");
+                    if (shellTex.isValid()) {
+                        juce::Graphics::ScopedSaveState ssFrame(g);
+                        juce::Path fp;
+                        fp.addRoundedRectangle(chassisRect, 12.0f);
+                        g.reduceClipRegion(fp);
+                        g.setOpacity(isAmp ? 0.36f : 0.28f);
+                        g.drawImage(shellTex, chassisRect, juce::RectanglePlacement::stretchToFit);
+                        g.setOpacity(1.0f);
+                    }
+                }
+
+                // 2) Upper Authentic MOD Woven Grille Band (tweed / cab acoustic mesh) or brushed top strip
+                auto inner = chassisRect.reduced(14.0f, 11.0f);
+                auto headerBand = inner.removeFromTop(std::min(62.0f, inner.getHeight() * 0.27f));
+                g.setColour(juce::Colour(0x66000000));
                 g.fillRoundedRectangle(headerBand, 6.0f);
-                g.setColour(juce::Colour(0x16ffffff));
-                for (float y = headerBand.getY() + 5.0f; y < headerBand.getBottom() - 2.0f; y += 5.0f)
-                    g.drawHorizontalLine(static_cast<int>(y), headerBand.getX() + 6.0f, headerBand.getRight() - 6.0f);
+                {
+                    const auto grilleTex = art::getModTexture(isTweedBrand ? "grille_tweed.png"
+                                                                           : (isAmp ? "grille_cab_mesh.png" : "metal_brushed_dark.png"));
+                    juce::Graphics::ScopedSaveState ssGrille(g);
+                    juce::Path gp;
+                    gp.addRoundedRectangle(headerBand, 6.0f);
+                    g.reduceClipRegion(gp);
+                    if (grilleTex.isValid()) {
+                        g.setOpacity(isTweedBrand ? 0.78f : 0.70f);
+                        g.drawImage(grilleTex, headerBand, juce::RectanglePlacement::stretchToFit);
+                        g.setOpacity(1.0f);
+                    }
+                    // Subtle studio vignette behind embossed script badge
+                    juce::ColourGradient vg(juce::Colour(0x780a0c10), headerBand.getCentreX(), headerBand.getCentreY(),
+                                            juce::Colour(0x180a0c10), headerBand.getRight(), headerBand.getBottom(), true);
+                    g.setGradientFill(vg);
+                    g.fillRect(headerBand);
+                }
+                g.setColour(juce::Colour(0x30ffffff));
+                g.drawRoundedRectangle(headerBand, 6.0f, 0.9f);
 
                 // Embossed hardware model script centered on grille
-                g.setColour(currentInfo.bypassed ? juce::Colour(0xff6b7280) : juce::Colour(0xfff1f5f9));
-                g.setFont(art::displayFont(18.0f, true, 0.08f));
-                g.drawFittedText(currentInfo.getDisplayTitle(), headerBand.reduced(12.0f, 2.0f).toNearestInt(),
+                g.setColour(juce::Colour(0x99000000));
+                g.setFont(art::displayFont(18.5f, true, 0.08f));
+                g.drawFittedText(currentInfo.getDisplayTitle(), headerBand.translated(0.0f, 1.2f).reduced(14.0f, 2.0f).toNearestInt(),
+                                 juce::Justification::centred, 1);
+                g.setColour(currentInfo.bypassed ? juce::Colour(0xff848d9c)
+                                                 : (isMarshallBrand ? juce::Colour(0xfff5d790) : juce::Colour(0xfff5f7fa)));
+                g.drawFittedText(currentInfo.getDisplayTitle(), headerBand.reduced(14.0f, 2.0f).toNearestInt(),
                                  juce::Justification::centred, 1);
 
-                // Recessed anodized control faceplate where interactive rotary knobs sit
-                inner.removeFromTop(8.0f);
-                juce::ColourGradient plateGrad(juce::Colour(0xff1d212a), inner.getX(), inner.getY(),
-                                               juce::Colour(0xff14171e), inner.getX(), inner.getBottom(), false);
+                // 3) Recessed Control Faceplate with cloned MOD brushed metal / brass / cream texture
+                inner.removeFromTop(9.0f);
+                juce::Colour plateTop = isMarshallBrand ? juce::Colour(0xff524020)
+                                      : isVoxBrand      ? juce::Colour(0xff3c171a)
+                                      : isLightFace     ? juce::Colour(0xff2c3039)
+                                                        : juce::Colour(0xff1d212a);
+                juce::Colour plateBot = plateTop.darker(0.42f);
+                juce::ColourGradient plateGrad(plateTop, inner.getX(), inner.getY(),
+                                               plateBot, inner.getX(), inner.getBottom(), false);
                 g.setGradientFill(plateGrad);
                 g.fillRoundedRectangle(inner, 8.0f);
-                g.setColour(juce::Colour(0x22ffffff));
+                {
+                    const auto plateTex = art::getModTexture("metal_brushed_dark.png");
+                    if (plateTex.isValid()) {
+                        juce::Graphics::ScopedSaveState ssPlate(g);
+                        juce::Path pp;
+                        pp.addRoundedRectangle(inner, 8.0f);
+                        g.reduceClipRegion(pp);
+                        g.setOpacity(0.28f);
+                        g.drawImage(plateTex, inner, juce::RectanglePlacement::stretchToFit);
+                        g.setOpacity(1.0f);
+                    }
+                }
+                g.setColour(isMarshallBrand ? juce::Colour(0x44e5b85c) : juce::Colour(0x24ffffff));
                 g.drawRoundedRectangle(inner, 8.0f, 1.0f);
 
-                // Crisp outer chassis highlight
+                // Crisp outer chassis specular highlight
                 g.setColour(juce::Colour(0x2effffff));
                 g.drawRoundedRectangle(chassisRect.reduced(0.5f), 12.0f, 1.1f);
             }
@@ -373,31 +457,31 @@ public:
     }
 
     void resized() override {
-        auto b = getLocalBounds().reduced(16, 10);
-        auto top = b.removeFromTop(28);
-        backBtn.setBounds(top.removeFromLeft(30));
+        auto b = getLocalBounds().reduced(18, 10);
+        auto top = b.removeFromTop(32);
+        backBtn.setBounds(top.removeFromLeft(32));
 
-        removeBtn.setBounds(top.removeFromRight(30));
+        removeBtn.setBounds(top.removeFromRight(32));
         top.removeFromRight(6);
-        guiBtn.setBounds(top.removeFromRight(30));
+        guiBtn.setBounds(top.removeFromRight(32));
         top.removeFromRight(6);
-        powerBtn.setBounds(top.removeFromRight(30));
+        powerBtn.setBounds(top.removeFromRight(32));
 
         b.removeFromTop(8);
-        const int maxW = std::min(880, b.getWidth() - 12);
-        const int maxH = std::min(248, b.getHeight() - 8);
-        chassisRect = b.withSizeKeepingCentre(maxW, std::max(140, maxH)).toFloat();
+        const int maxW = std::min(1040, b.getWidth() - 16);
+        const int maxH = std::min(294, b.getHeight() - 10);
+        chassisRect = b.withSizeKeepingCentre(maxW, std::max(160, maxH)).toFloat();
 
         if (knobControls.empty())
             return;
 
         juce::Rectangle<float> ctrlArea;
         if (currentInfo.imagePath.isNotEmpty() && art::getCachedHardwareImage(currentInfo.imagePath).isValid()) {
-            const float leftW = std::min(210.0f, chassisRect.getWidth() * 0.28f);
-            ctrlArea = chassisRect.withTrimmedLeft(leftW).reduced(14.0f, 14.0f);
+            const float leftW = std::min(250.0f, chassisRect.getWidth() * 0.28f);
+            ctrlArea = chassisRect.withTrimmedLeft(leftW).reduced(16.0f, 14.0f);
         } else {
-            auto inner = chassisRect.reduced(12.0f, 10.0f);
-            inner.removeFromTop(std::min(52.0f, inner.getHeight() * 0.26f) + 8.0f);
+            auto inner = chassisRect.reduced(14.0f, 11.0f);
+            inner.removeFromTop(std::min(62.0f, inner.getHeight() * 0.27f) + 9.0f);
             ctrlArea = inner.reduced(16.0f, 10.0f);
         }
 
@@ -406,8 +490,8 @@ public:
         const int cols = (n + rows - 1) / rows;
         const float cw = ctrlArea.getWidth() / static_cast<float>(std::max(1, cols));
         const float ch = ctrlArea.getHeight() / static_cast<float>(rows);
-        const float kw = std::min(cw - 8.0f, (rows == 1) ? 94.0f : 80.0f);
-        const float kh = std::min(ch - 4.0f, (rows == 1) ? 112.0f : 86.0f);
+        const float kw = std::min(cw - 8.0f, (rows == 1) ? 108.0f : 92.0f);
+        const float kh = std::min(ch - 4.0f, (rows == 1) ? 128.0f : 100.0f);
 
         for (int i = 0; i < n; ++i) {
             const int r = i / cols;
@@ -450,6 +534,7 @@ private:
 
         const int maxShow = std::min(10, static_cast<int>(order.size()));
         const bool isAmpStyle = (currentInfo.slot == "amp");
+        const auto kStyle = art::pickModKnobStyle(currentInfo.pluginName + " " + currentInfo.getDisplayTitle(), currentInfo.slot);
 
         for (int k = 0; k < maxShow; ++k) {
             const int pidx = order[(size_t)k];
@@ -474,7 +559,7 @@ private:
                 };
                 addAndMakeVisible(*ce.toggle);
             } else {
-                ce.knob = std::make_unique<HardwareKnobSlider>(p.symbol, isAmpStyle);
+                ce.knob = std::make_unique<HardwareKnobSlider>(p.symbol, isAmpStyle, kStyle);
                 ce.knob->setDisplayMeta(p.symbol, p.minVal, p.maxVal, p.rawValue, p.tuned);
                 ce.knob->setValue(p.rawValue, juce::dontSendNotification);
                 ce.knob->onValueChange = [this, pidx, sl = ce.knob.get()]() {
@@ -775,7 +860,7 @@ void LowerDeckComponent::paint(juce::Graphics& g) {
 
     // Vertical divider inside Gear Pool page (left category rail)
     if (slidePos < 0.98f) {
-        const int railRight = poolPage.getX() + 138;
+        const int railRight = poolPage.getX() + 156;
         g.setColour(art::colHairline());
         g.drawVerticalLine(railRight, 0.0f, static_cast<float>(getHeight()));
     }
@@ -795,18 +880,18 @@ void LowerDeckComponent::layoutPages() {
 
     // Internal layout of Page 0 (Gear Pool)
     auto pArea = poolPage.getLocalBounds();
-    auto rail = pArea.removeFromLeft(138).reduced(6, 8);
-    const int btnH = std::max(22, std::min(28, rail.getHeight() / std::max(1, static_cast<int>(catButtons.size()))));
+    auto rail = pArea.removeFromLeft(156).reduced(7, 8);
+    const int btnH = std::max(26, std::min(32, rail.getHeight() / std::max(1, static_cast<int>(catButtons.size()))));
     for (auto& cb : catButtons) {
         cb.btn->setBounds(rail.removeFromTop(btnH).reduced(0, 1));
     }
 
-    auto right = pArea.reduced(10, 8);
-    auto topBar = right.removeFromTop(26);
-    searchInput.setBounds(topBar.withWidth(std::min(260, topBar.getWidth())));
+    auto right = pArea.reduced(12, 9);
+    auto topBar = right.removeFromTop(30);
+    searchInput.setBounds(topBar.withWidth(std::min(300, topBar.getWidth())));
     right.removeFromTop(8);
     gridViewport.setBounds(right);
-    gridCanvas->updateLayout(std::max(300, right.getWidth() - 10));
+    gridCanvas->updateLayout(std::max(360, right.getWidth() - 10));
 }
 
 void LowerDeckComponent::resized() {

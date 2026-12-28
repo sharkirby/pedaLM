@@ -22,13 +22,28 @@ struct ChassisPalette {
 ChassisPalette pickPalette(const juce::String& name, const juce::String& slot) {
     const auto low = name.toLowerCase();
     if (slot == "amp") {
+        if (low.contains("orange") || low.contains("rockerverb") || low.contains("terror"))
+            return { juce::Colour(0xffcf5a1c), juce::Colour(0xff963a0e), juce::Colour(0xffe7dcc8), juce::Colour(0xffcbbba0), juce::Colour(0xffff8a3d), juce::Colour(0xff1e140c), false, false };
+        if (low.contains("vox") || low.contains("ac30") || low.contains("ac15") || low.contains("matchless") || low.contains("dc30"))
+            return { juce::Colour(0xff4a1f24), juce::Colour(0xff270e12), juce::Colour(0xff942b2e), juce::Colour(0xff61191c), juce::Colour(0xffe6bc63), juce::Colour(0xfff7ecd4), false, false };
         if (low.contains("soldano") || low.contains("slo"))
             return { juce::Colour(0xff262030), juce::Colour(0xff15121b), juce::Colour(0xff2c2438), juce::Colour(0xff191522), juce::Colour(0xffd6b36a), juce::Colour(0xfff1e8d2), false, false };
-        if (low.contains("marshall") || low.contains("plexi") || low.contains("jcm") || low.contains("brit"))
+        if (low.contains("marshall") || low.contains("plexi") || low.contains("jcm") || low.contains("jvm") || low.contains("jmp") || low.contains("brit") || low.contains("friedman") || low.contains("shirley"))
             return { juce::Colour(0xff222224), juce::Colour(0xff111113), juce::Colour(0xffc9a252), juce::Colour(0xff9c7830), juce::Colour(0xffe5b85c), juce::Colour(0xff1b150a), false, false };
-        if (low.contains("fender") || low.contains("twin") || low.contains("vibro") || low.contains("dumble") || low.contains("clean") || low.contains("cory"))
-            return { juce::Colour(0xffb58d52), juce::Colour(0xff7f5f31), juce::Colour(0xffd7dce2), juce::Colour(0xffadb5bf), juce::Colour(0xffe5a93b), juce::Colour(0xff1d2129), true, true };
-        if (low.contains("5150") || low.contains("peavey") || low.contains("mesa") || low.contains("jp2c") || low.contains("misha") || low.contains("rabea") || low.contains("nolly"))
+        if (low.contains("fender") || low.contains("twin") || low.contains("deluxe") || low.contains("princeton") || low.contains("champ") || low.contains("blueamp") || low.contains("vibro") || low.contains("dumble") || low.contains("clean") || low.contains("cory")) {
+            // Differentiate authentic Fender Tweed (Champ, Blues Deluxe) vs Blackface/Silverface (Twin, Princeton, Blues Jr) vs Dumble Suede
+            if (low.contains("tweed") || low.contains("champ") || low.contains("blues deluxe"))
+                return { juce::Colour(0xffb58d52), juce::Colour(0xff7f5f31), juce::Colour(0xffd7dce2), juce::Colour(0xffadb5bf), juce::Colour(0xffe5a93b), juce::Colour(0xff1d2129), true, true };
+            if (low.contains("dumble") || low.contains("ods"))
+                return { juce::Colour(0xff38312c), juce::Colour(0xff1e1a17), juce::Colour(0xffc9c5bd), juce::Colour(0xff9e9990), juce::Colour(0xffd6b268), juce::Colour(0xff191716), false, true };
+            // Authentic Fender Blackface / Silverface ('68 Twin Reverb, Princeton Reverb, Twin Vibrato, Blues Junior)
+            return { juce::Colour(0xff202329), juce::Colour(0xff101216), juce::Colour(0xffd2d8e0), juce::Colour(0xffa7b0bc), juce::Colour(0xff7ab8e8), juce::Colour(0xff141820), false, true };
+        }
+        if (low.contains("hiwatt") || low.contains("dr504") || low.contains("polytone") || low.contains("jazz"))
+            return { juce::Colour(0xff2b2928), juce::Colour(0xff161514), juce::Colour(0xffdedad2), juce::Colour(0xffbbb4a8), juce::Colour(0xffe0b25c), juce::Colour(0xff1a1918), false, true };
+        if (low.contains("svt") || low.contains("gk700") || low.contains("darkglass") || low.contains("bass"))
+            return { juce::Colour(0xff1f2833), juce::Colour(0xff10151c), juce::Colour(0xff2b3746), juce::Colour(0xff18202b), juce::Colour(0xff59b0e3), juce::Colour(0xffeaf2fa), false, false };
+        if (low.contains("5150") || low.contains("6505") || low.contains("evh") || low.contains("peavey") || low.contains("mesa") || low.contains("rect") || low.contains("mark") || low.contains("jp2c") || low.contains("misha") || low.contains("rabea") || low.contains("nolly"))
             return { juce::Colour(0xff1e2126), juce::Colour(0xff0f1115), juce::Colour(0xff2c313a), juce::Colour(0xff171a20), juce::Colour(0xffdf4a42), juce::Colour(0xffeceff4), false, false };
         return { juce::Colour(0xff262930), juce::Colour(0xff14161b), juce::Colour(0xff333842), juce::Colour(0xff1b1f26), juce::Colour(0xffe5a93b), juce::Colour(0xffeceff4), false, false };
     }
@@ -73,20 +88,22 @@ juce::String compactHardwareBadge(const juce::String& name) {
 } // namespace
 
 // ---------------------------------------------------------------------------
-// High-End NDSP-Style Geometric Typography
+// High-End NDSP-Style Geometric Typography (proportionally enlarged for crisp readability)
 // ---------------------------------------------------------------------------
+static constexpr float kUiFontScale = 1.13f;
+
 juce::Font displayFont(float height, bool bold, float tracking) {
-    auto opts = juce::FontOptions("Bahnschrift", height, bold ? juce::Font::bold : juce::Font::plain);
+    auto opts = juce::FontOptions("Bahnschrift", height * kUiFontScale, bold ? juce::Font::bold : juce::Font::plain);
     return juce::Font(opts).withExtraKerningFactor(tracking);
 }
 
 juce::Font uiFont(float height, bool bold, float tracking) {
-    auto opts = juce::FontOptions("Segoe UI Variable Text", height, bold ? juce::Font::bold : juce::Font::plain);
+    auto opts = juce::FontOptions("Segoe UI Variable Text", height * kUiFontScale, bold ? juce::Font::bold : juce::Font::plain);
     return juce::Font(opts).withExtraKerningFactor(tracking);
 }
 
 juce::Font monoFont(float height) {
-    return juce::Font(juce::FontOptions("Consolas", height, juce::Font::plain));
+    return juce::Font(juce::FontOptions("Consolas", height * kUiFontScale, juce::Font::plain));
 }
 
 // ---------------------------------------------------------------------------
@@ -407,8 +424,170 @@ void drawIcon(juce::Graphics& g, IconKind kind, juce::Rectangle<float> b, juce::
 }
 
 // ---------------------------------------------------------------------------
-// Real MOD Desktop Hardware PNG Loader / Cache
+// Cloned MOD Desktop Hardware Material Textures, Knob Filmstrips & Trimmed PNG Cache
 // ---------------------------------------------------------------------------
+namespace {
+
+std::mutex& modTexMtx() {
+    static std::mutex m;
+    return m;
+}
+
+juce::File& modTexRootStorage() {
+    static juce::File root;
+    return root;
+}
+
+// Trim empty transparent borders from MOD PNGs so units sit flush on the studio floor (zero floating gap!)
+juce::Image trimTransparentBounds(const juce::Image& src) {
+    if (!src.isValid() || src.getWidth() < 8 || src.getHeight() < 8 || !src.hasAlphaChannel())
+        return src;
+    const int w = src.getWidth();
+    const int h = src.getHeight();
+    juce::Image::BitmapData bd(src, juce::Image::BitmapData::readOnly);
+    int minX = w, minY = h, maxX = -1, maxY = -1;
+    for (int y = 0; y < h; ++y) {
+        const auto* row = bd.getLinePointer(y);
+        for (int x = 0; x < w; ++x) {
+            const auto px = bd.getPixelColour(x, y);
+            if (px.getAlpha() > 16) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+        (void)row;
+    }
+    if (maxX <= minX || maxY <= minY)
+        return src;
+    minX = std::max(0, minX - 1);
+    minY = std::max(0, minY - 1);
+    maxX = std::min(w - 1, maxX + 1);
+    maxY = std::min(h - 1, maxY + 1);
+    if (minX == 0 && minY == 0 && maxX == w - 1 && maxY == h - 1)
+        return src;
+    return src.getClippedImage(juce::Rectangle<int>(minX, minY, maxX - minX + 1, maxY - minY + 1)).createCopy();
+}
+
+// Pre-baked mathematically C2-smooth 2D Gaussian-feathered elliptical shadow mask (zero hard edges!)
+const juce::Image& getSoftGaussianShadowMask() {
+    static juce::Image shadowImg;
+    static std::once_flag once;
+    std::call_once(once, []() {
+        constexpr int W = 256;
+        constexpr int H = 64;
+        shadowImg = juce::Image(juce::Image::ARGB, W, H, true);
+        juce::Image::BitmapData bd(shadowImg, juce::Image::BitmapData::writeOnly);
+        for (int y = 0; y < H; ++y) {
+            const float ny = (static_cast<float>(y) + 0.5f) / static_cast<float>(H) * 2.0f - 1.0f;
+            for (int x = 0; x < W; ++x) {
+                const float nx = (static_cast<float>(x) + 0.5f) / static_cast<float>(W) * 2.0f - 1.0f;
+                const float r2 = nx * nx + ny * ny;
+                if (r2 >= 1.0f) continue;
+                const float wEdge = std::pow(1.0f - r2, 1.85f);
+                const float gauss = std::exp(-3.4f * r2);
+                const float a = juce::jlimit(0.0f, 1.0f, gauss * wEdge);
+                bd.setPixelColour(x, y, juce::Colour::fromRGBA(12, 18, 30, static_cast<juce::uint8>(std::round(a * 255.0f))));
+            }
+        }
+    });
+    return shadowImg;
+}
+
+void drawTiledOrStretchedTexture(juce::Graphics& g,
+                                 const juce::Image& tex,
+                                 juce::Rectangle<float> dest,
+                                 float cornerRadius,
+                                 float opacity) {
+    if (!tex.isValid() || opacity <= 0.005f)
+        return;
+    juce::Graphics::ScopedSaveState ss(g);
+    juce::Path clip;
+    if (cornerRadius > 0.0f) clip.addRoundedRectangle(dest, cornerRadius);
+    else clip.addRectangle(dest);
+    g.reduceClipRegion(clip);
+    g.setOpacity(opacity);
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    g.drawImage(tex, dest, juce::RectanglePlacement::stretchToFit, false);
+}
+
+} // namespace
+
+void setModTexturesRoot(const juce::File& dir) {
+    std::lock_guard<std::mutex> lk(modTexMtx());
+    if (dir.isDirectory())
+        modTexRootStorage() = dir;
+}
+
+juce::Image getModTexture(const juce::String& fileName) {
+    if (fileName.isEmpty())
+        return {};
+    static std::unordered_map<std::string, juce::Image> texCache;
+    const auto key = fileName.toStdString();
+    {
+        std::lock_guard<std::mutex> lk(modTexMtx());
+        auto it = texCache.find(key);
+        if (it != texCache.end())
+            return it->second;
+    }
+
+    juce::Array<juce::File> searchDirs;
+    {
+        std::lock_guard<std::mutex> lk(modTexMtx());
+        if (modTexRootStorage().isDirectory())
+            searchDirs.add(modTexRootStorage());
+    }
+#ifdef PEDALM_REPO_ROOT
+    searchDirs.add(juce::File(PEDALM_REPO_ROOT).getChildFile("pedalm_vst/assets/mod_textures"));
+    searchDirs.add(juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets/mod_textures"));
+#endif
+
+    juce::Image loaded;
+    for (const auto& d : searchDirs) {
+        const auto f = d.getChildFile(fileName);
+        if (f.existsAsFile()) {
+            loaded = juce::ImageFileFormat::loadFrom(f);
+            if (loaded.isValid()) break;
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lk(modTexMtx());
+        texCache[key] = loaded;
+    }
+    return loaded;
+}
+
+ModKnobStyle pickModKnobStyle(const juce::String& nameAndDisplay, const juce::String& slot) {
+    const auto low = nameAndDisplay.toLowerCase();
+    if (low.contains("marshall") || low.contains("plexi") || low.contains("jcm") || low.contains("jvm")
+        || low.contains("jmp") || low.contains("friedman") || low.contains("soldano") || low.contains("slo")
+        || low.contains("vox") || low.contains("ac30") || low.contains("ac15") || low.contains("matchless")
+        || low.contains("supersonic") || low.contains("rickenbacker") || low.contains("klon") || low.contains("centaur")
+        || low.contains("guvnor") || low.contains("guv'nor"))
+        return ModKnobStyle::GoldAmp;
+
+    if (low.contains("tweed") || low.contains("champ") || low.contains("blues deluxe")
+        || low.contains("hiwatt") || low.contains("polytone") || low.contains("chorus")
+        || low.contains("echo") || low.contains("cream"))
+        return ModKnobStyle::CreamVintage;
+
+    if (low.contains("fender") || low.contains("twin") || low.contains("princeton") || low.contains("blueamp")
+        || low.contains("orange") || low.contains("rockerverb"))
+        return ModKnobStyle::BlackFluted;
+
+    if (low.contains("dumble") || low.contains("ods"))
+        return ModKnobStyle::CairoDark;
+
+    if (low.contains("mesa") || low.contains("5150") || low.contains("6505") || low.contains("evh")
+        || low.contains("peavey") || low.contains("svt") || low.contains("ampeg") || low.contains("darkglass")
+        || low.contains("gk700") || low.contains("bottlerocket") || low.contains("bottle rocket")
+        || slot == "amp" || slot == "cab")
+        return ModKnobStyle::CairoDark;
+
+    return ModKnobStyle::BlackFluted;
+}
+
 juce::Image getCachedHardwareImage(const juce::String& path) {
     if (path.isEmpty())
         return {};
@@ -424,7 +603,7 @@ juce::Image getCachedHardwareImage(const juce::String& path) {
     juce::Image img;
     juce::File f(path);
     if (f.existsAsFile())
-        img = juce::ImageFileFormat::loadFrom(f);
+        img = trimTransparentBounds(juce::ImageFileFormat::loadFrom(f));
     {
         std::lock_guard<std::mutex> lk(cacheMtx);
         cache[key] = img;
@@ -432,11 +611,46 @@ juce::Image getCachedHardwareImage(const juce::String& path) {
     return img;
 }
 
+void drawSoftStudioShadow(juce::Graphics& g, juce::Rectangle<float> r, float intensity) {
+    const auto& mask = getSoftGaussianShadowMask();
+    if (!mask.isValid() || intensity <= 0.01f)
+        return;
+
+    juce::Graphics::ScopedSaveState ss(g);
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+
+    const float cx = r.getCentreX();
+    const float bot = r.getBottom();
+    const float w = r.getWidth();
+    const float h = r.getHeight();
+
+    // Pass 1: Wide softbox overhead diffused ambient floor spill (smoothly feathers to 0.0)
+    const float w1 = w * 1.44f;
+    const float h1 = std::max(24.0f, h * 0.36f);
+    g.setOpacity(0.24f * intensity);
+    g.drawImage(mask, juce::Rectangle<float>(cx - w1 * 0.5f, bot - h1 * 0.34f, w1, h1),
+                juce::RectanglePlacement::stretchToFit, false);
+
+    // Pass 2: Mid penumbra ground falloff directly under the unit footprint
+    const float w2 = w * 1.14f;
+    const float h2 = std::max(15.0f, h * 0.20f);
+    g.setOpacity(0.26f * intensity);
+    g.drawImage(mask, juce::Rectangle<float>(cx - w2 * 0.5f, bot - h2 * 0.38f + 1.5f, w2, h2),
+                juce::RectanglePlacement::stretchToFit, false);
+
+    // Pass 3: Soft feathered ambient-occlusion contact shadow right along the chassis bottom
+    const float w3 = w * 0.96f;
+    const float h3 = std::max(7.5f, h * 0.095f);
+    g.setOpacity(0.32f * intensity);
+    g.drawImage(mask, juce::Rectangle<float>(cx - w3 * 0.5f, bot - h3 * 0.52f + 0.8f, w3, h3),
+                juce::RectanglePlacement::stretchToFit, false);
+}
+
 float getHardwareAspectRatio(const HardwareVisualSpec& spec) {
     if (spec.imagePath.isNotEmpty()) {
         auto img = getCachedHardwareImage(spec.imagePath);
         if (img.isValid() && img.getHeight() > 0)
-            return juce::jlimit(0.58f, 2.2f, static_cast<float>(img.getWidth()) / static_cast<float>(img.getHeight()));
+            return juce::jlimit(0.54f, 3.6f, static_cast<float>(img.getWidth()) / static_cast<float>(img.getHeight()));
     }
     if (spec.slot == "amp")       return 1.82f;
     if (spec.slot == "cab")       return 1.32f;
@@ -503,14 +717,15 @@ void drawFrostedGlassPanel(juce::Graphics& g, juce::Rectangle<float> b, float co
 }
 
 // ---------------------------------------------------------------------------
-// Realistic Metallic Rotary Knob Graphic
+// Realistic Photographed MOD Desktop Knob Filmstrip + Precision Arc Renderer
 // ---------------------------------------------------------------------------
 void drawRotaryKnobGraphic(juce::Graphics& g,
                            juce::Rectangle<float> b,
                            float norm01,
                            juce::Colour accentColour,
                            bool isAmpSkirt,
-                           bool isHighlighted) {
+                           bool isHighlighted,
+                           ModKnobStyle knobStyle) {
     const float v = juce::jlimit(0.0f, 1.0f, norm01);
     const float d = std::min(b.getWidth(), b.getHeight());
     const float cx = b.getCentreX();
@@ -521,25 +736,58 @@ void drawRotaryKnobGraphic(juce::Graphics& g,
     const float endAngle   =  juce::MathConstants<float>::pi * 0.75f;
     const float angle      = startAngle + v * (endAngle - startAngle);
 
-    // Outer subtle arc track (only when large enough)
-    if (d >= 26.0f) {
-        const float arcR = rad * 1.08f;
+    // Outer subtle arc track (only when large enough — e.g. interactive Detail Editor knobs)
+    if (d >= 30.0f) {
+        const float arcR = rad * 1.07f;
         juce::Path track;
         track.addCentredArc(cx, cy, arcR, arcR, 0.0f, startAngle, endAngle, true);
         g.setColour(juce::Colour(0x28ffffff));
-        g.strokePath(track, juce::PathStrokeType(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath(track, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
         juce::Path valArc;
         valArc.addCentredArc(cx, cy, arcR, arcR, 0.0f, startAngle, angle, true);
         g.setColour(isHighlighted ? juce::Colours::white : accentColour);
-        g.strokePath(valArc, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath(valArc, juce::PathStrokeType(2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    // Contact shadow below knob
-    g.setColour(juce::Colour(0x66000000));
+    // Try authentic MOD Desktop 65/70-frame photographed hardware knob filmstrip FIRST!
+    const char* stripName = "knob_black_65.png";
+    switch (knobStyle) {
+        case ModKnobStyle::GoldAmp:      stripName = "knob_gold_65.png";  break;
+        case ModKnobStyle::CreamVintage: stripName = "knob_cream_65.png"; break;
+        case ModKnobStyle::CairoDark:    stripName = "knob_cairo_65.png"; break;
+        case ModKnobStyle::NamDark:      stripName = "knob_nam_50.png";   break;
+        case ModKnobStyle::BlackFluted:  stripName = "knob_black_65.png"; break;
+    }
+    const auto strip = getModTexture(stripName);
+    if (strip.isValid() && strip.getHeight() > 0 && strip.getWidth() >= strip.getHeight() * 8) {
+        const int frameH = strip.getHeight();
+        const int nFrames = strip.getWidth() / frameH;
+        const int idx = juce::jlimit(0, nFrames - 1, static_cast<int>(std::round(v * static_cast<float>(nFrames - 1))));
+        const float drawD = rad * 2.04f;
+        const auto dst = juce::Rectangle<float>(cx - drawD * 0.5f, cy - drawD * 0.5f, drawD, drawD);
+
+        juce::Graphics::ScopedSaveState ss(g);
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.setOpacity(1.0f);
+        g.drawImage(strip,
+                    static_cast<int>(std::round(dst.getX())),
+                    static_cast<int>(std::round(dst.getY())),
+                    static_cast<int>(std::round(dst.getWidth())),
+                    static_cast<int>(std::round(dst.getHeight())),
+                    idx * frameH, 0, frameH, frameH, false);
+
+        if (isHighlighted && d >= 28.0f) {
+            g.setColour(accentColour.withAlpha(0.55f));
+            g.drawEllipse(cx - rad * 0.94f, cy - rad * 0.94f, rad * 1.88f, rad * 1.88f, 1.3f);
+        }
+        return;
+    }
+
+    // Fallback procedural metallic knob
+    g.setColour(juce::Colour(0x55000000));
     g.fillEllipse(cx - rad * 0.92f, cy - rad * 0.78f + d * 0.08f, rad * 1.84f, rad * 1.84f);
 
-    // Outer skirt (amp vintage skirt or fluted dark rim)
     const float rimR = rad * (isAmpSkirt ? 0.94f : 0.88f);
     juce::ColourGradient rimGrad(juce::Colour(0xff424854), cx - rimR * 0.5f, cy - rimR * 0.7f,
                                  juce::Colour(0xff12151b), cx + rimR * 0.5f, cy + rimR * 0.7f, false);
@@ -549,7 +797,6 @@ void drawRotaryKnobGraphic(juce::Graphics& g,
     g.setColour(isHighlighted ? accentColour.withAlpha(0.9f) : juce::Colour(0x40ffffff));
     g.drawEllipse(cx - rimR, cy - rimR, rimR * 2.0f, rimR * 2.0f, isHighlighted ? 1.4f : 0.8f);
 
-    // Metallic top cap
     const float capR = rimR * (isAmpSkirt ? 0.66f : 0.76f);
     juce::ColourGradient capGrad(isAmpSkirt ? juce::Colour(0xffd4d9e2) : juce::Colour(0xff2c313c),
                                  cx - capR * 0.4f, cy - capR * 0.6f,
@@ -558,7 +805,6 @@ void drawRotaryKnobGraphic(juce::Graphics& g,
     g.setGradientFill(capGrad);
     g.fillEllipse(cx - capR, cy - capR, capR * 2.0f, capR * 2.0f);
 
-    // Pointer indicator line
     const float px0 = cx + std::sin(angle) * (capR * 0.20f);
     const float py0 = cy - std::cos(angle) * (capR * 0.20f);
     const float px1 = cx + std::sin(angle) * (rimR * 0.88f);
@@ -590,62 +836,76 @@ void drawHardwareUnit(juce::Graphics& g,
         r = bounds.withSizeKeepingCentre(bounds.getWidth(), h);
     }
 
-    // 1) Photorealistic white-studio contact & ambient floor shadow
-    if (castStudioShadow) {
-        const float shY = r.getBottom() - r.getHeight() * 0.03f;
-        // Wide soft ambient overhead key-light shadow
-        juce::ColourGradient amb(juce::Colour(0x3a0f172a), r.getCentreX(), shY + 5.0f,
-                                 juce::Colour(0x000f172a), r.getCentreX(), shY + r.getHeight() * 0.28f, true);
-        g.setGradientFill(amb);
-        g.fillEllipse(r.getX() - r.getWidth() * 0.12f, shY - 3.0f,
-                      r.getWidth() * 1.24f, std::max(16.0f, r.getHeight() * 0.25f));
-
-        // Crisp dark ambient-occlusion contact shadow directly under hardware feet
-        g.setColour(juce::Colour(0x520b1220));
-        g.fillEllipse(r.getX() + r.getWidth() * 0.04f, r.getBottom() - 4.0f,
-                      r.getWidth() * 0.92f, std::max(7.5f, r.getHeight() * 0.085f));
-    }
-
-    // 2) If real MOD Desktop transparent PNG exists, draw it crisply at FULL opacity!
+    // 1) If real MOD Desktop transparent PNG exists, compute its EXACT fitted rect first so
+    //    both the soft Gaussian studio shadow and selection glow sit 100% FLUSH against the unit bottom!
     if (spec.imagePath.isNotEmpty()) {
         auto img = getCachedHardwareImage(spec.imagePath);
-        if (img.isValid()) {
+        if (img.isValid() && img.getHeight() > 0) {
+            const float imgAr = static_cast<float>(img.getWidth()) / static_cast<float>(img.getHeight());
+            juce::Rectangle<float> imgDst = r;
+            if (r.getWidth() / r.getHeight() > imgAr) {
+                imgDst = r.withSizeKeepingCentre(r.getHeight() * imgAr, r.getHeight());
+            } else {
+                imgDst = r.withSizeKeepingCentre(r.getWidth(), r.getWidth() / imgAr);
+            }
+
+            if (castStudioShadow)
+                drawSoftStudioShadow(g, imgDst, 1.0f);
+
             juce::Graphics::ScopedSaveState ss(g);
             // CRITICAL: reset graphics opacity to 1.0 so prior shadow alpha never fades the PNG!
             g.setOpacity(spec.bypassed ? 0.45f : 1.0f);
             g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-            g.drawImageWithin(img,
-                              static_cast<int>(r.getX()), static_cast<int>(r.getY()),
-                              static_cast<int>(r.getWidth()), static_cast<int>(r.getHeight()),
-                              juce::RectanglePlacement::centred, false);
+            g.drawImage(img, imgDst, juce::RectanglePlacement::stretchToFit, false);
             if (spec.selected || spec.aiFocused) {
                 g.setColour(colAmber().withAlpha(spec.aiFocused ? 0.28f : 0.16f));
-                g.drawRoundedRectangle(r.expanded(4.0f), 9.0f, 4.0f);
+                g.drawRoundedRectangle(imgDst.expanded(4.0f), 9.0f, 4.0f);
                 g.setColour(colAmber());
-                g.drawRoundedRectangle(r.expanded(2.0f), 7.5f, 2.0f);
+                g.drawRoundedRectangle(imgDst.expanded(2.0f), 7.5f, 2.0f);
             }
             return;
         }
     }
 
-    // 3) Procedural Studio-Grade 3D Hardware Rendering (NDSP / Third-Party VST3)
-    const auto pal = pickPalette(spec.name, spec.slot);
+    // 2) Photorealistic multi-layer Gaussian-feathered white-studio ground shadow for synthesized hardware units
+    if (castStudioShadow)
+        drawSoftStudioShadow(g, r, 1.0f);
+
+    // 3) Cloned MOD Desktop Material + Photographed Knob 3D Hardware Rendering
+    //    (Neural Classic Amps, Guitarix Amps without modgui, Third-Party VST3s)
+    const auto fullIdentity = spec.name + " " + spec.displayName;
+    const auto pal = pickPalette(fullIdentity, spec.slot);
+    const auto knobStyle = pickModKnobStyle(fullIdentity, spec.slot);
     juce::Graphics::ScopedSaveState ss(g);
     g.setOpacity(spec.bypassed ? 0.50f : 1.0f);
     const bool drawFaceLabel = castStudioShadow || isLargeDetail;
 
-    const float cr = std::max(4.0f, std::min(r.getWidth(), r.getHeight()) * 0.075f);
+    const float cr = std::max(4.5f, std::min(r.getWidth(), r.getHeight()) * 0.075f);
 
-    // Outer 3D housing body
+    // Outer 3D housing body + cloned MOD Desktop material grain (pebbled tolex / vintage wood / powder-coat!)
     juce::ColourGradient bodyGrad(pal.bodyTop, r.getX(), r.getY(),
                                   pal.bodyBot, r.getX(), r.getBottom(), false);
     g.setGradientFill(bodyGrad);
     g.fillRoundedRectangle(r, cr);
 
-    // Top 3D chamfer specular rim
-    g.setColour(juce::Colour(0x38ffffff));
+    if (spec.slot == "amp" || spec.slot == "cab") {
+        const auto shellTex = pal.isTweed ? getModTexture("wood_amp_grain.png")
+                                          : getModTexture("tolex_pebble.png");
+        drawTiledOrStretchedTexture(g, shellTex, r, cr, pal.isTweed ? 0.42f : 0.34f);
+    } else if (spec.slot != "eq_filter") {
+        const auto pedalTex = getModTexture("pedal_metal_black.png");
+        drawTiledOrStretchedTexture(g, pedalTex, r, cr, 0.26f);
+    }
+
+    // Subtle top key-light specular & dark bottom bevel for natural 3D depth
+    juce::ColourGradient topSpec(juce::Colour(0x28ffffff), r.getX(), r.getY(),
+                                 juce::Colour(0x00ffffff), r.getX(), r.getY() + r.getHeight() * 0.22f, false);
+    g.setGradientFill(topSpec);
+    g.fillRoundedRectangle(r, cr);
+
+    g.setColour(juce::Colour(0x36ffffff));
     g.drawRoundedRectangle(r.reduced(0.6f), cr, 1.1f);
-    g.setColour(juce::Colour(0x66000000));
+    g.setColour(juce::Colour(0x70000000));
     g.drawRoundedRectangle(r, cr, 1.0f);
 
     // Helper to fetch live knob value or balanced default
@@ -656,114 +916,126 @@ void drawHardwareUnit(juce::Graphics& g,
     };
 
     if (spec.slot == "amp") {
-        // --- AMP HEAD: Upper woven vent/grille + Lower metallic control panel ---
-        auto inner = r.reduced(r.getWidth() * 0.045f, r.getHeight() * 0.08f);
-        auto topGrille = inner.removeFromTop(inner.getHeight() * 0.44f);
-        inner.removeFromTop(r.getHeight() * 0.04f);
-        auto ctrlPlate = inner;
-
-        // Upper amp grille/tolex inset
-        g.setColour(pal.isTweed ? juce::Colour(0xff5e492c) : juce::Colour(0xff14161b));
-        g.fillRoundedRectangle(topGrille, cr * 0.5f);
-        g.setColour(juce::Colour(0x1effffff));
-        const float step = std::max(3.5f, topGrille.getHeight() * 0.16f);
-        for (float y = topGrille.getY() + step; y < topGrille.getBottom() - 1.0f; y += step)
-            g.drawHorizontalLine(static_cast<int>(y), topGrille.getX() + 3.0f, topGrille.getRight() - 3.0f);
-
-        // Centered metallic nameplate (clean hardware bar on mini thumbnails, full name on stage)
-        if (drawFaceLabel) {
-            const auto badgeText = compactHardwareBadge(spec.labelText());
-            g.setColour(pal.isTweed ? juce::Colour(0xfff7ebd0) : juce::Colour(0xffe7ebf2));
-            g.setFont(displayFont(std::max(8.5f, topGrille.getHeight() * 0.44f), true, 0.06f));
-            g.drawFittedText(badgeText, topGrille.reduced(6.0f, 1.0f).toNearestInt(), juce::Justification::centred, 1);
-        } else {
-            // Subtle metallic brand strip silhouette on mini thumbnails (avoids truncated text!)
-            auto bar = topGrille.withSizeKeepingCentre(topGrille.getWidth() * 0.42f, std::max(3.5f, topGrille.getHeight() * 0.22f));
-            g.setColour(pal.accent.withAlpha(0.75f));
-            g.fillRoundedRectangle(bar, 1.5f);
+        // Metallic amp cabinet corner protectors (4 corners, authentic MOD Desktop head feel)
+        {
+            const float cw = std::max(5.0f, std::min(11.0f, r.getWidth() * 0.065f));
+            g.setColour(juce::Colour(0xaa0b0d12));
+            g.fillRoundedRectangle(r.getX(), r.getY(), cw, cw, cr * 0.6f);
+            g.fillRoundedRectangle(r.getRight() - cw, r.getY(), cw, cw, cr * 0.6f);
+            g.fillRoundedRectangle(r.getX(), r.getBottom() - cw, cw, cw, cr * 0.6f);
+            g.fillRoundedRectangle(r.getRight() - cw, r.getBottom() - cw, cw, cw, cr * 0.6f);
+            g.setColour(juce::Colour(0x30ffffff));
+            g.drawRoundedRectangle(r.getX() + 0.5f, r.getY() + 0.5f, cw - 1.0f, cw - 1.0f, cr * 0.5f, 0.7f);
+            g.drawRoundedRectangle(r.getRight() - cw + 0.5f, r.getY() + 0.5f, cw - 1.0f, cw - 1.0f, cr * 0.5f, 0.7f);
         }
 
-        // Lower metallic control faceplate
+        // --- AMP HEAD: Upper woven MOD Desktop grille cloth + Lower metallic control panel ---
+        auto inner = r.reduced(r.getWidth() * 0.052f, r.getHeight() * 0.09f);
+        auto topGrille = inner.removeFromTop(inner.getHeight() * 0.45f);
+        inner.removeFromTop(r.getHeight() * 0.045f);
+        auto ctrlPlate = inner;
+
+        // Upper amp grille textured with real MOD Desktop woven tweed or acoustic speaker cloth!
+        const bool warmCloth = pal.isTweed || fullIdentity.toLowerCase().contains("orange")
+                            || fullIdentity.toLowerCase().contains("vox") || fullIdentity.toLowerCase().contains("matchless");
+        g.setColour(warmCloth ? juce::Colour(0xff5e492c) : juce::Colour(0xff14171d));
+        g.fillRoundedRectangle(topGrille, cr * 0.45f);
+        const auto grilleTex = getModTexture(warmCloth ? "grille_tweed.png" : "grille_cab_mesh.png");
+        drawTiledOrStretchedTexture(g, grilleTex, topGrille, cr * 0.45f, warmCloth ? 0.85f : 0.42f);
+
+        // Recessed shadow inside grille frame + authentic vintage piping
+        juce::ColourGradient grilleShade(juce::Colour(0x55000000), topGrille.getX(), topGrille.getY(),
+                                         juce::Colour(0x00000000), topGrille.getX(), topGrille.getY() + topGrille.getHeight() * 0.35f, false);
+        g.setGradientFill(grilleShade);
+        g.fillRoundedRectangle(topGrille, cr * 0.45f);
+        g.setColour(pal.accent.withAlpha(0.55f));
+        g.drawRoundedRectangle(topGrille, cr * 0.45f, 1.0f);
+
+        // Centered embossed hardware badge plate on grille cloth
+        if (drawFaceLabel) {
+            const auto badgeText = compactHardwareBadge(spec.labelText());
+            const float bw = std::min(topGrille.getWidth() * 0.72f, std::max(64.0f, badgeText.length() * 6.8f + 18.0f));
+            const float bh = std::max(13.0f, topGrille.getHeight() * 0.56f);
+            auto badge = topGrille.withSizeKeepingCentre(bw, bh);
+            g.setColour(juce::Colour(0xc8101217));
+            g.fillRoundedRectangle(badge, 3.0f);
+            g.setColour(pal.accent.withAlpha(0.65f));
+            g.drawRoundedRectangle(badge, 3.0f, 0.85f);
+            g.setColour(pal.isTweed ? juce::Colour(0xfff7ebd0) : juce::Colour(0xfff2f5fa));
+            g.setFont(displayFont(std::max(7.6f, bh * 0.52f), true, 0.055f));
+            g.drawFittedText(badgeText, badge.reduced(5.0f, 1.0f).toNearestInt(), juce::Justification::centred, 1);
+        } else {
+            auto bar = topGrille.withSizeKeepingCentre(topGrille.getWidth() * 0.44f, std::max(4.0f, topGrille.getHeight() * 0.24f));
+            g.setColour(juce::Colour(0xaa0e1117));
+            g.fillRoundedRectangle(bar, 2.0f);
+            g.setColour(pal.accent.withAlpha(0.85f));
+            g.drawRoundedRectangle(bar, 2.0f, 0.8f);
+        }
+
+        // Lower metallic control faceplate + real MOD Desktop brushed metal / cream enamel grain!
         juce::ColourGradient plateGrad(pal.faceTop, ctrlPlate.getX(), ctrlPlate.getY(),
                                        pal.faceBot, ctrlPlate.getX(), ctrlPlate.getBottom(), false);
         g.setGradientFill(plateGrad);
-        g.fillRoundedRectangle(ctrlPlate, cr * 0.4f);
-        g.setColour(juce::Colour(0x28ffffff));
-        g.drawRoundedRectangle(ctrlPlate, cr * 0.4f, 0.8f);
+        g.fillRoundedRectangle(ctrlPlate, cr * 0.35f);
+        const auto plateTex = getModTexture(pal.isSilverFace ? "enamel_cream.png" : "metal_brushed_dark.png");
+        drawTiledOrStretchedTexture(g, plateTex, ctrlPlate, cr * 0.35f, pal.isSilverFace ? 0.28f : 0.38f);
+        g.setColour(juce::Colour(0x2effffff));
+        g.drawRoundedRectangle(ctrlPlate, cr * 0.35f, 0.85f);
 
-        // Jewel pilot lamp on far left + row of rotary amp knobs (skip drawing static knobs if isLargeDetail hosts real interactive sliders!)
+        // Real MOD Desktop ruby jewel pilot lamp + row of photographed 65-frame MOD amp knobs
         if (!isLargeDetail) {
-            const float ledD = std::max(4.0f, ctrlPlate.getHeight() * 0.24f);
-            const float ledX = ctrlPlate.getX() + ctrlPlate.getWidth() * 0.07f;
+            const float ledD = std::max(6.5f, ctrlPlate.getHeight() * 0.38f);
+            const float ledX = ctrlPlate.getX() + ctrlPlate.getWidth() * 0.08f;
             const float ledY = ctrlPlate.getCentreY();
-            const auto ledCol = spec.bypassed ? juce::Colour(0xff3a1a1a) : pal.accent;
-            g.setColour(ledCol.withAlpha(0.35f));
-            g.fillEllipse(ledX - ledD, ledY - ledD, ledD * 2.0f, ledD * 2.0f);
-            g.setColour(ledCol);
-            g.fillEllipse(ledX - ledD * 0.5f, ledY - ledD * 0.5f, ledD, ledD);
+            const auto ledImg = getModTexture(spec.bypassed ? "led_red_off.png" : "led_red_on.png");
+            if (ledImg.isValid()) {
+                g.drawImage(ledImg, juce::Rectangle<float>(ledX - ledD * 0.5f, ledY - ledD * 0.5f, ledD, ledD),
+                            juce::RectanglePlacement::centred, false);
+            } else {
+                const auto ledCol = spec.bypassed ? juce::Colour(0xff3a1a1a) : pal.accent;
+                g.setColour(ledCol);
+                g.fillEllipse(ledX - ledD * 0.35f, ledY - ledD * 0.35f, ledD * 0.7f, ledD * 0.7f);
+            }
 
             const int nKnobs = 5;
-            auto knobArea = ctrlPlate.withLeft(ledX + ledD * 1.8f).reduced(4.0f, 2.0f);
+            auto knobArea = ctrlPlate.withLeft(ledX + ledD * 0.85f).reduced(4.0f, 2.0f);
             const float slotW = knobArea.getWidth() / nKnobs;
-            const float kd = std::min(slotW * 0.86f, knobArea.getHeight() * 0.80f);
+            const float kd = std::min(slotW * 0.90f, knobArea.getHeight() * 0.86f);
             for (int i = 0; i < nKnobs; ++i) {
                 const float kx = knobArea.getX() + (i + 0.5f) * slotW;
                 drawRotaryKnobGraphic(g, juce::Rectangle<float>(kx - kd * 0.5f, knobArea.getCentreY() - kd * 0.5f, kd, kd),
-                                      knobAt(i, 0.35f + 0.12f * i), pal.accent, true, false);
+                                      knobAt(i, 0.35f + 0.12f * i), pal.accent, true, false, knobStyle);
             }
         }
     } else if (spec.slot == "cab") {
-        // --- SPEAKER CABINET: Woven acoustic mesh + subtle 2x2 speaker cones + piping ---
-        const auto mesh = r.reduced(r.getWidth() * 0.065f, r.getHeight() * 0.085f);
+        // --- SPEAKER CABINET: Real MOD Desktop acoustic speaker mesh + speaker cones + piping ---
+        const auto mesh = r.reduced(r.getWidth() * 0.068f, r.getHeight() * 0.088f);
         juce::ColourGradient meshGrad(pal.faceTop, mesh.getX(), mesh.getY(),
                                       pal.faceBot, mesh.getX(), mesh.getBottom(), false);
         g.setGradientFill(meshGrad);
         g.fillRoundedRectangle(mesh, cr * 0.45f);
-
-        // Subtle speaker cone silhouettes behind cloth
-        const bool isQuad = r.getWidth() > 95.0f;
-        const int cols = 2;
-        const int rows = isQuad ? 2 : 1;
-        const float cw = mesh.getWidth() / cols;
-        const float ch = mesh.getHeight() / rows;
-        const float spR = std::min(cw, ch) * 0.38f;
-        for (int ry = 0; ry < rows; ++ry) {
-            for (int cxI = 0; cxI < cols; ++cxI) {
-                const float sx = mesh.getX() + (cxI + 0.5f) * cw;
-                const float sy = mesh.getY() + (ry + 0.5f) * ch;
-                g.setColour(juce::Colour(0x32000000));
-                g.fillEllipse(sx - spR, sy - spR, spR * 2.0f, spR * 2.0f);
-                g.setColour(juce::Colour(0x16ffffff));
-                g.drawEllipse(sx - spR * 0.92f, sy - spR * 0.92f, spR * 1.84f, spR * 1.84f, 1.0f);
-                g.setColour(juce::Colour(0x44000000));
-                g.fillEllipse(sx - spR * 0.34f, sy - spR * 0.34f, spR * 0.68f, spR * 0.68f);
-            }
-        }
-
-        // Woven grill fine lines
-        g.setColour(juce::Colour(0x15ffffff));
-        for (float y = mesh.getY() + 3.0f; y < mesh.getBottom(); y += 4.0f)
-            g.drawHorizontalLine(static_cast<int>(y), mesh.getX() + 2.0f, mesh.getRight() - 2.0f);
+        const auto meshTex = getModTexture(pal.isTweed ? "grille_tweed.png" : "grille_cab_mesh.png");
+        drawTiledOrStretchedTexture(g, meshTex, mesh, cr * 0.45f, pal.isTweed ? 0.75f : 0.65f);
 
         // White/gold piping border
-        g.setColour(pal.accent.withAlpha(0.55f));
-        g.drawRoundedRectangle(mesh, cr * 0.45f, 1.2f);
+        g.setColour(pal.accent.withAlpha(0.60f));
+        g.drawRoundedRectangle(mesh, cr * 0.45f, 1.25f);
 
         // Center cabinet nameplate
         if (drawFaceLabel) {
-            const float bw = std::min(mesh.getWidth() * 0.64f, 88.0f);
-            const float bh = std::max(12.0f, mesh.getHeight() * 0.22f);
+            const float bw = std::min(mesh.getWidth() * 0.68f, 98.0f);
+            const float bh = std::max(13.0f, mesh.getHeight() * 0.22f);
             auto plate = juce::Rectangle<float>(mesh.getCentreX() - bw * 0.5f, mesh.getCentreY() - bh * 0.5f, bw, bh);
-            g.setColour(juce::Colour(0xd9101216));
-            g.fillRoundedRectangle(plate, 2.5f);
-            g.setColour(pal.accent.withAlpha(0.65f));
-            g.drawRoundedRectangle(plate, 2.5f, 0.8f);
+            g.setColour(juce::Colour(0xdc101216));
+            g.fillRoundedRectangle(plate, 2.8f);
+            g.setColour(pal.accent.withAlpha(0.70f));
+            g.drawRoundedRectangle(plate, 2.8f, 0.85f);
             g.setColour(juce::Colours::white);
-            g.setFont(displayFont(std::max(7.5f, bh * 0.58f), true, 0.055f));
+            g.setFont(displayFont(std::max(7.4f, bh * 0.52f), true, 0.055f));
             g.drawFittedText(compactHardwareBadge(spec.labelText()), plate.reduced(3.0f, 1.0f).toNearestInt(), juce::Justification::centred, 1);
         } else {
-            auto bar = mesh.withSizeKeepingCentre(mesh.getWidth() * 0.36f, std::max(3.5f, mesh.getHeight() * 0.10f));
-            g.setColour(pal.accent.withAlpha(0.70f));
+            auto bar = mesh.withSizeKeepingCentre(mesh.getWidth() * 0.36f, std::max(4.0f, mesh.getHeight() * 0.10f));
+            g.setColour(pal.accent.withAlpha(0.75f));
             g.fillRoundedRectangle(bar, 1.5f);
         }
     } else if (spec.slot == "eq_filter") {
@@ -772,6 +1044,7 @@ void drawHardwareUnit(juce::Graphics& g,
         juce::ColourGradient fg(pal.faceTop, face.getX(), face.getY(), pal.faceBot, face.getX(), face.getBottom(), false);
         g.setGradientFill(fg);
         g.fillRoundedRectangle(face, cr * 0.4f);
+        drawTiledOrStretchedTexture(g, getModTexture("metal_brushed_dark.png"), face, cr * 0.4f, 0.35f);
 
         if (!isLargeDetail) {
             const int bands = 7;
@@ -790,14 +1063,13 @@ void drawHardwareUnit(juce::Graphics& g,
             }
         }
     } else {
-        // --- DIE-CAST STOMPBOX PEDAL ---
-        // Subtle recessed inner bevel faceplate
+        // --- DIE-CAST STOMPBOX PEDAL WITH CLONED MOD DESKTOP KNOBS, LED & CHROME FOOTSWITCH ---
         const auto face = r.reduced(r.getWidth() * 0.06f, r.getHeight() * 0.05f);
         juce::ColourGradient fg(pal.faceTop, face.getX(), face.getY(), pal.faceBot, face.getX(), face.getBottom(), false);
         g.setGradientFill(fg);
         g.fillRoundedRectangle(face, cr * 0.7f);
+        drawTiledOrStretchedTexture(g, getModTexture("enamel_cream.png"), face, cr * 0.7f, 0.14f);
 
-        // Top knobs (if thumbnail/stage mode; large detail hosts live interactive knobs!)
         if (!isLargeDetail) {
             auto knobZone = face.withHeight(face.getHeight() * 0.44f).reduced(face.getWidth() * 0.07f, face.getHeight() * 0.04f);
             const int nK = std::min(4, std::max(2, static_cast<int>(spec.knobRaws.empty() ? 3 : spec.knobRaws.size())));
@@ -805,57 +1077,57 @@ void drawHardwareUnit(juce::Graphics& g,
             const int rows = (nK <= 3) ? 1 : 2;
             const float cw = knobZone.getWidth() / cols;
             const float ch = knobZone.getHeight() / rows;
-            const float kd = std::min(cw * 0.86f, ch * 0.88f);
+            const float kd = std::min(cw * 0.90f, ch * 0.92f);
             for (int i = 0; i < nK; ++i) {
                 const int cxI = i % cols;
                 const int ryI = i / cols;
                 const float kx = knobZone.getX() + (cxI + 0.5f) * cw;
                 const float ky = knobZone.getY() + (ryI + 0.5f) * ch;
                 drawRotaryKnobGraphic(g, juce::Rectangle<float>(kx - kd * 0.5f, ky - kd * 0.5f, kd, kd),
-                                      knobAt(i, 0.4f + 0.15f * i), pal.accent, false, false);
+                                      knobAt(i, 0.4f + 0.15f * i), pal.accent, false, false, knobStyle);
             }
         }
 
-        // Center LED + engraved pedal name
+        // Center real MOD Desktop Ruby LED + engraved pedal name
         const float ledY = face.getY() + face.getHeight() * 0.52f;
-        const float ledR = std::max(2.5f, face.getWidth() * 0.055f);
-        const auto ledCol = spec.bypassed ? juce::Colour(0xff2b1616) : juce::Colour(0xffff4d4d);
-        if (!spec.bypassed) {
-            g.setColour(ledCol.withAlpha(0.35f));
-            g.fillEllipse(face.getCentreX() - ledR * 2.1f, ledY - ledR * 2.1f, ledR * 4.2f, ledR * 4.2f);
+        const float ledD = std::max(6.5f, face.getWidth() * 0.14f);
+        const auto ledImg = getModTexture(spec.bypassed ? "led_red_off.png" : "led_red_on.png");
+        if (ledImg.isValid()) {
+            g.drawImage(ledImg, juce::Rectangle<float>(face.getCentreX() - ledD * 0.5f, ledY - ledD * 0.5f, ledD, ledD),
+                        juce::RectanglePlacement::centred, false);
+        } else {
+            const float ledR = ledD * 0.35f;
+            g.setColour(spec.bypassed ? juce::Colour(0xff2b1616) : juce::Colour(0xffff4d4d));
+            g.fillEllipse(face.getCentreX() - ledR, ledY - ledR, ledR * 2.0f, ledR * 2.0f);
         }
-        g.setColour(ledCol);
-        g.fillEllipse(face.getCentreX() - ledR, ledY - ledR, ledR * 2.0f, ledR * 2.0f);
 
         if (drawFaceLabel) {
-            auto titleRect = juce::Rectangle<float>(face.getX() + 4.0f, ledY + ledR * 1.4f,
+            auto titleRect = juce::Rectangle<float>(face.getX() + 4.0f, ledY + ledD * 0.52f,
                                                     face.getWidth() - 8.0f, face.getHeight() * 0.16f);
             g.setColour(pal.textCol);
-            g.setFont(displayFont(std::max(8.0f, face.getWidth() * 0.145f), true, 0.05f));
+            g.setFont(displayFont(std::max(7.6f, face.getWidth() * 0.135f), true, 0.05f));
             g.drawFittedText(compactHardwareBadge(spec.labelText()), titleRect.toNearestInt(), juce::Justification::centred, 1);
         } else {
-            // Minimalist engraved graphic lines on mini stompbox thumbnails (no truncated text!)
             g.setColour(pal.textCol.withAlpha(0.35f));
-            const float ly = ledY + ledR * 2.2f;
+            const float ly = ledY + ledD * 0.72f;
             g.drawHorizontalLine(static_cast<int>(ly), face.getX() + face.getWidth() * 0.22f, face.getRight() - face.getWidth() * 0.22f);
             g.setColour(pal.textCol.withAlpha(0.20f));
             g.drawHorizontalLine(static_cast<int>(ly + 3.0f), face.getX() + face.getWidth() * 0.30f, face.getRight() - face.getWidth() * 0.30f);
         }
 
-        // Chrome stomp footswitch at bottom
+        // Real MOD Desktop photographed chrome stomp footswitch at bottom!
         if (!isLargeDetail) {
             const float fsY = face.getBottom() - face.getHeight() * 0.14f;
-            const float fsR = std::max(4.5f, face.getWidth() * 0.115f);
-            // Outer hex washer
-            g.setColour(juce::Colour(0xffa7b0be));
-            g.fillEllipse(face.getCentreX() - fsR * 1.25f, fsY - fsR * 1.25f, fsR * 2.5f, fsR * 2.5f);
-            g.setColour(juce::Colour(0xff2b303a));
-            g.drawEllipse(face.getCentreX() - fsR * 1.25f, fsY - fsR * 1.25f, fsR * 2.5f, fsR * 2.5f, 1.0f);
-            // Chrome plunger
-            juce::ColourGradient plGrad(juce::Colour(0xfff1f5f9), face.getCentreX() - fsR * 0.4f, fsY - fsR * 0.5f,
-                                        juce::Colour(0xff6b7280), face.getCentreX() + fsR * 0.5f, fsY + fsR * 0.6f, false);
-            g.setGradientFill(plGrad);
-            g.fillEllipse(face.getCentreX() - fsR * 0.78f, fsY - fsR * 0.78f, fsR * 1.56f, fsR * 1.56f);
+            const float fsD = std::max(11.0f, face.getWidth() * 0.28f);
+            const auto fsImg = getModTexture("footswitch_chrome.png");
+            if (fsImg.isValid()) {
+                g.drawImage(fsImg, juce::Rectangle<float>(face.getCentreX() - fsD * 0.5f, fsY - fsD * 0.5f, fsD, fsD),
+                            juce::RectanglePlacement::centred, false);
+            } else {
+                const float fsR = fsD * 0.42f;
+                g.setColour(juce::Colour(0xffa7b0be));
+                g.fillEllipse(face.getCentreX() - fsR, fsY - fsR, fsR * 2.0f, fsR * 2.0f);
+            }
         }
     }
 
@@ -928,10 +1200,11 @@ void StudioIconButton::paintButton(juce::Graphics& g, bool highlighted, bool dow
 // ---------------------------------------------------------------------------
 // HardwareKnobSlider
 // ---------------------------------------------------------------------------
-HardwareKnobSlider::HardwareKnobSlider(const juce::String& sym, bool ampSkirtStyle)
+HardwareKnobSlider::HardwareKnobSlider(const juce::String& sym, bool ampSkirtStyle, ModKnobStyle style)
     : juce::Slider(juce::Slider::RotaryVerticalDrag, juce::Slider::NoTextBox),
       paramLabel(sym),
-      ampSkirt(ampSkirtStyle) {
+      ampSkirt(ampSkirtStyle),
+      knobStyle(style) {
     setRange(0.0, 1.0, 0.002);
     setVelocityBasedMode(false);
     setMouseDragSensitivity(145);
@@ -950,8 +1223,8 @@ void HardwareKnobSlider::setDisplayMeta(const juce::String& labelText, float min
 
 void HardwareKnobSlider::paint(juce::Graphics& g) {
     auto b = getLocalBounds().toFloat();
-    auto valRect = b.removeFromBottom(14.0f);
-    auto lblRect = b.removeFromBottom(15.0f);
+    auto valRect = b.removeFromBottom(16.0f);
+    auto lblRect = b.removeFromBottom(18.0f);
     auto knobRect = b.reduced(4.0f, 2.0f);
 
     const float norm = static_cast<float>(getValue());
@@ -960,10 +1233,10 @@ void HardwareKnobSlider::paint(juce::Graphics& g) {
                       : tuned                 ? art::colAmber()
                                               : juce::Colour(0xff94a3b8);
 
-    art::drawRotaryKnobGraphic(g, knobRect, norm, accent, ampSkirt, hot);
+    art::drawRotaryKnobGraphic(g, knobRect, norm, accent, ampSkirt, hot, knobStyle);
 
     g.setColour(hot ? juce::Colours::white : juce::Colour(0xffcbd5e1));
-    g.setFont(art::displayFont(10.8f, true, 0.07f));
+    g.setFont(art::displayFont(11.2f, true, 0.06f));
     g.drawFittedText(paramLabel.toUpperCase(), lblRect.toNearestInt(), juce::Justification::centred, 1);
 
     const float phys = physMin + norm * (physMax - physMin);
@@ -971,7 +1244,7 @@ void HardwareKnobSlider::paint(juce::Graphics& g) {
                     : (std::abs(physMax - physMin) >= 5.0f)  ? juce::String(phys, 1)
                                                              : juce::String(phys, 2);
     g.setColour(hot ? art::colAmber() : art::colTextMuted());
-    g.setFont(art::uiFont(10.3f, false, 0.02f));
+    g.setFont(art::uiFont(10.8f, false, 0.02f));
     g.drawFittedText(vStr, valRect.toNearestInt(), juce::Justification::centred, 1);
 }
 

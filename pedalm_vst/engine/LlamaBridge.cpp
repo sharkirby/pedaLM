@@ -798,7 +798,7 @@ juce::var LlamaBridge::getHealthJson(const GearRegistry& reg) {
     o->setProperty("temperature", temperature.load());
     o->setProperty("gpu_name", juce::String::fromUTF8(gName.c_str()));
     o->setProperty("vram_mb", curDev == "gpu" ? round1(vram) : 0.0);
-    const auto activeDevs = reg.getActivePoolDeviceNames({}, 130);
+    const auto activeDevs = reg.getActivePoolDeviceNames({}, 180);
     const bool hasAnyGear = !activeDevs.empty();
     const bool poolMatchesSaved = hasSavedKv && (GearRegistry::loadSavedUserPoolNames() == activeDevs);
     const bool needsFirstOrPackRebuild = hasAnyGear && (!hasSavedKv || !poolMatchesSaved);

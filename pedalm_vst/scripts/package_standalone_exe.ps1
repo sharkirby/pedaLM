@@ -92,6 +92,11 @@ if (Test-Path (Join-Path $RepoRoot "local_assets\cards\v3_2")) {
     Copy-CleanDir (Join-Path $RepoRoot "local_assets\cards\v3") (Join-Path $ResAssets "cards\v3")
 }
 Copy-CleanDir (Join-Path $RepoRoot "local_assets\probe_bank_v3") (Join-Path $ResAssets "probe_bank_v3")
+$NeuralModelsSrc = Join-Path $RepoRoot "local_assets\neural_models"
+if (Test-Path $NeuralModelsSrc) { Copy-CleanDir $NeuralModelsSrc (Join-Path $ResAssets "neural_models") }
+$ModTexturesSrc = Join-Path $RepoRoot "pedalm_vst\assets\mod_textures"
+if (-not (Test-Path $ModTexturesSrc)) { $ModTexturesSrc = Join-Path $RepoRoot "local_assets\mod_textures" }
+if (Test-Path $ModTexturesSrc) { Copy-CleanDir $ModTexturesSrc (Join-Path $ResAssets "mod_textures") }
 $Lv2IdxSrc = Join-Path $RepoRoot "local_assets\lv2_port_index_linux.json"
 if (Test-Path $Lv2IdxSrc) { Copy-Item -Path $Lv2IdxSrc -Destination (Join-Path $ResAssets "lv2_port_index_linux.json") -Force }
 $CatalogSrc = Join-Path $RepoRoot "pedalm_vst\catalog\gear_catalog.json"
@@ -114,6 +119,7 @@ if (Test-Path $Vst3SeedSrc) {
     New-Item -ItemType Directory -Force -Path $SeedLv2Dst | Out-Null
     $CatalogJson = Get-Content -Raw -Encoding UTF8 $CatalogSrc | ConvertFrom-Json
     $Lv2SrcRoots = @(
+        (Join-Path $RepoRoot "local_assets\extra_lv2_win64"),
         (Join-Path $env:APPDATA "LV2"),
         (Join-Path $env:APPDATA "PedaLM\lv2")
     )

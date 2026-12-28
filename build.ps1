@@ -220,6 +220,7 @@ if (-not $SkipInstaller) {
     New-Item -ItemType Directory -Force -Path $CurStage, $ExtStage | Out-Null
 
     $Lv2SrcRoots = @(
+        (Join-Path $RepoRoot "local_assets\extra_lv2_win64"),
         (Join-Path $env:APPDATA "LV2"),
         (Join-Path $RelStandalone "Resources\lv2_seed"),
         (Join-Path $env:APPDATA "PedaLM\lv2")

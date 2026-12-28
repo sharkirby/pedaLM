@@ -55,7 +55,8 @@ const std::unordered_map<std::string, std::string> kAxShort = {
 };
 
 const std::unordered_set<std::string> kBassExclusive = {
-    "GxSVT", "GxVBassPreAmp", "GxCabBass15", "GxAlembic"
+    "GxSVT", "GxVBassPreAmp", "GxCabBass15", "GxAlembic",
+    "AidaBassGK700", "AidaBassDarkglass"
 };
 
 const std::unordered_map<std::string, std::string> kFxSubgroup = {
@@ -611,12 +612,15 @@ void GearRegistry::loadStaticAssets() {
                         const std::string k = kv.name.toString().toStdString();
                         if (kv.value.isString()) {
                             const std::string v = kv.value.toString().toStdString();
-                            if (v.rfind("http", 0) == 0 || v.rfind("urn:", 0) == 0)
+                            if (v.rfind("http", 0) == 0 || v.rfind("urn:", 0) == 0) {
                                 canonicalToUri[k] = v;
+                                knownLv2Uris.insert(v);
+                            }
                         } else if (auto* vo = kv.value.getDynamicObject()) {
                             const std::string u = vo->getProperty("uri").toString().toStdString();
                             if (!u.empty()) {
                                 canonicalToUri[k] = u;
+                                knownLv2Uris.insert(u);
                                 if (auto* fp = vo->getProperty("fixed_params").getDynamicObject()) {
                                     std::map<std::string, double> fm;
                                     for (const auto& fk : fp->getProperties())
@@ -659,12 +663,18 @@ void GearRegistry::loadStaticAssets() {
             if (!uri.empty()) {
                 canonicalToUri.try_emplace(nm, uri);
                 uriToCanonical.try_emplace(uri, nm);
+                knownLv2Uris.insert(uri);
             }
             if (auto* fp = po->getProperty("fixed_params").getDynamicObject(); fp && !fp->getProperties().isEmpty()) {
                 std::map<std::string, double> fm;
                 for (const auto& fk : fp->getProperties())
                     fm[fk.name.toString().toStdString()] = static_cast<double>(fk.value);
                 canonicalToFixedLv2[nm] = std::move(fm);
+            }
+            const std::string sp = trimUtf8(po->getProperty("lv2_state_prop").toString().toStdString());
+            const std::string ap = trimUtf8(po->getProperty("lv2_asset_path").toString().toStdString());
+            if (!sp.empty() && !ap.empty()) {
+                canonicalToLv2Asset[nm] = { sp, ap };
             }
         }
     }
@@ -698,6 +708,12 @@ void GearRegistry::loadStaticAssets() {
                     if (!uri.empty()) {
                         canonicalToUri.try_emplace(canon, uri);
                         uriToCanonical.try_emplace(uri, canon);
+                        knownLv2Uris.insert(uri);
+                    }
+                    const std::string sp = trimUtf8(eo->getProperty("lv2_state_prop").toString().toStdString());
+                    const std::string ap = trimUtf8(eo->getProperty("lv2_asset_path").toString().toStdString());
+                    if (!sp.empty() && !ap.empty()) {
+                        canonicalToLv2Asset.try_emplace(canon, Lv2AssetSpec{ sp, ap });
                     }
                 }
             }
@@ -934,22 +950,27 @@ void GearRegistry::detectDefaultLocalBundles() {
             std::unordered_set<std::string> localSeen;
             for (auto m = std::sregex_iterator(ttlBlob.begin(), ttlBlob.end(), kUriRe); m != std::sregex_iterator(); ++m) {
                 const std::string u = (*m)[1].str();
-                if (uriToCanonical.count(u) && localSeen.insert(u).second) {
+                if ((knownLv2Uris.count(u) || uriToCanonical.count(u)) && localSeen.insert(u).second) {
                     installedLv2Uris.insert(u);
                     uris.push_back(u);
                 }
             }
             const fs::path mgDir = bdir / "modgui";
             if (!uris.empty() && fs::is_directory(mgDir, ec)) {
-                std::vector<fs::path> ssPngs, thPngs;
+                std::vector<fs::path> hiResSs, ssPngs, thPngs;
                 for (const auto& pf : fs::directory_iterator(mgDir, fs::directory_options::skip_permission_denied, ec)) {
                     if (!pf.is_regular_file(ec)) continue;
                     const std::string pfn = toLowerAscii(pf.path().filename().u8string());
                     if (pfn.size() > 4 && pfn.substr(pfn.size() - 4) == ".png") {
-                        if (pfn.rfind("screenshot", 0) == 0) ssPngs.push_back(pf.path());
-                        else if (pfn.rfind("thumbnail", 0) == 0) thPngs.push_back(pf.path());
+                        if (pfn.size() > 7 && pfn.substr(pfn.size() - 7) == "_ss.png")
+                            hiResSs.push_back(pf.path());
+                        else if (pfn.find("screenshot") != std::string::npos && pfn.find("thumb") == std::string::npos)
+                            ssPngs.push_back(pf.path());
+                        else if (pfn.find("thumb") != std::string::npos || (pfn.size() > 7 && pfn.substr(pfn.size() - 7) == "_tn.png"))
+                            thPngs.push_back(pf.path());
                     }
                 }
+                std::sort(hiResSs.begin(), hiResSs.end());
                 std::sort(ssPngs.begin(), ssPngs.end());
                 std::sort(thPngs.begin(), thPngs.end());
                 const auto& pngs = !ssPngs.empty() ? ssPngs : thPngs;
@@ -957,14 +978,30 @@ void GearRegistry::detectDefaultLocalBundles() {
                 for (const auto& u : uris) {
                     if (lv2UriToImage.count(u)) continue;
                     std::string foundImg;
-                    const auto idx = ttlBlob.find("<" + u + ">");
-                    if (idx != std::string::npos) {
-                        const std::string seg = ttlBlob.substr(idx, 2400);
-                        std::smatch sm;
-                        if (std::regex_search(seg, sm, kSsRe) || std::regex_search(seg, sm, kThRe)) {
-                            const fs::path cand = fs::weakly_canonical(bdir / sm[1].str(), ec);
-                            if (!ec && fs::is_regular_file(cand, ec))
-                                foundImg = cand.u8string();
+                    // Prefer upgraded high-res photorealistic `*_ss.png` (e.g. Rickenbacker Supersonic tweed amp head,
+                    // BK 911 Tube Driver cream pedal, TimRay pedal) over legacy 179px strip screenshots!
+                    if (uris.size() == 1 && hiResSs.size() == 1) {
+                        foundImg = hiResSs[0].u8string();
+                    }
+                    // Prefer classic olive-green Big Muff artwork when both screenshots exist in mod-bigmuff.lv2
+                    if (foundImg.empty()) {
+                        for (const auto& p : ssPngs) {
+                            if (toLowerAscii(p.filename().u8string()) == "screenshot-big-muff.png") {
+                                foundImg = p.u8string();
+                                break;
+                            }
+                        }
+                    }
+                    if (foundImg.empty()) {
+                        const auto idx = ttlBlob.find("<" + u + ">");
+                        if (idx != std::string::npos) {
+                            const std::string seg = ttlBlob.substr(idx, 2400);
+                            std::smatch sm;
+                            if (std::regex_search(seg, sm, kSsRe) || std::regex_search(seg, sm, kThRe)) {
+                                const fs::path cand = fs::weakly_canonical(bdir / sm[1].str(), ec);
+                                if (!ec && fs::is_regular_file(cand, ec))
+                                    foundImg = cand.u8string();
+                            }
                         }
                     }
                     if (foundImg.empty() && !pngs.empty()) {
@@ -998,6 +1035,30 @@ void GearRegistry::detectDefaultLocalBundles() {
     }
 }
 
+juce::File GearRegistry::resolveLv2AssetFile(const std::string& canonicalName) const {
+    auto it = canonicalToLv2Asset.find(canonicalName);
+    if (it == canonicalToLv2Asset.end() || it->second.relPath.empty())
+        return {};
+    const auto rel = juce::String::fromUTF8(it->second.relPath.c_str());
+    if (juce::File::isAbsolutePath(rel)) {
+        juce::File af(rel);
+        if (af.existsAsFile()) return af;
+    }
+    if (assetsDir.isDirectory()) {
+        auto f1 = assetsDir.getChildFile(rel);
+        if (f1.existsAsFile()) return f1;
+        auto f2 = assetsDir.getParentDirectory().getChildFile("local_assets").getChildFile(rel);
+        if (f2.existsAsFile()) return f2;
+    }
+#ifdef PEDALM_REPO_ROOT
+    {
+        auto f3 = juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets").getChildFile(rel);
+        if (f3.existsAsFile()) return f3;
+    }
+#endif
+    return {};
+}
+
 void GearRegistry::rebuildUnifiedIndex() {
     std::lock_guard<std::recursive_mutex> lk(mtx);
     allProfiles.clear();
@@ -1012,11 +1073,13 @@ void GearRegistry::rebuildUnifiedIndex() {
         nameToKind[nm] = "user_vst3_slice";
     }
 
-    // 2) Built-in MOD Desktop LV2 plugins (full bundled + installed LV2 catalog; zero NDSP prior!)
+    // 2) Built-in MOD Desktop LV2 plugins (including asset-backed AIDA-X / NAM classic amps; zero NDSP prior!)
     for (const auto& [nm, prof] : lv2Profiles) {
         if (allProfiles.count(nm)) continue;
         auto itU = canonicalToUri.find(nm);
         if (itU != canonicalToUri.end() && installedLv2Uris.count(itU->second)) {
+            if (canonicalToLv2Asset.count(nm) && !resolveLv2AssetFile(nm).existsAsFile())
+                continue;
             allProfiles[nm] = prof;
             nameToKind[nm] = "lv2";
         }
@@ -1409,11 +1472,11 @@ std::vector<std::string> GearRegistry::selectActivePool(const std::string& query
         for (auto it = std::sregex_iterator(qLow.begin(), qLow.end(), kAscRe); it != std::sregex_iterator(); ++it)
             qTokens.push_back(it->str());
     }
-    const bool isMetal = containsAnyUtf8(qLow, { "metal", "djent", "重金属", "金属", "高增益", "闷音", "chug", "5150", "soldano", "mesa", "jp2c" });
-    const bool isClean = containsAnyUtf8(qLow, { "clean", "清音", "爵士", "jazz", "放克", "funk", "fender", "dumble", "twin", "strat", "neo-soul" });
-    const bool isBlues = containsAnyUtf8(qLow, { "blues", "布鲁斯", "微破", "过载", "klon", "人马", "ts", "crunch", "vintage", "复古", "英式", "marshall", "matchless" });
+    const bool isMetal = containsAnyUtf8(qLow, { "metal", "djent", "重金属", "金属", "高增益", "闷音", "chug", "5150", "6505", "soldano", "slo", "mesa", "rectifier", "mark", "jp2c", "jvm", "jcm900" });
+    const bool isClean = containsAnyUtf8(qLow, { "clean", "清音", "爵士", "jazz", "放克", "funk", "fender", "dumble", "twin", "princeton", "deluxe", "polytone", "hiwatt", "strat", "neo-soul" });
+    const bool isBlues = containsAnyUtf8(qLow, { "blues", "布鲁斯", "微破", "过载", "klon", "人马", "ts", "crunch", "vintage", "复古", "英式", "英伦", "marshall", "plexi", "jmp", "jcm", "vox", "ac30", "ac15", "matchless", "orange", "champ", "friedman", "brit" });
     const bool isAmbient = containsAnyUtf8(qLow, { "ambient", "氛围", "后摇", "迷幻", "shimmer", "延迟", "delay", "混响", "reverb", "合唱", "chorus" });
-    const bool isBass = containsAnyUtf8(qLow, { "bass", "贝斯" });
+    const bool isBass = containsAnyUtf8(qLow, { "bass", "贝斯", "darkglass", "ampeg", "svt", "gk700", "slap" });
 
     std::unordered_map<std::string, double> scoreCache;
     auto score = [&](const std::string& nm) -> double {
@@ -1747,10 +1810,26 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
         std::map<std::string, double> fixedLv2;
         if (auto itF = canonicalToFixedLv2.find(resolved); itF != canonicalToFixedLv2.end())
             fixedLv2 = itF->second;
+        std::unordered_set<std::string> hidePorts;
+        if (auto* hp = po->getProperty("hide_ports").getArray()) {
+            for (const auto& hv : *hp)
+                hidePorts.insert(toLowerAscii(hv.toString().toStdString()));
+        }
+        std::unordered_map<std::string, double> cardKnobDefaults;
+        if (auto* kaPre = po->getProperty("knobs").getArray()) {
+            for (const auto& kv : *kaPre) {
+                if (auto* k = kv.getDynamicObject()) {
+                    const std::string sym = k->getProperty("symbol").toString().toStdString();
+                    if (!sym.empty() && k->hasProperty("default"))
+                        cardKnobDefaults[sym] = static_cast<double>(k->getProperty("default"));
+                }
+            }
+        }
         auto merged = fixedLv2;
         for (const auto& [k, v] : userParams) merged[k] = v;
 
         juce::Array<juce::var> compiledParams;
+        juce::Array<juce::var> fixedCompiledParams;
         std::unordered_set<std::string> seenSyms;
         if (pinfo) {
             if (auto* ports = pinfo->getProperty("ports").getArray()) {
@@ -1758,10 +1837,13 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
                     auto* pm = pv.getDynamicObject();
                     if (!pm || static_cast<int>(pm->getProperty("kind")) != 3) continue;
                     const std::string sym = pm->getProperty("symbol").toString().toStdString();
-                    if (sym.empty() || toLowerAscii(sym) == "bypass" || !seenSyms.insert(sym).second) continue;
+                    const std::string symLow = toLowerAscii(sym);
+                    if (sym.empty() || symLow == "bypass" || !seenSyms.insert(sym).second) continue;
                     const double lo = pm->hasProperty("min") ? static_cast<double>(pm->getProperty("min")) : 0.0;
                     const double hi = pm->hasProperty("max") ? static_cast<double>(pm->getProperty("max")) : 1.0;
-                    const double df = pm->hasProperty("default") ? static_cast<double>(pm->getProperty("default")) : lo;
+                    double df = pm->hasProperty("default") ? static_cast<double>(pm->getProperty("default")) : lo;
+                    if (cardKnobDefaults.count(sym))
+                        df = std::clamp(cardKnobDefaults.at(sym), lo, hi);
                     const bool isLog = static_cast<bool>(pm->getProperty("is_log"));
                     const bool isTog = static_cast<bool>(pm->getProperty("is_toggled"));
                     const double val = std::clamp(merged.count(sym) ? merged.at(sym) : df, lo, hi);
@@ -1779,7 +1861,14 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
                     cp->setProperty("is_toggled", isTog);
                     cp->setProperty("raw_value", roundN(rawVal, 6));
                     cp->setProperty("tuned", userParams.count(sym) > 0 || fixedLv2.count(sym) > 0);
-                    compiledParams.add(juce::var(cp));
+                    if (hidePorts.count(symLow)) {
+                        if (fixedLv2.count(sym))
+                            fixedCompiledParams.add(juce::var(cp));
+                        else
+                            delete cp;
+                    } else {
+                        compiledParams.add(juce::var(cp));
+                    }
                 }
             }
         }
@@ -1788,7 +1877,8 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
                 auto* k = kv.getDynamicObject();
                 if (!k) continue;
                 const std::string sym = k->getProperty("symbol").toString().toStdString();
-                if (sym.empty() || toLowerAscii(sym) == "bypass" || !seenSyms.insert(sym).second) continue;
+                const std::string symLow = toLowerAscii(sym);
+                if (sym.empty() || symLow == "bypass" || hidePorts.count(symLow) || !seenSyms.insert(sym).second) continue;
                 const double lo = static_cast<double>(k->getProperty("min"));
                 const double hi = static_cast<double>(k->getProperty("max"));
                 const double df = static_cast<double>(k->getProperty("default"));
@@ -1811,6 +1901,29 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
                 compiledParams.add(juce::var(cp));
             }
         }
+        // Ensure any remaining hidden fixed_params (e.g. AIDA-X NETBYPASS/EQBYPASS/DCBLOCKER when absent from lv2_port_index) still apply!
+        for (const auto& [sym, fval] : fixedLv2) {
+            const std::string symLow = toLowerAscii(sym);
+            if (sym.empty() || symLow == "bypass" || symLow == "enabled" || !seenSyms.insert(sym).second) continue;
+            const double lo = 0.0;
+            const double hi = (sym == "ANTIALIASING") ? 100.0 : 1.0;
+            const bool isTog = (hi == 1.0 && (fval == 0.0 || fval == 1.0));
+            const double val = std::clamp(fval, lo, hi);
+            const double rawVal = lv2PhysToNorm(val, lo, hi, isTog);
+            auto* cp = new juce::DynamicObject();
+            cp->setProperty("symbol", juce::String(sym));
+            cp->setProperty("vst_key", juce::String(toSnakeAscii(sym)));
+            cp->setProperty("juce_name", juce::String(sym));
+            cp->setProperty("value", roundN(val, 4));
+            cp->setProperty("default", roundN(val, 4));
+            cp->setProperty("min", lo);
+            cp->setProperty("max", hi);
+            cp->setProperty("is_log", false);
+            cp->setProperty("is_toggled", isTog);
+            cp->setProperty("raw_value", roundN(rawVal, 6));
+            cp->setProperty("tuned", true);
+            fixedCompiledParams.add(juce::var(cp));
+        }
 
         const std::string dispName = getDisplayName(resolved);
         std::string hwModel = getHardwareOrigin(resolved);
@@ -1821,6 +1934,7 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
                 if (!a.empty()) hwModel = a;
             }
         }
+        const bool isAssetBacked = canonicalToLv2Asset.count(resolved) > 0;
         auto* node = new juce::DynamicObject();
         node->setProperty("type", "fx");
         node->setProperty("id", juce::String(nodeId));
@@ -1831,11 +1945,20 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
         node->setProperty("slot", po->getProperty("slot").toString().isNotEmpty() ? po->getProperty("slot") : juce::var("drive"));
         node->setProperty("format", "lv2");
         node->setProperty("lv2_uri", juce::String::fromUTF8(uri.c_str()));
-        auto itImg = lv2UriToImage.find(uri);
-        node->setProperty("image_path", itImg != lv2UriToImage.end() ? juce::String::fromUTF8(itImg->second.c_str()) : juce::String());
+        if (isAssetBacked) {
+            const auto& spec = canonicalToLv2Asset.at(resolved);
+            const auto assetFile = resolveLv2AssetFile(resolved);
+            node->setProperty("lv2_state_prop", juce::String::fromUTF8(spec.stateProp.c_str()));
+            node->setProperty("lv2_asset_path", assetFile.getFullPathName().replaceCharacter('\\', '/'));
+            // Leave image_path empty so HardwareArt renders bespoke brand-colored 3D studio amp chassis!
+            node->setProperty("image_path", juce::String());
+        } else {
+            auto itImg = lv2UriToImage.find(uri);
+            node->setProperty("image_path", itImg != lv2UriToImage.end() ? juce::String::fromUTF8(itImg->second.c_str()) : juce::String());
+        }
         node->setProperty("reset_all_off", false);
         node->setProperty("reset_params", juce::Array<juce::var>());
-        node->setProperty("fixed_params", juce::Array<juce::var>());
+        node->setProperty("fixed_params", fixedCompiledParams);
         node->setProperty("params", compiledParams);
         return juce::var(node);
     }
@@ -2277,8 +2400,12 @@ juce::var GearRegistry::getGearPoolJson() const {
     for (const auto& nm : sortedKeys(lv2Profiles)) {
         auto itU = canonicalToUri.find(nm);
         if (itU != canonicalToUri.end() && installedLv2Uris.count(itU->second)) {
+            const bool isAsset = canonicalToLv2Asset.count(nm) > 0;
+            if (isAsset && !resolveLv2AssetFile(nm).existsAsFile())
+                continue;
             auto itImg = lv2UriToImage.find(itU->second);
-            addItem(nm, lv2Profiles.at(nm), "lv2", "Built-in", false, itImg != lv2UriToImage.end() ? itImg->second : "");
+            const std::string img = (!isAsset && itImg != lv2UriToImage.end()) ? itImg->second : std::string();
+            addItem(nm, lv2Profiles.at(nm), "lv2", "Built-in", false, img);
         }
     }
 

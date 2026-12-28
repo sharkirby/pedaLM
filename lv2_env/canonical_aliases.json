@@ -2,7 +2,7 @@
   "version": "v7_clean_balanced_121",
   "renamed_count": 53,
   "total_registered": 146,
-  "active_count": 121,
+  "active_count": 145,
   "dedicated_cabinets": [
     "GxCabAC30",
     "GxCabBass15",
@@ -326,6 +326,197 @@
       "CBass",
       "CTreble",
       "CLevel"
+    ],
+    "AidaFenderTwin": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaFenderDeluxe": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaFenderPrinceton": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaFenderChamp": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaMarshallJMP": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaMarshallJCM900": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaMarshallJVM": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaVoxAC30": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaMatchlessDC30": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaMesaDualRec": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaMesaMarkIIC": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaOrangeRockerverb": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaEVH5150": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaSoldanoSLO": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaDumbleODS": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaHiwattDR504": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaPolytoneJazz": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaBassGK700": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaBassDarkglass": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "NamVoxAC15": [
+      "input_level",
+      "output_level"
+    ],
+    "NamMarshallJCM2000": [
+      "input_level",
+      "output_level"
+    ],
+    "Nam5150BlockLetter": [
+      "input_level",
+      "output_level"
+    ],
+    "NamFenderTwin": [
+      "input_level",
+      "output_level"
+    ],
+    "NamFriedmanDirtyShirley": [
+      "input_level",
+      "output_level"
     ]
   },
   "legacy_to_canonical": {
@@ -959,7 +1150,31 @@
     "GxCabTwin": "http://guitarix.sourceforge.net/plugins/gx_cabinet#CABINET",
     "GxCabAC30": "http://guitarix.sourceforge.net/plugins/gx_cabinet#CABINET",
     "GxCabBassman": "http://guitarix.sourceforge.net/plugins/gx_cabinet#CABINET",
-    "GxCabBass15": "http://guitarix.sourceforge.net/plugins/gx_cabinet#CABINET"
+    "GxCabBass15": "http://guitarix.sourceforge.net/plugins/gx_cabinet#CABINET",
+    "AidaFenderTwin": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaFenderDeluxe": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaFenderPrinceton": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaFenderChamp": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaMarshallJMP": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaMarshallJCM900": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaMarshallJVM": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaVoxAC30": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaMatchlessDC30": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaMesaDualRec": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaMesaMarkIIC": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaOrangeRockerverb": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaEVH5150": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaSoldanoSLO": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaDumbleODS": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaHiwattDR504": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaPolytoneJazz": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaBassGK700": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaBassDarkglass": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "NamVoxAC15": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
+    "NamMarshallJCM2000": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
+    "Nam5150BlockLetter": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
+    "NamFenderTwin": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
+    "NamFriedmanDirtyShirley": "http://github.com/mikeoliphant/neural-amp-modeler-lv2"
   },
   "canonical_vocab_all": [
     "AutoWah",
@@ -1258,6 +1473,25 @@
     "reverb"
   ],
   "active_canonical_vocab": [
+    "AidaBassDarkglass",
+    "AidaBassGK700",
+    "AidaDumbleODS",
+    "AidaEVH5150",
+    "AidaFenderChamp",
+    "AidaFenderDeluxe",
+    "AidaFenderPrinceton",
+    "AidaFenderTwin",
+    "AidaHiwattDR504",
+    "AidaMarshallJCM900",
+    "AidaMarshallJMP",
+    "AidaMarshallJVM",
+    "AidaMatchlessDC30",
+    "AidaMesaDualRec",
+    "AidaMesaMarkIIC",
+    "AidaOrangeRockerverb",
+    "AidaPolytoneJazz",
+    "AidaSoldanoSLO",
+    "AidaVoxAC30",
     "AutoWah",
     "BandPassFilter",
     "BollieDelay",
@@ -1346,6 +1580,11 @@
     "MdaDetune",
     "MetalTone",
     "Modulay",
+    "Nam5150BlockLetter",
+    "NamFenderTwin",
+    "NamFriedmanDirtyShirley",
+    "NamMarshallJCM2000",
+    "NamVoxAC15",
     "OpenBigMuff",
     "PingPongPan",
     "Prefreak",
@@ -1379,5 +1618,618 @@
     "floaty",
     "paranoia",
     "reverb"
-  ]
+  ],
+  "neural_model_presets": {
+    "AidaFenderTwin": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaFenderTwin.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Fender '68 Twin Reverb"
+    },
+    "AidaFenderDeluxe": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaFenderDeluxe.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Fender Blues Deluxe"
+    },
+    "AidaFenderPrinceton": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaFenderPrinceton.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Fender Princeton Reverb"
+    },
+    "AidaFenderChamp": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaFenderChamp.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Fender Tweed Champ 5F1"
+    },
+    "AidaMarshallJMP": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaMarshallJMP.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Marshall JMP 1959"
+    },
+    "AidaMarshallJCM900": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaMarshallJCM900.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Marshall JCM900"
+    },
+    "AidaMarshallJVM": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaMarshallJVM.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Marshall JVM 410H"
+    },
+    "AidaVoxAC30": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaVoxAC30.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Vox AC30 Top Boost"
+    },
+    "AidaMatchlessDC30": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaMatchlessDC30.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Matchless DC30"
+    },
+    "AidaMesaDualRec": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaMesaDualRec.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Mesa Dual Rectifier"
+    },
+    "AidaMesaMarkIIC": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaMesaMarkIIC.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Mesa Mark II-B/C+"
+    },
+    "AidaOrangeRockerverb": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaOrangeRockerverb.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Orange Rockerverb 50"
+    },
+    "AidaEVH5150": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaEVH5150.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Peavey 6505+ / 5150"
+    },
+    "AidaSoldanoSLO": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaSoldanoSLO.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Soldano SLO-100"
+    },
+    "AidaDumbleODS": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaDumbleODS.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Dumble ODS"
+    },
+    "AidaHiwattDR504": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaHiwattDR504.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Hiwatt DR504"
+    },
+    "AidaPolytoneJazz": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaPolytoneJazz.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Polytone Mini Brute"
+    },
+    "AidaBassGK700": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaBassGK700.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "GK 700RB-II Bass"
+    },
+    "AidaBassDarkglass": {
+      "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaBassDarkglass.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      },
+      "hide_ports": [
+        "NETBYPASS",
+        "EQBYPASS",
+        "DCBLOCKER",
+        "ANTIALIASING",
+        "EQPOS",
+        "BFREQ",
+        "MFREQ",
+        "MIDQ",
+        "MTYPE",
+        "TFREQ",
+        "PARAM1",
+        "PARAM2",
+        "enabled"
+      ],
+      "display_name": "Darkglass AO900 Bass"
+    },
+    "NamVoxAC15": {
+      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
+      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
+      "lv2_asset_path": "neural_models/nam/NamVoxAC15.nam",
+      "fixed_params": {
+        "quality_scale": 1.0
+      },
+      "hide_ports": [
+        "quality_scale"
+      ],
+      "display_name": "Vox AC15 Top Boost [NAM]"
+    },
+    "NamMarshallJCM2000": {
+      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
+      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
+      "lv2_asset_path": "neural_models/nam/NamMarshallJCM2000.nam",
+      "fixed_params": {
+        "quality_scale": 1.0
+      },
+      "hide_ports": [
+        "quality_scale"
+      ],
+      "display_name": "Marshall JCM2000 [NAM]"
+    },
+    "Nam5150BlockLetter": {
+      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
+      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
+      "lv2_asset_path": "neural_models/nam/Nam5150BlockLetter.nam",
+      "fixed_params": {
+        "quality_scale": 1.0
+      },
+      "hide_ports": [
+        "quality_scale"
+      ],
+      "display_name": "Peavey 5150 Block [NAM]"
+    },
+    "NamFenderTwin": {
+      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
+      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
+      "lv2_asset_path": "neural_models/nam/NamFenderTwin.nam",
+      "fixed_params": {
+        "quality_scale": 1.0
+      },
+      "hide_ports": [
+        "quality_scale"
+      ],
+      "display_name": "Fender Twin Vibrato [NAM]"
+    },
+    "NamFriedmanDirtyShirley": {
+      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
+      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
+      "lv2_asset_path": "neural_models/nam/NamFriedmanDirtyShirley.nam",
+      "fixed_params": {
+        "quality_scale": 1.0
+      },
+      "hide_ports": [
+        "quality_scale"
+      ],
+      "display_name": "Friedman Dirty Shirley [NAM]"
+    }
+  }
 }

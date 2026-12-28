@@ -194,5 +194,68 @@
     "dsl": "ZamComp(att=8, rel=42, rat=2.2, thr=-16, mak=2.5)\nChowCentaur(gain=0.18, treble=0.54, level=0.52)\nGxSupersonic(GAIN=0.08, BASS=0.46, TREBLE=0.56, VOLUME=0.32)\nGxUltraCab(GAIN=0.45, MIDS=0.47, SIZE=0.38, TOP=0.56)\nDragonflyPlate(dry_level=88, early_level=10, decay=0.75)",
     "astra_score": 8.6,
     "factory": true
+  },
+  {
+    "category": "Clean",
+    "name": "Fender '68 Twin Clean",
+    "dsl": "ZamComp(att=8, rel=42, rat=2.0, thr=-15, mak=2.0)\nAidaFenderTwin(PREGAIN=0, BASS=1.0, MID=-0.5, TREBLE=1.5, PRESENCE=1.0, MASTER=6.0)\nGxUltraCab(GAIN=0.44, MIDS=0.47, PUNCH=0.40, SIZE=0.38, TOP=0.56)\nDragonflyPlate(dry_level=86, early_level=12, decay=1.0)",
+    "astra_score": 8.8,
+    "factory": true
+  },
+  {
+    "category": "Clean",
+    "name": "Vox AC30 British Chime",
+    "dsl": "AidaVoxAC30(PREGAIN=1.5, BASS=0.5, MID=1.0, TREBLE=2.0, PRESENCE=1.5, MASTER=0.0)\nTapChorusFlanger(Depth=24)\nDragonflyPlate(dry_level=86, early_level=12, decay=0.95)",
+    "astra_score": 8.7,
+    "factory": true
+  },
+  {
+    "category": "Blues",
+    "name": "Fender Blues Deluxe Crunch",
+    "dsl": "ChowCentaur(gain=0.28, treble=0.55, level=0.52)\nAidaFenderDeluxe(PREGAIN=3.0, BASS=1.0, MID=1.5, TREBLE=1.0, MASTER=5.0)\nGxUltraCab(GAIN=0.46, MIDS=0.48, SIZE=0.46, TOP=0.54)\nDragonflyRoom(dry_level=86, early_level=10, late_level=16, size=11.0)",
+    "astra_score": 8.7,
+    "factory": true
+  },
+  {
+    "category": "Blues",
+    "name": "Dumble ODS Blues Fusion",
+    "dsl": "AidaDumbleODS(PREGAIN=1.5, BASS=0.5, MID=2.0, TREBLE=0.5, PRESENCE=1.0, MASTER=2.0)\nGxUltraCab(GAIN=0.46, MIDS=0.50, PUNCH=0.42, SIZE=0.48, TOP=0.52)\nBollieDelay(mix=22, feedback=30)\nDragonflyHall(dry_level=84, early_level=10, late_level=20, size=24.0, decay=1.3)",
+    "astra_score": 8.8,
+    "factory": true
+  },
+  {
+    "category": "Rock",
+    "name": "Marshall 1959 Plexi Rock",
+    "dsl": "GxPlexi(BASS=0.48, MID=0.64, TREBLE=0.58, PRESENSE=0.35, VOLUME=0.68, MASTER=0.52)\nGxUltraCab(GAIN=0.45, MIDS=0.50, PUNCH=0.48, SIZE=0.54, TOP=0.55)\nDragonflyRoom(dry_level=86, early_level=10, late_level=14, size=10.5)",
+    "astra_score": 8.9,
+    "factory": true
+  },
+  {
+    "category": "Rock",
+    "name": "Orange Rockerverb Grunge",
+    "dsl": "AidaOrangeRockerverb(PREGAIN=2.5, BASS=1.5, MID=1.0, TREBLE=0.5, PRESENCE=1.0, MASTER=-1.0)\nGxUltraCab(GAIN=0.46, MIDS=0.48, PUNCH=0.50, SIZE=0.52, TOP=0.52)\nDragonflyRoom(dry_level=86, early_level=8, late_level=12, size=10.0)",
+    "astra_score": 8.7,
+    "factory": true
+  },
+  {
+    "category": "Metal",
+    "name": "Mesa Dual Rectifier Metal",
+    "dsl": "abGate(threshold=-46, attack=35)\nCollisionDrive(BRIGHT=0.55, GATE=-68, ATTACK=1, DRIVE=0.22, LEVEL=0.0)\nAidaMesaDualRec(PREGAIN=1.0, BASS=1.0, MID=-1.5, TREBLE=1.5, PRESENCE=2.0, DEPTH=1.0, MASTER=0.0)\nGxUltraCab(GAIN=0.46, MIDS=0.45, PUNCH=0.52, SIZE=0.54, TOP=0.56)",
+    "astra_score": 9.0,
+    "factory": true
+  },
+  {
+    "category": "Metal",
+    "name": "Peavey 5150 Block [NAM]",
+    "dsl": "abGate(threshold=-46, attack=35)\nCollisionDrive(BRIGHT=0.55, GATE=-68, ATTACK=1, DRIVE=0.20, LEVEL=0.0)\nNam5150BlockLetter(input_level=0.0, output_level=0.0)\nGxUltraCab(GAIN=0.46, MIDS=0.47, PUNCH=0.50, SIZE=0.54, TOP=0.55)",
+    "astra_score": 9.0,
+    "factory": true
+  },
+  {
+    "category": "Bass",
+    "name": "Darkglass Modern Metal Bass",
+    "dsl": "ZamComp(att=8, rel=42, kn=0.6, rat=2.8, thr=-16, mak=2.5)\nAidaBassDarkglass(PREGAIN=4.5, BASS=2.0, MID=1.0, TREBLE=2.5, PRESENCE=1.5, DEPTH=1.5, MASTER=0.0)",
+    "astra_score": 8.7,
+    "factory": true
   }
 ]

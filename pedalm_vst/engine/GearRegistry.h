@@ -53,11 +53,11 @@ public:
     std::string getInstalledPackName() const;
     juce::File getUserLv2Dir() const;
     std::vector<std::string> getActivePoolDeviceNames(const std::vector<std::string>& mustInclude = {},
-                                                      int maxDevices = 130) const;
+                                                      int maxDevices = 180) const;
     std::vector<std::string> selectActivePool(const std::string& query,
                                               const std::string& poolMode = "default",
                                               const std::vector<std::string>& mustInclude = {},
-                                              int maxDevices = 130) const;
+                                              int maxDevices = 180) const;
     std::vector<std::string> getLastOrSelectPool(const std::string& query,
                                                  const std::string& poolMode,
                                                  const std::vector<std::string>& mustInclude,
@@ -143,6 +143,11 @@ private:
         std::string pack;
         std::string bundle;
     };
+    struct Lv2AssetSpec {
+        std::string stateProp;
+        std::string relPath;
+    };
+    juce::File resolveLv2AssetFile(const std::string& canonicalName) const;
     std::unordered_map<std::string, juce::var> lv2Profiles;
     std::unordered_map<std::string, GearCatalogMeta> canonicalToMeta;
     std::unordered_map<std::string, std::string> displayNameLowToCanonical;
@@ -150,7 +155,9 @@ private:
     juce::var lv2PortIndex;
     std::unordered_map<std::string, std::string> canonicalToUri;
     std::unordered_map<std::string, std::string> uriToCanonical;
+    std::unordered_set<std::string> knownLv2Uris;
     std::unordered_map<std::string, std::map<std::string, double>> canonicalToFixedLv2;
+    std::unordered_map<std::string, Lv2AssetSpec> canonicalToLv2Asset;
 
     // Installed & scanned state (pluggable `%APPDATA%\PedaLM\lv2\` auto-discovery)
     juce::File userLv2Dir;

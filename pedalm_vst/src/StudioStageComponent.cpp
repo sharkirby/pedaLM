@@ -71,7 +71,7 @@ public:
 
             // 3) Minimal inline device chips
             if (!c.blockNames.isEmpty())
-                h += 20.0f;
+                h += 24.0f;
 
             h += 10.0f;
             turnRects.emplace_back(padL, y, innerW, h);
@@ -150,15 +150,15 @@ public:
                 const juce::Font chipFont = art::displayFont(9.6f, true, 0.04f);
                 g.setFont(chipFont);
                 for (const auto& bn : c.blockNames) {
-                    const float cw = std::min(92.0f, static_cast<float>(bn.length()) * 5.6f + 12.0f);
+                    const float cw = std::min(118.0f, static_cast<float>(bn.length()) * 6.5f + 14.0f);
                     if (px + cw > turn.getRight() - 2.0f)
                         break;
-                    auto chip = juce::Rectangle<float>(px, cy, cw, 15.0f);
+                    auto chip = juce::Rectangle<float>(px, cy, cw, 18.0f);
                     g.setColour(juce::Colour(0x16ffffff).withMultipliedAlpha(alphaMul));
                     g.fillRoundedRectangle(chip, 5.0f);
                     g.setColour(juce::Colour(0xffcbd5e1).withMultipliedAlpha(alphaMul));
-                    g.drawFittedText(bn, chip.reduced(4.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1);
-                    px += cw + 4.0f;
+                    g.drawFittedText(bn, chip.reduced(5.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1);
+                    px += cw + 5.0f;
                 }
             }
         }
@@ -247,8 +247,8 @@ void StudioStageComponent::resetCamera() {
 
 float StudioStageComponent::getStageOriginX() const {
     const float w = static_cast<float>(getWidth());
-    const float effDrawerW = juce::jlimit(240.0f, std::max(260.0f, w * 0.62f), drawerWidth);
-    return thoughtSlide * (effDrawerW + 14.0f);
+    const float effDrawerW = juce::jlimit(268.0f, std::max(290.0f, w * 0.62f), drawerWidth);
+    return thoughtSlide * (effDrawerW + 16.0f);
 }
 
 juce::Point<float> StudioStageComponent::worldToScreen(juce::Point<float> wp) const {
@@ -645,18 +645,18 @@ void StudioStageComponent::updateCommitDotGeometry() {
 void StudioStageComponent::updateThoughtCardBounds() {
     const float w = static_cast<float>(getWidth());
     const float h = static_cast<float>(getHeight());
-    const float cardW = juce::jlimit(240.0f, std::max(260.0f, w * 0.62f), drawerWidth);
-    const float cardH = std::max(140.0f, h - 22.0f);
-    const float xOff = juce::jmap(thoughtSlide, -cardW - 24.0f, 10.0f);
-    thoughtCardRect = juce::Rectangle<float>(xOff, 11.0f, cardW, cardH);
-    botPillRect = juce::Rectangle<float>(12.0f, 12.0f, 32.0f, 32.0f);
+    const float cardW = juce::jlimit(268.0f, std::max(290.0f, w * 0.62f), drawerWidth);
+    const float cardH = std::max(160.0f, h - 24.0f);
+    const float xOff = juce::jmap(thoughtSlide, -cardW - 24.0f, 12.0f);
+    thoughtCardRect = juce::Rectangle<float>(xOff, 12.0f, cardW, cardH);
+    botPillRect = juce::Rectangle<float>(14.0f, 13.0f, 36.0f, 36.0f);
 
     // Narrow left margin for tiny vertically-centered Codex dots (NO divider line!)
-    const float topHeaderBottom = thoughtCardRect.getY() + 36.0f;
-    const float inputAreaTop = thoughtCardRect.getBottom() - 44.0f;
+    const float topHeaderBottom = thoughtCardRect.getY() + 38.0f;
+    const float inputAreaTop = thoughtCardRect.getBottom() - 48.0f;
     gitRailRect = juce::Rectangle<float>(thoughtCardRect.getX() + 4.0f,
                                          topHeaderBottom,
-                                         14.0f,
+                                         15.0f,
                                          std::max(30.0f, inputAreaTop - topHeaderBottom));
     updateCommitDotGeometry();
 
@@ -667,26 +667,26 @@ void StudioStageComponent::updateThoughtCardBounds() {
     collapseThoughtBtn.setVisible(showChild);
 
     if (showChild) {
-        auto inner = thoughtCardRect.reduced(10.0f, 8.0f);
-        auto topBar = inner.removeFromTop(24.0f);
-        collapseThoughtBtn.setBounds(topBar.removeFromRight(22.0f).toNearestInt());
+        auto inner = thoughtCardRect.reduced(11.0f, 9.0f);
+        auto topBar = inner.removeFromTop(26.0f);
+        collapseThoughtBtn.setBounds(topBar.removeFromRight(24.0f).toNearestInt());
 
         inner.removeFromTop(4.0f);
 
         // Bottom input row spans FULL WIDTH (顶格 — aligns directly to left card padding!)
-        auto inputRow = inner.removeFromBottom(32.0f);
-        chatSendBtn.setBounds(inputRow.removeFromRight(32.0f).toNearestInt());
+        auto inputRow = inner.removeFromBottom(36.0f);
+        chatSendBtn.setBounds(inputRow.removeFromRight(36.0f).toNearestInt());
         inputRow.removeFromRight(6.0f);
         chatInputFrameRect = inputRow;
-        chatInput.setBounds(inputRow.reduced(8.0f, 3.0f).toNearestInt());
+        chatInput.setBounds(inputRow.reduced(9.0f, 4.0f).toNearestInt());
 
         inner.removeFromBottom(6.0f);
-        // Leave narrow 14px left strip for the tiny vertically-centered dots (only when commits exist)
+        // Leave narrow 15px left strip for the tiny vertically-centered dots (only when commits exist)
         if (!commits.empty())
-            inner.removeFromLeft(14.0f);
+            inner.removeFromLeft(15.0f);
         chatViewport.setBounds(inner.toNearestInt());
         if (chatCanvas != nullptr)
-            chatCanvas->recomputeLayout(std::max(150, chatViewport.getWidth() - 6));
+            chatCanvas->recomputeLayout(std::max(160, chatViewport.getWidth() - 6));
     }
 }
 
@@ -726,11 +726,11 @@ void StudioStageComponent::updateIoTargetsFromBlocks(bool snapImmediate) {
         }
 
         // Hang IN & OUT snugly beside & just above the nearest outer blocks (zero excessive reach!)
-        const float snugOffsetX = 46.0f;
-        const float inY  = juce::jlimit(26.0f, h * 0.44f, leftTopY - 8.0f);
-        const float outY = juce::jlimit(26.0f, h * 0.44f, rightTopY - 8.0f);
-        targetInWorldCenter  = { std::max(72.0f, minBlockX - snugOffsetX), inY };
-        targetOutWorldCenter = { std::min(w - 34.0f, maxBlockX + snugOffsetX), outY };
+        const float snugOffsetX = 52.0f;
+        const float inY  = juce::jlimit(28.0f, h * 0.44f, leftTopY - 8.0f);
+        const float outY = juce::jlimit(28.0f, h * 0.44f, rightTopY - 8.0f);
+        targetInWorldCenter  = { std::max(78.0f, minBlockX - snugOffsetX), inY };
+        targetOutWorldCenter = { std::min(w - 38.0f, maxBlockX + snugOffsetX), outY };
     }
 
     if (snapImmediate || !ioPosInitialized) {
@@ -758,13 +758,13 @@ void StudioStageComponent::layoutChainGeometry(bool resetWorldPositions, bool an
         maxCol = std::max(maxCol, b.colIndex);
     const int nCols = maxCol + 1;
 
-    const float chainMidY = h * 0.53f;
-    const float maxSerialH = juce::jlimit(76.0f, 134.0f, h * 0.47f);
-    const float maxBranchH = juce::jlimit(52.0f, 86.0f, h * 0.29f);
-    const float maxColWCap = 176.0f;
+    const float chainMidY = h * 0.52f;
+    const float maxSerialH = juce::jlimit(92.0f, 158.0f, h * 0.48f);
+    const float maxBranchH = juce::jlimit(62.0f, 100.0f, h * 0.30f);
+    const float maxColWCap = 210.0f;
 
     // Step 1: Natural hardware sizes per block + column widths
-    std::vector<float> colW((size_t)nCols, 68.0f);
+    std::vector<float> colW((size_t)nCols, 78.0f);
     for (auto& b : stageBlocks) {
         const bool isPar = (b.totalBranches > 1);
         const float targetH = isPar ? maxBranchH : maxSerialH;
@@ -785,11 +785,11 @@ void StudioStageComponent::layoutChainGeometry(bool resetWorldPositions, bool an
     }
 
     // Step 2: Compact centered natural span (elastically grows outward as blocks are inserted!)
-    float gap = 50.0f;
+    float gap = 56.0f;
     float sumColW = 0.0f;
     for (float cw : colW)
         sumColW += cw;
-    const float maxUsableChainW = std::max(180.0f, w - 230.0f);
+    const float maxUsableChainW = std::max(220.0f, w - 260.0f);
     float totalW = sumColW + gap * static_cast<float>(std::max(0, nCols - 1));
     if (totalW > maxUsableChainW) {
         const float shrink = maxUsableChainW / totalW;
@@ -1336,14 +1336,14 @@ void StudioStageComponent::paint(juce::Graphics& g) {
             g.drawEllipse(outPt1.x - fr, outPt1.y - fr, fr * 2.0f, fr * 2.0f, 1.2f);
         }
 
-        // Clean hardware prototype name beneath block
+        // Clean hardware prototype name beneath block (positioned cleanly below soft studio shadow)
         const bool isSel = (i == selectedIndex);
-        const float lblW = std::max(104.0f, b.paintedRect.getWidth() * 1.24f);
+        const float lblW = std::max(126.0f, b.paintedRect.getWidth() * 1.28f);
         auto lblRect = juce::Rectangle<float>(b.paintedRect.getCentreX() - lblW * 0.5f,
-                                              b.paintedRect.getBottom() + 5.0f * canvasZoom,
-                                              lblW, 15.0f * std::max(0.8f, canvasZoom));
+                                              b.paintedRect.getBottom() + 7.5f * canvasZoom,
+                                              lblW, 19.0f * std::max(0.85f, canvasZoom));
         g.setColour(isSel ? juce::Colour(0xffb57614) : juce::Colour(0xff343b49));
-        g.setFont(art::uiFont(std::max(9.2f, 11.4f * canvasZoom), isSel, 0.02f));
+        g.setFont(art::uiFont(std::max(9.6f, 11.6f * canvasZoom), isSel, 0.02f));
         g.drawText(b.visual.labelText(), lblRect.toNearestInt(), juce::Justification::centred, true);
     }
 
@@ -1457,8 +1457,8 @@ void StudioStageComponent::mouseDrag(const juce::MouseEvent& e) {
 
     if (dragMode == DragMode::ResizeDrawer) {
         const float dx = pt.x - dragStartScreen.x;
-        const float maxW = std::max(280.0f, static_cast<float>(getWidth()) * 0.62f);
-        drawerWidth = juce::jlimit(240.0f, maxW, dragStartDrawerWidth + dx);
+        const float maxW = std::max(300.0f, static_cast<float>(getWidth()) * 0.62f);
+        drawerWidth = juce::jlimit(268.0f, maxW, dragStartDrawerWidth + dx);
         updateThoughtCardBounds();
         updateScreenRects();
         repaint();
