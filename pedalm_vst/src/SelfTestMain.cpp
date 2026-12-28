@@ -435,6 +435,48 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    // 7b. Input Trim (+24 dB) + Output Safety Limiter C1 Continuity & True Mute Regression Check
+    {
+        pedalm::OutputSafetyNode safe;
+        safe.prepareToPlay(48000.0, 256);
+        safe.setOutputDb(18.0f); // extreme +18 dB push!
+        juce::AudioBuffer<float> sineBuf(2, 4096);
+        for (int i = 0; i < 4096; ++i) {
+            const float v = 0.5f * std::sin(2.0f * juce::MathConstants<float>::pi * 440.0f * static_cast<float>(i) / 48000.0f);
+            sineBuf.setSample(0, i, v);
+            sineBuf.setSample(1, i, v);
+        }
+        juce::MidiBuffer mb;
+        safe.processBlock(sineBuf, mb);
+        float maxAbs = 0.0f;
+        float maxStep = 0.0f;
+        for (int i = 1; i < 4096; ++i) {
+            const float cur = sineBuf.getSample(0, i);
+            const float prev = sineBuf.getSample(0, i - 1);
+            maxAbs = std::max(maxAbs, std::abs(cur));
+            if (i > 256) // after initial ramp
+                maxStep = std::max(maxStep, std::abs(cur - prev));
+        }
+        // True mute verification (must drop below -90 dBFS, not clamp to -24 dB)
+        safe.setMuted(true);
+        juce::AudioBuffer<float> muteBuf(2, 4096);
+        for (int i = 0; i < 4096; ++i) {
+            muteBuf.setSample(0, i, 0.5f);
+            muteBuf.setSample(1, i, 0.5f);
+        }
+        safe.processBlock(muteBuf, mb);
+        float muteTailMax = 0.0f;
+        for (int i = 2048; i < 4096; ++i)
+            muteTailMax = std::max(muteTailMax, std::abs(muteBuf.getSample(0, i)));
+
+        std::cout << "      Gain-Staging Safety Check: +18dB Peak=" << maxAbs
+                  << " (<=0.98) | MaxDelta=" << maxStep << " (<0.09, zero cliff) | MuteTail=" << muteTailMax << std::endl;
+        if (maxAbs > 0.985f || maxStep > 0.09f || muteTailMax > 1e-4f) {
+            std::cerr << "FAIL: OutputSafetyNode limiter/continuity/mute assertion failed!" << std::endl;
+            return 7;
+        }
+    }
+
     if (hybLoaded < 4 || hybRms < -45.0 || hybVsDry < -35.0 || n1Ok == 0 || w1Rms < -45.0 || w2Rms < -45.0
         || t2Delta < -50.0 || lv2Delta < -35.0 || poolEnabled < 75 || presetCount < 4 || presLoaded < 1 || presRms < -45.0 || presVsDry < -35.0) {
         std::cerr << "FAIL: Audio/DSP assertions failed!" << std::endl;

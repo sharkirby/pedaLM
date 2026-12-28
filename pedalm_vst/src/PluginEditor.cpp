@@ -316,27 +316,31 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     // --- Bottom I/O & Quick Snap Bar ---
     inTrimSlider.setSliderStyle(juce::Slider::LinearHorizontal);
     inTrimSlider.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
-    inTrimSlider.setRange(-12.0, 12.0, 0.5);
+    inTrimSlider.setRange(-18.0, 24.0, 0.1);
     inTrimSlider.setDoubleClickReturnValue(true, 0.0);
     inTrimSlider.setValue(processor.getInputTrimDb(), juce::dontSendNotification);
+    inTrimSlider.setTooltip("Input Gain (-18 to +24 dB, double-click to reset to 0 dB)");
     inTrimSlider.setColour(juce::Slider::thumbColourId, juce::Colour(0xffdce3ee));
     inTrimSlider.setColour(juce::Slider::trackColourId, art::colAmber());
     inTrimSlider.setColour(juce::Slider::backgroundColourId, juce::Colour(0xff232833));
     inTrimSlider.onValueChange = [this]() {
         processor.setInputTrimDb(static_cast<float>(inTrimSlider.getValue()));
+        repaint(bottomBarRect.toNearestInt());
     };
     addAndMakeVisible(inTrimSlider);
 
     outGainSlider.setSliderStyle(juce::Slider::LinearHorizontal);
     outGainSlider.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
-    outGainSlider.setRange(-18.0, 12.0, 0.5);
+    outGainSlider.setRange(-24.0, 18.0, 0.1);
     outGainSlider.setDoubleClickReturnValue(true, 0.0);
     outGainSlider.setValue(processor.getOutputGainDb(), juce::dontSendNotification);
+    outGainSlider.setTooltip("Output Level (-24 to +18 dB with brickwall safety limiter, double-click to reset)");
     outGainSlider.setColour(juce::Slider::thumbColourId, juce::Colour(0xffdce3ee));
     outGainSlider.setColour(juce::Slider::trackColourId, art::colAmber());
     outGainSlider.setColour(juce::Slider::backgroundColourId, juce::Colour(0xff232833));
     outGainSlider.onValueChange = [this]() {
         processor.setOutputGainDb(static_cast<float>(outGainSlider.getValue()));
+        repaint(bottomBarRect.toNearestInt());
     };
     addAndMakeVisible(outGainSlider);
 
@@ -952,12 +956,15 @@ void PedaLMEditor::paint(juce::Graphics& g) {
     g.setColour(art::colHairline());
     g.drawHorizontalLine(static_cast<int>(bottomBarRect.getY()), 0.0f, static_cast<float>(getWidth()));
 
-    auto drawMeter = [&](juce::Rectangle<float> slBounds, float lvl, const juce::String& lbl) {
+    auto drawMeter = [&](juce::Rectangle<float> slBounds, float lvl, const juce::String& lbl,
+                         juce::Slider& sl, bool showDb) {
         auto mRect = juce::Rectangle<float>(slBounds.getX(), bottomBarRect.getY() + 8.0f, slBounds.getWidth(), 4.5f);
-        g.setColour(art::colTextMuted());
-        g.setFont(art::displayFont(9.8f, true, 0.08f));
-        g.drawText(lbl, static_cast<int>(mRect.getX()) - 38, static_cast<int>(bottomBarRect.getY()), 34,
-                   static_cast<int>(bottomBarRect.getHeight()) - 12, juce::Justification::centredRight);
+        if (lbl.isNotEmpty()) {
+            g.setColour(art::colTextMuted());
+            g.setFont(art::displayFont(9.8f, true, 0.08f));
+            g.drawText(lbl, static_cast<int>(mRect.getX()) - 38, static_cast<int>(bottomBarRect.getY()), 34,
+                       static_cast<int>(bottomBarRect.getHeight()) - 12, juce::Justification::centredRight);
+        }
 
         g.setColour(juce::Colour(0xff0b0d12));
         g.fillRoundedRectangle(mRect, 2.2f);
@@ -969,9 +976,24 @@ void PedaLMEditor::paint(juce::Graphics& g) {
             g.setGradientFill(mg);
             g.fillRoundedRectangle(mRect.withWidth(fillW), 2.2f);
         }
+
+        // Subtle 0 dB unity reference notch on slider track + numeric dB readout when adjusted or hovered
+        const double zeroProp = sl.valueToProportionOfLength(0.0);
+        const float zeroX = slBounds.getX() + 8.0f + static_cast<float>(zeroProp) * std::max(1.0f, slBounds.getWidth() - 16.0f);
+        g.setColour(juce::Colour(0x40ffffff));
+        g.fillRect(zeroX - 0.5f, slBounds.getBottom() - 2.0f, 1.0f, 4.0f);
+
+        const float dbVal = static_cast<float>(sl.getValue());
+        if (showDb && (sl.isMouseOverOrDragging() || std::abs(dbVal) >= 0.05f)) {
+            const juce::String dbStr = (dbVal >= 0.0f ? "+" : "") + juce::String(dbVal, 1) + " dB";
+            g.setColour(sl.isMouseOverOrDragging() ? art::colAmber() : juce::Colour(0xff7e8799));
+            g.setFont(art::uiFont(9.0f, false, 0.02f));
+            g.drawText(dbStr, static_cast<int>(slBounds.getRight()) - 48, static_cast<int>(bottomBarRect.getY()) - 1,
+                       48, 10, juce::Justification::centredRight);
+        }
     };
     const bool standInMuted = PedaLMProcessor::isStandaloneInputMuted();
-    drawMeter(inTrimSlider.getBounds().toFloat(), standInMuted ? 0.0f : inMeter, standInMuted ? "" : "IN");
+    drawMeter(inTrimSlider.getBounds().toFloat(), standInMuted ? 0.0f : inMeter, standInMuted ? "" : "IN", inTrimSlider, !standInMuted);
     if (standInMuted) {
         auto slB = inTrimSlider.getBounds().toFloat();
         g.setColour(art::colAmber());
@@ -979,7 +1001,7 @@ void PedaLMEditor::paint(juce::Graphics& g) {
         g.drawText("MUTE", static_cast<int>(slB.getX()) - 38, static_cast<int>(bottomBarRect.getY()), 34,
                    static_cast<int>(bottomBarRect.getHeight()) - 12, juce::Justification::centredRight);
     }
-    drawMeter(outGainSlider.getBounds().toFloat(), processor.isOutputMuted() ? 0.0f : outMeter, "OUT");
+    drawMeter(outGainSlider.getBounds().toFloat(), processor.isOutputMuted() ? 0.0f : outMeter, "OUT", outGainSlider, true);
 
     // Subtle bottom micro-telemetry strip (VRAM + Audio Latency + Engine status)
     const juce::String vramPart = (activeComputeDevice == "gpu")

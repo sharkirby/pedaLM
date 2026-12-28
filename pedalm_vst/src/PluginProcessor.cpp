@@ -1407,6 +1407,7 @@ bool PedaLMProcessor::applyCompiledGraph(const juce::var& graphVar,
     initBaseGraph();
     setInputTrimDb(savedTrim);
     setOutputGainDb(savedOut);
+    setOutputMuted(outputMuted.load(std::memory_order_relaxed));
 
     // Disconnect default trim -> safety bypass link before inserting chain
     for (auto conn : mainGraph.getConnections()) {
@@ -1479,6 +1480,7 @@ void PedaLMProcessor::clearChain() {
     initBaseGraph();
     setInputTrimDb(savedTrim);
     setOutputGainDb(savedOut);
+    setOutputMuted(outputMuted.load(std::memory_order_relaxed));
     mainGraph.prepareToPlay(currentSampleRate, currentBlockSize);
     mainGraph.suspendProcessing(false);
 
@@ -1656,17 +1658,16 @@ float PedaLMProcessor::getInputTrimDb() const {
 }
 void PedaLMProcessor::setOutputGainDb(float db) {
     preMuteOutputDb = db;
-    if (!outputMuted.load(std::memory_order_relaxed) && safetyProc != nullptr)
+    if (safetyProc != nullptr)
         safetyProc->setOutputDb(db);
 }
 float PedaLMProcessor::getOutputGainDb() const {
-    return outputMuted.load(std::memory_order_relaxed) ? preMuteOutputDb
-                                                       : (safetyProc != nullptr ? safetyProc->getOutputDb() : 0.0f);
+    return safetyProc != nullptr ? safetyProc->getOutputDb() : preMuteOutputDb;
 }
 void PedaLMProcessor::setOutputMuted(bool m) {
     outputMuted.store(m, std::memory_order_relaxed);
     if (safetyProc != nullptr)
-        safetyProc->setOutputDb(m ? -96.0f : preMuteOutputDb);
+        safetyProc->setMuted(m);
 }
 float PedaLMProcessor::getInputPeak() const {
     return trimProc != nullptr ? trimProc->getLastPeak() : 0.0f;

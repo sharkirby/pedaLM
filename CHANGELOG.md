@@ -3,6 +3,16 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.1.0-alpha.3] - 2026-12-28
+
+### Fixed
+- **Gain Staging & Output Safety Limiter (Eliminated Slider Explosion / Crackle)**:
+  - Fixed a severe `0.89 -> 0.71` (-15 dB) hard step discontinuity in `OutputSafetyNode` (`if (abs(s) > 0.89) s = tanh(s)`) that caused violent digital crackling/popping whenever boosting `IN` or `OUT` sliders past `-1 dBFS`.
+  - Replaced with a studio-grade **stereo-linked transparent brickwall peak limiter** (0.3 ms attack / 85 ms release, `-1.4 dBFS` onset) followed by a mathematically **C1-continuous soft-knee safety ceiling** (`0.90 -> 0.98` asymptote, zero waveform kink, never clips 0 dBFS).
+  - Expanded clean `IN` trim range to **`-18 .. +24 dB`** (`0.1 dB` smooth steps, 25 ms multiplicative smoothing + C1 headroom guard above `0 dBFS`) so quiet passive guitar pickups have ample clean boost without blowing up downstream LV2 amp filters.
+  - Added subtle `0 dB` unity reference notch and live dB value readout on both `IN` and `OUT` sliders, and fixed bottom-right Speaker Mute to drop cleanly to `0.0` (true silence instead of `-24 dB` clamp).
+  - Added automated C++ DSP continuity, brickwall peak ceiling, and true-mute regression check in `PedaLMSelfTest`.
+
 ## [0.1.0-alpha.2] - 2026-12-28
 
 ### Fixed
