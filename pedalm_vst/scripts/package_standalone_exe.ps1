@@ -12,6 +12,7 @@
 #>
 param(
     [string]$DistDir = "",
+    [string]$Vst3ResourcesDir = "",
     [switch]$IncludeWeights = $true
 )
 
@@ -21,7 +22,7 @@ $BuildDir      = Join-Path $RepoRoot "pedalm_vst\build"
 $StandaloneExe = Join-Path $BuildDir "PedaLMRack_artefacts\Release\Standalone\RigBot.exe"
 $EngineDll     = Join-Path $BuildDir "Release\PedaLMEngine.dll"
 $ProbeExe      = Join-Path $BuildDir "PedaLMProbeWorker_artefacts\Release\PedaLMProbeWorker.exe"
-$DistVst3Res   = Join-Path $RepoRoot "pedalm_vst\dist\RigBot.vst3\Contents\Resources"
+$DistVst3Res   = if ($Vst3ResourcesDir) { $Vst3ResourcesDir } else { Join-Path $RepoRoot "pedalm_vst\dist\RigBot.vst3\Contents\Resources" }
 
 if (-not $DistDir) {
     $DistDir = Join-Path $RepoRoot "pedalm_vst\dist\RigBot_Standalone"

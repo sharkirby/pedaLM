@@ -26,14 +26,17 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SELFTEST_EXE = REPO_ROOT / "pedalm_vst" / "build" / "PedaLMSelfTest_artefacts" / "Release" / "PedaLMSelfTest.exe"
 STANDALONE_EXE = REPO_ROOT / "pedalm_vst" / "build" / "PedaLMRack_artefacts" / "Release" / "Standalone" / "RigBot.exe"
 PROBE_WORKER_EXE = REPO_ROOT / "pedalm_vst" / "build" / "PedaLMProbeWorker_artefacts" / "Release" / "PedaLMProbeWorker.exe"
-DIST_BUNDLE = REPO_ROOT / "pedalm_vst" / "dist" / "RigBot.vst3"
+VERSION_FILE = REPO_ROOT / "VERSION"
+CURRENT_VERSION = VERSION_FILE.read_text(encoding="utf-8").strip() if VERSION_FILE.is_file() else ""
+RELEASE_BUNDLE = REPO_ROOT / "release" / f"v{CURRENT_VERSION}" / "RigBot.vst3" if CURRENT_VERSION else REPO_ROOT / "pedalm_vst" / "dist" / "RigBot.vst3"
+DIST_BUNDLE = RELEASE_BUNDLE if RELEASE_BUNDLE.is_dir() else (REPO_ROOT / "pedalm_vst" / "dist" / "RigBot.vst3")
 VST3_BUNDLE = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Common" / "VST3" / "RigBot.vst3"
 
 STREAM_CB_TYPE = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_char_p, ctypes.c_void_p)
 
 
 def _resolve_engine_dll() -> Tuple[Path, Path]:
-    for b in (DIST_BUNDLE, VST3_BUNDLE):
+    for b in (RELEASE_BUNDLE, DIST_BUNDLE, VST3_BUNDLE):
         dll = b / "Contents" / "Resources" / "PedaLMEngine.dll"
         if dll.is_file():
             return dll, b / "Contents" / "Resources"

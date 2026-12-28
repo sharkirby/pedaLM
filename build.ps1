@@ -23,6 +23,7 @@ param(
     [switch]$FullTest,
     [switch]$SkipInstaller,
     [switch]$NoSyncSystemVst3,
+    [switch]$KeepOldReleases,
     [ValidateSet("", "alpha", "patch", "minor", "major")]
     [string]$BumpVersion = "",
     [string]$SetVersion = ""
@@ -148,17 +149,36 @@ $Targets = @("PedaLMEngine", "PedaLMProbeWorker", "PedaLMRack_VST3", "PedaLMRack
 if ($LASTEXITCODE -ne 0) { throw "CMake build failed ($LASTEXITCODE)" }
 
 # ---------------------------------------------------------------------------
-# 4) Stage Portable VST3 & Standalone Bundles (pedalm_vst\dist\)
+# 4) Stage Portable VST3 & Standalone Bundles DIRECTLY into release\v<VERSION>\
+#    (Eliminates redundant 4.5 GB duplicate copy in pedalm_vst\dist\!)
 # ---------------------------------------------------------------------------
-Write-Host "[STEP 4/6] Packaging portable ZERO-PYTHON VST3 & Standalone bundles..."
+$ReleaseRoot = Join-Path $RepoRoot "release"
+$ReleaseDir  = Join-Path $ReleaseRoot "v$Version"
+if (Test-Path $DistDir) {
+    Write-Host "[DISK] Removing redundant staging folder -> $DistDir"
+    Remove-Item -Path $DistDir -Recurse -Force
+}
+if (-not $KeepOldReleases -and (Test-Path $ReleaseRoot)) {
+    Get-ChildItem -Path $ReleaseRoot -Directory | Where-Object { $_.FullName -ne $ReleaseDir } | ForEach-Object {
+        Write-Host "[DISK] Pruning previous release folder -> $($_.FullName) (pass -KeepOldReleases to retain)"
+        Remove-Item -Path $_.FullName -Recurse -Force
+    }
+}
+if (Test-Path $ReleaseDir) { Remove-Item -Path $ReleaseDir -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
+
+$RelVst3       = Join-Path $ReleaseDir "RigBot.vst3"
+$RelStandalone = Join-Path $ReleaseDir "RigBot_Standalone"
+
+Write-Host "[STEP 4/6] Packaging portable ZERO-PYTHON VST3 & Standalone directly into $ReleaseDir ..."
 if ($NoSyncSystemVst3) {
-    & (Join-Path $VstRoot "scripts\package_self_contained_vst3.ps1") -SkipSystemSync
+    & (Join-Path $VstRoot "scripts\package_self_contained_vst3.ps1") -DistVst3 $RelVst3 -SkipSystemSync
 } else {
-    & (Join-Path $VstRoot "scripts\package_self_contained_vst3.ps1")
+    & (Join-Path $VstRoot "scripts\package_self_contained_vst3.ps1") -DistVst3 $RelVst3
 }
 if ($LASTEXITCODE -ne 0) { throw "VST3 packaging failed ($LASTEXITCODE)" }
 
-& (Join-Path $VstRoot "scripts\package_standalone_exe.ps1")
+& (Join-Path $VstRoot "scripts\package_standalone_exe.ps1") -DistDir $RelStandalone -Vst3ResourcesDir (Join-Path $RelVst3 "Contents\Resources")
 if ($LASTEXITCODE -ne 0) { throw "Standalone packaging failed ($LASTEXITCODE)" }
 
 # ---------------------------------------------------------------------------
@@ -177,21 +197,9 @@ if ($Test -or $FullTest) {
 }
 
 # ---------------------------------------------------------------------------
-# 6) Publish Release Directory: Portable VST3 + Portable Standalone + Setup.exe
+# 6) Compile Windows Installer (Setup.exe) & Generate Release Manifest/Hashes
 # ---------------------------------------------------------------------------
-$ReleaseDir = Join-Path $RepoRoot "release\v$Version"
-Write-Host "[STEP 6/6] Publishing release artifacts -> $ReleaseDir"
-if (Test-Path $ReleaseDir) { Remove-Item -Path $ReleaseDir -Recurse -Force }
-New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
-
-$RelVst3       = Join-Path $ReleaseDir "RigBot.vst3"
-$RelStandalone = Join-Path $ReleaseDir "RigBot_Standalone"
-
-Write-Host "      Publishing portable VST3       -> $RelVst3"
-Copy-MirrorDir (Join-Path $DistDir "RigBot.vst3") $RelVst3
-
-Write-Host "      Publishing portable Standalone -> $RelStandalone"
-Copy-MirrorDir (Join-Path $DistDir "RigBot_Standalone") $RelStandalone
+Write-Host "[STEP 6/6] Finalizing release artifacts -> $ReleaseDir"
 
 $SetupExe = Join-Path $ReleaseDir "RigBot-v$Version-Windows-x64-Setup.exe"
 $InstallerBuilt = $false
@@ -202,7 +210,7 @@ if (-not $SkipInstaller) {
     }
     $IssFile = Join-Path $VstRoot "installer\RigBot.iss"
     Write-Host "      Compiling Windows Installer    -> $SetupExe"
-    & $ISCC "/DMyAppVersion=$Version" "/DMyAppNumericVersion=$NumericVersion" "/DStageDir=$DistDir" "/DOutputDir=$ReleaseDir" "/DRepoRoot=$RepoRoot" $IssFile
+    & $ISCC "/DMyAppVersion=$Version" "/DMyAppNumericVersion=$NumericVersion" "/DStageDir=$ReleaseDir" "/DOutputDir=$ReleaseDir" "/DRepoRoot=$RepoRoot" $IssFile
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed ($LASTEXITCODE)" }
     if (-not (Test-Path $SetupExe)) { throw "Expected installer not produced: $SetupExe" }
     $InstallerBuilt = $true
