@@ -1336,15 +1336,15 @@ void StudioStageComponent::paint(juce::Graphics& g) {
             g.drawEllipse(outPt1.x - fr, outPt1.y - fr, fr * 2.0f, fr * 2.0f, 1.2f);
         }
 
-        // Clean hardware name beneath block
+        // Clean hardware prototype name beneath block
         const bool isSel = (i == selectedIndex);
-        const float lblW = std::max(90.0f, b.paintedRect.getWidth() * 1.15f);
+        const float lblW = std::max(104.0f, b.paintedRect.getWidth() * 1.24f);
         auto lblRect = juce::Rectangle<float>(b.paintedRect.getCentreX() - lblW * 0.5f,
                                               b.paintedRect.getBottom() + 5.0f * canvasZoom,
                                               lblW, 15.0f * std::max(0.8f, canvasZoom));
         g.setColour(isSel ? juce::Colour(0xffb57614) : juce::Colour(0xff343b49));
         g.setFont(art::uiFont(std::max(9.2f, 11.4f * canvasZoom), isSel, 0.02f));
-        g.drawText(b.visual.name, lblRect.toNearestInt(), juce::Justification::centred, true);
+        g.drawText(b.visual.labelText(), lblRect.toNearestInt(), juce::Justification::centred, true);
     }
 
     // 5) Live Blueprint Fork Wire Preview while dragging from an output pin (with real-time DAG cycle check!)

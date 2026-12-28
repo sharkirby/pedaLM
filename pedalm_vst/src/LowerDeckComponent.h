@@ -10,12 +10,16 @@
 namespace pedalm {
 
 struct GearPoolItem {
-    juce::String name;
-    juce::String slot;       // amp | cab | drive | comp | gate | eq_filter | mod_pitch | delay | reverb
-    juce::String kind;       // lv2 | user_vst3_slice
-    juce::String category;   // "" for built-in, "User" or custom category for imported
-    juce::String imagePath;  // optional real MOD Desktop PNG path
+    juce::String name;           // Canonical engine / SP-DSL ID (e.g. ChowCentaur)
+    juce::String displayName;    // Original hardware prototype name (e.g. Klon Centaur)
+    juce::String hardwareModel;  // Full hardware origin description for search
+    juce::String slot;           // amp | cab | drive | comp | gate | eq_filter | mod_pitch | delay | reverb
+    juce::String kind;           // lv2 | user_vst3_slice
+    juce::String category;       // "" for built-in, "User" or custom category for imported
+    juce::String imagePath;      // optional real MOD Desktop PNG path
     bool enabled = true;
+
+    juce::String label() const { return displayName.isNotEmpty() ? displayName : name; }
 };
 
 class LowerDeckComponent final : public juce::Component,

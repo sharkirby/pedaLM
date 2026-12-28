@@ -39,6 +39,7 @@ enum class IconKind {
 
 struct HardwareVisualSpec {
     juce::String name;
+    juce::String displayName;
     juce::String slot;        // amp | cab | drive | comp | gate | eq_filter | mod_pitch | delay | reverb
     juce::String format;      // ndsp_vst3_slice | user_vst3_slice | lv2 | generic_vst3
     juce::String imagePath;   // Optional real MOD Desktop RGBA PNG path
@@ -46,6 +47,8 @@ struct HardwareVisualSpec {
     bool selected = false;
     bool aiFocused = false;
     std::vector<float> knobRaws; // Normalized [0..1] live knob positions
+
+    juce::String labelText() const { return displayName.isNotEmpty() ? displayName : name; }
 };
 
 namespace art {

@@ -229,7 +229,7 @@ void PedaLMProcessor::discoverDawPluginPaths() {
                     const auto vals = juce::StringArray::fromTokens(line.fromFirstOccurrenceOf("=", false, false), ";", "\"");
                     for (const auto& v : vals)
                         if (v.containsIgnoreCase("vst3")) addUniqueDir(extraVst3Dirs, v);
-                } else if (line.startsWithIgnoreCase("lv2path=")) {
+                } else if (!managedLv2Mode && line.startsWithIgnoreCase("lv2path=")) {
                     const auto vals = juce::StringArray::fromTokens(line.fromFirstOccurrenceOf("=", false, false), ";", "\"");
                     for (const auto& v : vals)
                         addUniqueDir(extraLv2Dirs, v);
@@ -309,31 +309,49 @@ void PedaLMProcessor::loadConfig() {
     const auto localAppData = juce::SystemStats::getEnvironmentVariable("LOCALAPPDATA", "");
     const auto roamingAppData = juce::SystemStats::getEnvironmentVariable("APPDATA", "");
 
-    // 1) Bundled built-in MOD LV2 plugins inside RigBot.vst3/Contents/Resources/lv2 FIRST!
-    {
+    // 1) Pluggable User LV2 Gear Shelf (`%APPDATA%\PedaLM\lv2\`) right next to user configs!
+    //    Portable first-boot auto-seed: if neither `%APPDATA%\PedaLM\lv2\` nor `installed_pack.json`
+    //    exists yet and portable `Resources/lv2_seed/` is bundled, unpack Curated Essentials once.
+    const auto userLv2Dir = appDataDir.getChildFile("lv2");
+    const auto packMarker = appDataDir.getChildFile("installed_pack.json");
+    if (!userLv2Dir.isDirectory() && !packMarker.existsAsFile()) {
+        const auto seedDir = bundleRes.getChildFile("lv2_seed");
+        if (seedDir.isDirectory() && !seedDir.findChildFiles(juce::File::findDirectories, false, "*.lv2").isEmpty()) {
+            userLv2Dir.createDirectory();
+            for (const auto& bdir : seedDir.findChildFiles(juce::File::findDirectories, false, "*.lv2"))
+                bdir.copyDirectoryTo(userLv2Dir.getChildFile(bdir.getFileName()));
+            auto* mObj = new juce::DynamicObject();
+            mObj->setProperty("pack", "curated");
+            mObj->setProperty("seeded_from", "portable");
+            packMarker.replaceWithText(juce::JSON::toString(juce::var(mObj), false));
+        }
+    }
+
+    managedLv2Mode = userLv2Dir.isDirectory() || packMarker.existsAsFile();
+    if (managedLv2Mode) {
+        if (userLv2Dir.isDirectory())
+            extraLv2Dirs.add(userLv2Dir.getFullPathName());
+    } else {
+        // Unmanaged raw developer fallback ONLY when neither `%APPDATA%\PedaLM\lv2\` nor `installed_pack.json` exists
         const auto bundledLv2 = bundleRes.getChildFile("lv2");
         if (bundledLv2.isDirectory())
             extraLv2Dirs.add(bundledLv2.getFullPathName());
-        const auto distLv2 = repoRoot.getChildFile("pedalm_vst/dist/RigBot.vst3/Contents/Resources/lv2");
-        if (distLv2.isDirectory() && !extraLv2Dirs.contains(distLv2.getFullPathName(), true))
-            extraLv2Dirs.add(distLv2.getFullPathName());
+        if (roamingAppData.isNotEmpty())
+            extraLv2Dirs.add(roamingAppData + "\\LV2");
+        if (localAppData.isNotEmpty()) {
+            extraLv2Dirs.add(localAppData + "\\MOD Desktop\\plugins");
+            extraLv2Dirs.add(localAppData + "\\MOD Desktop\\mod-desktop\\plugins");
+            extraLv2Dirs.add(localAppData + "\\MOD Desktop\\resources\\plugins");
+            extraLv2Dirs.add(localAppData + "\\MOD Desktop");
+        }
+        extraLv2Dirs.add("C:\\Program Files\\Common Files\\LV2");
+        extraLv2Dirs.add("C:\\Program Files\\MOD Desktop\\plugins");
+        extraLv2Dirs.add("C:\\Program Files\\MOD Desktop");
     }
 
     extraVst3Dirs.add("C:\\Program Files\\Common Files\\VST3");
     if (localAppData.isNotEmpty())
         extraVst3Dirs.add(localAppData + "\\Programs\\Common\\VST3");
-
-    if (roamingAppData.isNotEmpty())
-        extraLv2Dirs.add(roamingAppData + "\\LV2");
-    if (localAppData.isNotEmpty()) {
-        extraLv2Dirs.add(localAppData + "\\MOD Desktop\\plugins");
-        extraLv2Dirs.add(localAppData + "\\MOD Desktop\\mod-desktop\\plugins");
-        extraLv2Dirs.add(localAppData + "\\MOD Desktop\\resources\\plugins");
-        extraLv2Dirs.add(localAppData + "\\MOD Desktop");
-    }
-    extraLv2Dirs.add("C:\\Program Files\\Common Files\\LV2");
-    extraLv2Dirs.add("C:\\Program Files\\MOD Desktop\\plugins");
-    extraLv2Dirs.add("C:\\Program Files\\MOD Desktop");
 
     // Override with user config.json if present
     juce::Array<juce::File> cfgCandidates;
@@ -491,7 +509,7 @@ void PedaLMProcessor::getStateInformation(juce::MemoryBlock& destData) {
     root->setProperty("input_trim_db", getInputTrimDb());
     root->setProperty("output_gain_db", getOutputGainDb());
     const auto s = juce::JSON::toString(juce::var(root.release()), true);
-    destData.replaceWith(s.toRawUTF8(), s.getNumBytesAsUTF8());
+    destData.replaceAll(s.toRawUTF8(), s.getNumBytesAsUTF8());
 }
 
 void PedaLMProcessor::setStateInformation(const void* data, int sizeInBytes) {
@@ -550,7 +568,7 @@ int PedaLMProcessor::scanLocalPlugins(bool forceRescan) {
                 if (dir.isDirectory())
                     searchPath.add(dir);
             }
-            if (searchPath.getNumPaths() == 0)
+            if (!managedLv2Mode && searchPath.getNumPaths() == 0)
                 searchPath = fmt->getDefaultLocationsToSearch();
         } else if (isVst3) {
             for (const auto& d : extraVst3Dirs) {
@@ -562,8 +580,23 @@ int PedaLMProcessor::scanLocalPlugins(bool forceRescan) {
             searchPath = fmt->getDefaultLocationsToSearch();
         }
 
-        auto candidates = fmt->searchPathsForPlugins(searchPath, true, false);
-        candidates.removeDuplicates(true);
+        juce::StringArray candidates;
+        if (searchPath.getNumPaths() > 0) {
+            candidates = fmt->searchPathsForPlugins(searchPath, true, false);
+            candidates.removeDuplicates(true);
+        }
+
+        // Pluggable LV2 live sync: prune any cached LV2 entries whose `.lv2` bundle was removed from
+        // `%APPDATA%\PedaLM\lv2\` (or when switching Full -> Curated / None)!
+        if (isLv2) {
+            juce::Array<juce::PluginDescription> staleLv2;
+            for (const auto& d : knownPlugins.getTypes()) {
+                if (d.pluginFormatName.containsIgnoreCase("LV2") && !candidates.contains(d.fileOrIdentifier, false))
+                    staleLv2.add(d);
+            }
+            for (const auto& d : staleLv2)
+                knownPlugins.removeType(d);
+        }
         for (const auto& id : candidates) {
             if (shutdownFlag->load(std::memory_order_acquire))
                 break;
@@ -1196,7 +1229,10 @@ juce::AudioProcessorGraph::NodeID PedaLMProcessor::buildSubTree(const juce::var&
             ActiveBlockInfo info;
             info.id = obj->getProperty("id").toString();
             info.pluginName = obj->getProperty("plugin").toString();
+            info.displayName = obj->getProperty("display_name").toString();
             info.officialName = obj->getProperty("official_name").toString();
+            if (info.displayName.isEmpty())
+                info.displayName = info.officialName.isNotEmpty() ? info.officialName : info.pluginName;
             info.hardwareModel = obj->getProperty("hardware_model").toString();
             info.slot = obj->getProperty("slot").toString();
             info.format = obj->getProperty("format").toString();

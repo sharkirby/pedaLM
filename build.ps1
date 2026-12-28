@@ -203,17 +203,52 @@ Write-Host "[STEP 6/6] Finalizing release artifacts -> $ReleaseDir"
 
 $SetupExe = Join-Path $ReleaseDir "RigBot-v$Version-Windows-x64-Setup.exe"
 $InstallerBuilt = $false
+$CatalogPath = Join-Path $VstRoot "catalog\gear_catalog.json"
+$CatalogObj = Get-Content -Raw -Encoding UTF8 $CatalogPath | ConvertFrom-Json
+
 if (-not $SkipInstaller) {
     $ISCC = Find-ISCC
     if (-not $ISCC) {
         throw "Inno Setup 6 (ISCC.exe) not found! Install via: winget install --id JRSoftware.InnoSetup -e"
     }
-    $IssFile = Join-Path $VstRoot "installer\RigBot.iss"
-    Write-Host "      Compiling Windows Installer    -> $SetupExe"
-    & $ISCC "/DMyAppVersion=$Version" "/DMyAppNumericVersion=$NumericVersion" "/DStageDir=$ReleaseDir" "/DOutputDir=$ReleaseDir" "/DRepoRoot=$RepoRoot" $IssFile
-    if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed ($LASTEXITCODE)" }
-    if (-not (Test-Path $SetupExe)) { throw "Expected installer not produced: $SetupExe" }
-    $InstallerBuilt = $true
+
+    # Stage Curated (35 bundles) & Extra (+36 bundles = 71 bundles / 79 Windows LV2 effects) for Inno Setup
+    $Lv2PacksStage = Join-Path $ReleaseDir "_lv2_packs_stage"
+    $CurStage = Join-Path $Lv2PacksStage "curated"
+    $ExtStage = Join-Path $Lv2PacksStage "extra"
+    if (Test-Path $Lv2PacksStage) { Remove-Item -Path $Lv2PacksStage -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $CurStage, $ExtStage | Out-Null
+
+    $Lv2SrcRoots = @(
+        (Join-Path $env:APPDATA "LV2"),
+        (Join-Path $RelStandalone "Resources\lv2_seed"),
+        (Join-Path $env:APPDATA "PedaLM\lv2")
+    )
+    try {
+        foreach ($bName in $CatalogObj.curated_bundles) {
+            $found = $null
+            foreach ($r in $Lv2SrcRoots) { $c = Join-Path $r $bName; if (Test-Path $c) { $found = $c; break } }
+            if (-not $found) { throw "Missing Curated LV2 bundle '$bName' for Setup.exe" }
+            Copy-Item -Path $found -Destination (Join-Path $CurStage $bName) -Recurse -Force
+        }
+        foreach ($bName in $CatalogObj.extra_bundles) {
+            $found = $null
+            foreach ($r in $Lv2SrcRoots) { $c = Join-Path $r $bName; if (Test-Path $c) { $found = $c; break } }
+            if (-not $found) { throw "Missing Extended MOD LV2 bundle '$bName' for Setup.exe" }
+            Copy-Item -Path $found -Destination (Join-Path $ExtStage $bName) -Recurse -Force
+        }
+        Set-Content -Path (Join-Path $Lv2PacksStage "curated_bundles.txt") -Value ($CatalogObj.curated_bundles -join "`r`n") -Encoding ASCII
+        Set-Content -Path (Join-Path $Lv2PacksStage "full_bundles.txt")    -Value ($CatalogObj.full_bundles -join "`r`n")    -Encoding ASCII
+
+        $IssFile = Join-Path $VstRoot "installer\RigBot.iss"
+        Write-Host "      Compiling Windows Installer    -> $SetupExe (Curated=$($CatalogObj.curated_count) | Full=$($CatalogObj.full_windows_count))"
+        & $ISCC "/DMyAppVersion=$Version" "/DMyAppNumericVersion=$NumericVersion" "/DStageDir=$ReleaseDir" "/DLv2PacksDir=$Lv2PacksStage" "/DOutputDir=$ReleaseDir" "/DRepoRoot=$RepoRoot" $IssFile
+        if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed ($LASTEXITCODE)" }
+        if (-not (Test-Path $SetupExe)) { throw "Expected installer not produced: $SetupExe" }
+        $InstallerBuilt = $true
+    } finally {
+        if (Test-Path $Lv2PacksStage) { Remove-Item -Path $Lv2PacksStage -Recurse -Force }
+    }
 } else {
     Write-Host "      Skipping Windows Installer (-SkipInstaller set)."
 }
@@ -247,18 +282,21 @@ Set-Content -Path (Join-Path $ReleaseDir "SHA256SUMS.txt") -Value ($ShaLines -jo
 $Vst3SizeMb       = [math]::Round(((Get-ChildItem $RelVst3 -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1)
 $StandaloneSizeMb = [math]::Round(((Get-ChildItem $RelStandalone -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1)
 $SetupSizeMb      = if ($InstallerBuilt) { [math]::Round((Get-Item $SetupExe).Length / 1MB, 1) } else { 0.0 }
-$Lv2Count         = (Get-ChildItem (Join-Path $RelStandalone "Resources\lv2") -Directory -Filter "*.lv2" -ErrorAction SilentlyContinue).Count
+$SeedLv2Count     = (Get-ChildItem (Join-Path $RelStandalone "Resources\lv2_seed") -Directory -Filter "*.lv2" -ErrorAction SilentlyContinue).Count
 
 $Manifest = [ordered]@{
-    product        = "RigBot"
-    version        = $Version
-    config         = $Config
-    git_branch     = $GitBranch
-    git_commit     = $GitCommit
-    built_utc      = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-    zero_python    = $true
-    bundled_lv2    = $Lv2Count
-    tests_executed = [bool]($Test -or $FullTest)
+    product                   = "RigBot"
+    version                   = $Version
+    config                    = $Config
+    git_branch                = $GitBranch
+    git_commit                = $GitCommit
+    built_utc                 = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    zero_python               = $true
+    lv2_architecture          = "pluggable_user_appdata"
+    portable_curated_seed_lv2 = $SeedLv2Count
+    installer_curated_gears   = [int]$CatalogObj.curated_count
+    installer_full_gears      = [int]$CatalogObj.full_windows_count
+    tests_executed            = [bool]($Test -or $FullTest)
     outputs        = [ordered]@{
         vst3_bundle      = @{ path = "RigBot.vst3"; size_mb = $Vst3SizeMb }
         standalone_app   = @{ path = "RigBot_Standalone/RigBot.exe"; size_mb = $StandaloneSizeMb }

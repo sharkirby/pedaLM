@@ -672,7 +672,7 @@ void drawHardwareUnit(juce::Graphics& g,
 
         // Centered metallic nameplate (clean hardware bar on mini thumbnails, full name on stage)
         if (drawFaceLabel) {
-            const auto badgeText = compactHardwareBadge(spec.name);
+            const auto badgeText = compactHardwareBadge(spec.labelText());
             g.setColour(pal.isTweed ? juce::Colour(0xfff7ebd0) : juce::Colour(0xffe7ebf2));
             g.setFont(displayFont(std::max(8.5f, topGrille.getHeight() * 0.44f), true, 0.06f));
             g.drawFittedText(badgeText, topGrille.reduced(6.0f, 1.0f).toNearestInt(), juce::Justification::centred, 1);
@@ -760,7 +760,7 @@ void drawHardwareUnit(juce::Graphics& g,
             g.drawRoundedRectangle(plate, 2.5f, 0.8f);
             g.setColour(juce::Colours::white);
             g.setFont(displayFont(std::max(7.5f, bh * 0.58f), true, 0.055f));
-            g.drawFittedText(compactHardwareBadge(spec.name), plate.reduced(3.0f, 1.0f).toNearestInt(), juce::Justification::centred, 1);
+            g.drawFittedText(compactHardwareBadge(spec.labelText()), plate.reduced(3.0f, 1.0f).toNearestInt(), juce::Justification::centred, 1);
         } else {
             auto bar = mesh.withSizeKeepingCentre(mesh.getWidth() * 0.36f, std::max(3.5f, mesh.getHeight() * 0.10f));
             g.setColour(pal.accent.withAlpha(0.70f));
@@ -832,7 +832,7 @@ void drawHardwareUnit(juce::Graphics& g,
                                                     face.getWidth() - 8.0f, face.getHeight() * 0.16f);
             g.setColour(pal.textCol);
             g.setFont(displayFont(std::max(8.0f, face.getWidth() * 0.145f), true, 0.05f));
-            g.drawFittedText(compactHardwareBadge(spec.name), titleRect.toNearestInt(), juce::Justification::centred, 1);
+            g.drawFittedText(compactHardwareBadge(spec.labelText()), titleRect.toNearestInt(), juce::Justification::centred, 1);
         } else {
             // Minimalist engraved graphic lines on mini stompbox thumbnails (no truncated text!)
             g.setColour(pal.textCol.withAlpha(0.35f));

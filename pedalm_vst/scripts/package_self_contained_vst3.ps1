@@ -121,48 +121,46 @@ function Populate-SingleBundle([string]$DestBundle, [bool]$AllowLockedBinaryFall
     Copy-CleanDir (Join-Path $RepoRoot "local_assets\probe_bank_v3") (Join-Path $ResAssets "probe_bank_v3")
     $Lv2IdxSrc = Join-Path $RepoRoot "local_assets\lv2_port_index_linux.json"
     if (Test-Path $Lv2IdxSrc) { Copy-Item -Path $Lv2IdxSrc -Destination (Join-Path $ResAssets "lv2_port_index_linux.json") -Force }
-    $FactoryPresetsSrc = Join-Path $RepoRoot "local_assets\factory_presets.json"
+    $CatalogSrc = Join-Path $RepoRoot "pedalm_vst\catalog\gear_catalog.json"
+    if (-not (Test-Path $CatalogSrc)) { $CatalogSrc = Join-Path $RepoRoot "local_assets\gear_catalog.json" }
+    if (-not (Test-Path $CatalogSrc)) { throw "Missing verified gear_catalog.json: $CatalogSrc" }
+    Copy-Item -Path $CatalogSrc -Destination (Join-Path $ResAssets "gear_catalog.json") -Force
+
+    $FactoryPresetsSrc = Join-Path $RepoRoot "pedalm_vst\catalog\factory_presets.json"
+    if (-not (Test-Path $FactoryPresetsSrc)) { $FactoryPresetsSrc = Join-Path $RepoRoot "local_assets\factory_presets.json" }
     if (Test-Path $FactoryPresetsSrc) { Copy-Item -Path $FactoryPresetsSrc -Destination (Join-Path $ResAssets "factory_presets.json") -Force }
     $OldNdspBind = Join-Path $ResAssets "ndsp_host_bindings.json"
     if (Test-Path $OldNdspBind) { Remove-Item -Path $OldNdspBind -Force }
 
-    # 4b) Bundle matched Windows MOD Desktop LV2 plugins directly inside Contents\Resources\lv2\
-    #     so RigBot works out-of-the-box on ANY Windows PC without requiring external MOD Desktop!
-    $BundledLv2Dst = Join-Path $DestResDir "lv2"
-    if (Test-Path $BundledLv2Dst) { Remove-Item -Path $BundledLv2Dst -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $BundledLv2Dst | Out-Null
-    $SysLv2Root = Join-Path $env:APPDATA "LV2"
-    $AliasJson = Get-Content -Raw -Encoding UTF8 (Join-Path $RepoRoot "lv2_env\canonical_aliases.json") | ConvertFrom-Json
-    $WantedUris = New-Object 'System.Collections.Generic.HashSet[string]'
-    if ($AliasJson.canonical_to_uri) {
-        foreach ($prop in $AliasJson.canonical_to_uri.PSObject.Properties) {
-            if ($prop.Value -is [string] -and $prop.Value.Length -gt 0) {
-                [void]$WantedUris.Add($prop.Value)
-            }
+    # 4b) Pluggable User LV2 Architecture:
+    #     Remove any legacy hardcoded `Contents\Resources\lv2\`!
+    #     Instead, include ONLY the lightweight 35 Curated Essentials `.lv2` seed bundles in
+    #     `Contents\Resources\lv2_seed\` for portable first-boot auto-seeding into `%APPDATA%\PedaLM\lv2\`.
+    $LegacyLv2Dst = Join-Path $DestResDir "lv2"
+    if (Test-Path $LegacyLv2Dst) { Remove-Item -Path $LegacyLv2Dst -Recurse -Force }
+    $SeedLv2Dst = Join-Path $DestResDir "lv2_seed"
+    if (Test-Path $SeedLv2Dst) { Remove-Item -Path $SeedLv2Dst -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $SeedLv2Dst | Out-Null
+
+    $CatalogJson = Get-Content -Raw -Encoding UTF8 $CatalogSrc | ConvertFrom-Json
+    $Lv2SrcRoots = @(
+        (Join-Path $env:APPDATA "LV2"),
+        (Join-Path $env:APPDATA "PedaLM\lv2")
+    )
+    $CopiedSeedCount = 0
+    foreach ($bName in $CatalogJson.curated_bundles) {
+        $foundDir = $null
+        foreach ($r in $Lv2SrcRoots) {
+            $cand = Join-Path $r $bName
+            if (Test-Path $cand) { $foundDir = $cand; break }
         }
-    }
-    $CopiedLv2Count = 0
-    if (Test-Path $SysLv2Root) {
-        foreach ($bDir in (Get-ChildItem -Path $SysLv2Root -Directory -Filter "*.lv2")) {
-            $matched = $false
-            foreach ($ttl in (Get-ChildItem -Path $bDir.FullName -File -Filter "*.ttl" -ErrorAction SilentlyContinue)) {
-                $txt = Get-Content -Raw -Encoding UTF8 $ttl.FullName -ErrorAction SilentlyContinue
-                if (-not $txt) { continue }
-                foreach ($m in [regex]::Matches($txt, '<((?:https?://|urn:)[^>]+)>')) {
-                    if ($WantedUris.Contains($m.Groups[1].Value)) {
-                        $matched = $true
-                        break
-                    }
-                }
-                if ($matched) { break }
-            }
-            if ($matched) {
-                Copy-Item -Path $bDir.FullName -Destination (Join-Path $BundledLv2Dst $bDir.Name) -Recurse -Force
-                $CopiedLv2Count++
-            }
+        if (-not $foundDir) {
+            throw "Missing Curated LV2 bundle '$bName' in $($Lv2SrcRoots -join ', ')"
         }
+        Copy-Item -Path $foundDir -Destination (Join-Path $SeedLv2Dst $bName) -Recurse -Force
+        $CopiedSeedCount++
     }
-    Write-Host "      Bundled $CopiedLv2Count built-in MOD LV2 plugin bundles -> $BundledLv2Dst"
+    Write-Host "      Bundled $CopiedSeedCount Curated Essentials portable seed LV2s -> $SeedLv2Dst"
 
     # 5) Ensure no stale kv_cache folder (KV-Cache builds dynamically in %APPDATA%\PedaLM\kv_cache)
     $KvDst = Join-Path $ResAssets "kv_cache"

@@ -3,6 +3,23 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.2.0-alpha.1] - 2026-12-28
+
+### Added
+- **Pluggable User-Directory LV2 Gear Architecture (`%APPDATA%\PedaLM\lv2\`)**:
+  - Built-in LV2 audio modules are no longer hardcoded inside `RigBot.vst3` / `RigBot_Standalone`. Instead, installed `.lv2` bundles live directly in the user's local configuration directory (`%APPDATA%\PedaLM\lv2\`) alongside `user_gear_pool.json`, `presets.json`, `settings.json`, and `config.json`.
+  - RigBot (`GearRegistry` + `PedaLMProcessor`) dynamically auto-discovers `.lv2` bundles from `%APPDATA%\PedaLM\lv2\` (plus any explicit `custom_lv2_dirs` in `config.json`), pruning stale cache entries on boot and auto-syncing KV-Cache whenever bundles are plugged or unplugged.
+  - Portable `RigBot.vst3` & `RigBot_Standalone` ship only a lightweight 35-bundle `Resources\lv2_seed\` that auto-unpacks once on first boot if neither `%APPDATA%\PedaLM\lv2\` nor `installed_pack.json` exists.
+- **Verified Original Hardware Prototype Naming Across UI (`pedalm_vst/catalog/gear_catalog.json` & `docs/GEAR_HARDWARE_CATALOG.md`)**:
+  - Audited all 121 cards directly against upstream `.ttl` metadata (fixing inaccurate legacy mappings such as `GxSupersonic` -> `Rickenbacker M-16`, `GxUVox720k` -> `Univox U-720K`, `GxTimRay` -> `Vemuram Jan Ray`, `GxToneBender` -> `Vox ToneBender MkIII`, etc.).
+  - Renamed every gear across the Lower Deck Gear Grid, Search, Hardware Detail Editor, Upper 3D Studio Stage, Chat History chips, and Gear Settings -> AI Accessibility dual-list to its recognizable original hardware prototype name (`Klon Centaur`, `Fulltone OCD`, `Matchless Hot Box`, `Mesa Bottle Rocket`, `Boss MT-2 Metal Zone`, `EHX Big Muff Pi`, `Ampeg SVT`, `DigiTech Whammy`, etc.) while keeping internal canonical IDs intact for 100% LLM SP-DSL Trie compatibility.
+- **Interactive Windows Installer Gear Pack Chooser (`RigBot.iss`)**:
+  - Added mutually-exclusive Gear Library selection in `RigBot-v0.2.0-alpha.1-Windows-x64-Setup.exe`:
+    - **Curated Essentials Pack (Recommended)** — 35 pure 1-to-1 iconic hardware clones & studio staples (zero multi-plugin bundle bleed, 21 curated factory presets spanning all 9 genres).
+    - **Full MOD Desktop Pack** — all 79 Windows MOD LV2 effects (71 `.lv2` bundles, all 28 factory presets).
+    - **No Built-in LV2 Gear** — bring your own third-party VST3 plugins only (`Add new gear`).
+  - Cleanly upgrades/switches between packs via `managed_lv2_bundles.txt` without touching custom user `.lv2` folders.
+
 ## [0.1.0-alpha.3] - 2026-12-28
 
 ### Fixed

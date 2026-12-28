@@ -13,7 +13,10 @@ static ActiveBlockInfo parseNodeVarToBlockInfo(const juce::var& nodeVar) {
     if (auto* obj = nodeVar.getDynamicObject()) {
         info.id = obj->getProperty("id").toString();
         info.pluginName = obj->getProperty("plugin").toString();
+        info.displayName = obj->getProperty("display_name").toString();
         info.officialName = obj->getProperty("official_name").toString();
+        if (info.displayName.isEmpty())
+            info.displayName = info.officialName.isNotEmpty() ? info.officialName : info.pluginName;
         info.hardwareModel = obj->getProperty("hardware_model").toString();
         info.slot = obj->getProperty("slot").toString();
         info.format = obj->getProperty("format").toString();
@@ -83,6 +86,7 @@ static StageBlockVisual toStageVisual(const ActiveBlockInfo& b, int idx) {
     sv.branchRow = b.branchRow;
     sv.totalBranches = b.totalBranches;
     sv.visual.name = b.pluginName;
+    sv.visual.displayName = b.getDisplayTitle();
     sv.visual.slot = b.slot;
     sv.visual.format = b.format;
     sv.visual.imagePath = b.imagePath;
@@ -135,6 +139,20 @@ static juce::StringArray extractBlockNamesFromDsl(const juce::String& dsl) {
             }
         }
     }
+    return out;
+}
+
+static juce::StringArray extractDisplayNamesFromGraph(const juce::var& graphVar, const juce::String& fallbackDsl) {
+    juce::StringArray out;
+    if (auto* go = graphVar.getDynamicObject()) {
+        std::vector<std::pair<ActiveBlockInfo, juce::var>> flat;
+        int col = 0;
+        flattenGraphFxNodes(go->getProperty("items"), flat, col);
+        for (const auto& kv : flat)
+            out.add(kv.first.getDisplayTitle());
+    }
+    if (out.isEmpty() && fallbackDsl.isNotEmpty())
+        return extractBlockNamesFromDsl(fallbackDsl);
     return out;
 }
 
@@ -241,9 +259,20 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
         if (omnibarMode != OmnibarMode::Preset)
             setOmnibarMode(OmnibarMode::Preset);
         toggleSettingsPopover(false);
-        const auto blocks = processor.getActiveBlocksSnapshot();
-        if (idx >= 0 && idx < static_cast<int>(blocks.size()))
-            lowerDeck.showBlockDetail(idx, blocks[(size_t)idx]);
+        auto blocks = processor.getActiveBlocksSnapshot();
+        if (idx >= 0 && idx < static_cast<int>(blocks.size())) {
+            auto blk = blocks[(size_t)idx];
+            for (const auto& g : gearCatalog) {
+                if (g.name.equalsIgnoreCase(blk.pluginName)) {
+                    if ((blk.displayName.isEmpty() || blk.displayName.equalsIgnoreCase(blk.pluginName)) && g.displayName.isNotEmpty())
+                        blk.displayName = g.displayName;
+                    if ((blk.imagePath.isEmpty() || !juce::File(blk.imagePath).existsAsFile()) && g.imagePath.isNotEmpty())
+                        blk.imagePath = g.imagePath;
+                    break;
+                }
+            }
+            lowerDeck.showBlockDetail(idx, blk);
+        }
     };
     studioStage.onBlockDoubleClicked = [this](int idx) {
         processor.openNativePluginWindow(idx);
@@ -1493,7 +1522,18 @@ void PedaLMEditor::processChoreoQueue() {
 }
 
 void PedaLMEditor::refreshFromProcessor() {
-    const auto blocks = processor.getActiveBlocksSnapshot();
+    auto blocks = processor.getActiveBlocksSnapshot();
+    for (auto& blk : blocks) {
+        for (const auto& g : gearCatalog) {
+            if (g.name.equalsIgnoreCase(blk.pluginName)) {
+                if ((blk.displayName.isEmpty() || blk.displayName.equalsIgnoreCase(blk.pluginName)) && g.displayName.isNotEmpty())
+                    blk.displayName = g.displayName;
+                if ((blk.imagePath.isEmpty() || !juce::File(blk.imagePath).existsAsFile()) && g.imagePath.isNotEmpty())
+                    blk.imagePath = g.imagePath;
+                break;
+            }
+        }
+    }
     dslEditor.setText(processor.getCurrentDsl(), false);
     presetSaveBtn.setEnabled(processor.getCurrentDsl().isNotEmpty());
 
@@ -1513,11 +1553,22 @@ void PedaLMEditor::refreshFromProcessor() {
 }
 
 void PedaLMEditor::syncStageFromBlocks(bool preserveAnim) {
-    const auto blocks = processor.getActiveBlocksSnapshot();
+    auto blocks = processor.getActiveBlocksSnapshot();
     std::vector<StageBlockVisual> vis;
     vis.reserve(blocks.size());
-    for (int i = 0; i < static_cast<int>(blocks.size()); ++i)
-        vis.push_back(toStageVisual(blocks[(size_t)i], i));
+    for (int i = 0; i < static_cast<int>(blocks.size()); ++i) {
+        auto& blk = blocks[(size_t)i];
+        for (const auto& g : gearCatalog) {
+            if (g.name.equalsIgnoreCase(blk.pluginName)) {
+                if ((blk.displayName.isEmpty() || blk.displayName.equalsIgnoreCase(blk.pluginName)) && g.displayName.isNotEmpty())
+                    blk.displayName = g.displayName;
+                if ((blk.imagePath.isEmpty() || !juce::File(blk.imagePath).existsAsFile()) && g.imagePath.isNotEmpty())
+                    blk.imagePath = g.imagePath;
+                break;
+            }
+        }
+        vis.push_back(toStageVisual(blk, i));
+    }
     studioStage.setBlocks(vis, preserveAnim);
 }
 
@@ -1636,6 +1687,9 @@ void PedaLMEditor::fetchGearPoolAndPresetsAsync() {
                     if (auto* io = iv.getDynamicObject()) {
                         GearPoolItem g;
                         g.name = io->getProperty("name").toString();
+                        g.displayName = io->getProperty("display_name").toString();
+                        g.hardwareModel = io->getProperty("hardware_model").toString();
+                        if (g.displayName.isEmpty()) g.displayName = g.name;
                         g.slot = io->getProperty("slot").toString();
                         g.kind = io->getProperty("kind").toString();
                         g.category = io->getProperty("category").toString();
@@ -1667,12 +1721,21 @@ void PedaLMEditor::fetchGearPoolAndPresetsAsync() {
             safeThis->gearCatalog = gearItems;
             safeThis->lowerDeck.setGearPool(gearItems, customCats);
             safeThis->presets = presetItems;
+            safeThis->refreshFromProcessor();
             // Inside DAW hosts (Cubase/REAPER/etc.), always start clean & fast in Init Rig
-            // rather than uninvitedly instantiating heavy 3x-suite presets on track insertion.
+            // rather than uninvitedly instantiating heavy presets on track insertion.
             const bool isStandalone = (safeThis->processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone);
-            if (isStandalone && safeThis->activePresetIdx < 0 && !safeThis->presets.empty()
-                && safeThis->processor.getCurrentDsl().isEmpty() && !safeThis->busy.load()) {
-                safeThis->loadPresetAt(0);
+            if (isStandalone && safeThis->activePresetIdx < 0 && !safeThis->presets.empty() && !safeThis->busy.load()) {
+                const auto curBlocks = safeThis->processor.getActiveBlocksSnapshot();
+                bool hasMissingBlock = false;
+                for (const auto& cb : curBlocks) {
+                    bool inCatalog = false;
+                    for (const auto& g : gearItems)
+                        if (g.name.equalsIgnoreCase(cb.pluginName)) { inCatalog = true; break; }
+                    if (!cb.loadOk || !inCatalog) { hasMissingBlock = true; break; }
+                }
+                if (safeThis->processor.getCurrentDsl().isEmpty() || hasMissingBlock)
+                    safeThis->loadPresetAt(0);
             }
         });
     });
@@ -1971,7 +2034,7 @@ void PedaLMEditor::runStreamOrchestrateAsync(const juce::String& prompt,
                         st.finalDsl = obj->getProperty("dsl").toString();
                         st.finalThink = obj->getProperty("think").toString();
                         st.finalRawText = obj->getProperty("raw_text").toString();
-                        st.finalBlockNames = extractBlockNamesFromDsl(st.finalDsl);
+                        st.finalBlockNames = extractDisplayNamesFromGraph(st.finalGraph, st.finalDsl);
                         if (auto* m = obj->getProperty("metrics").getDynamicObject()) {
                             st.finalTtftMs = static_cast<float>(m->getProperty("ttft_ms"));
                             st.finalTokS = static_cast<float>(m->getProperty("tok_s"));
@@ -2024,6 +2087,7 @@ void PedaLMEditor::spawnGearManually(const juce::String& pluginName) {
     }
     StageBlockVisual sv;
     sv.visual.name = pluginName;
+    sv.visual.displayName = matched.label().isNotEmpty() ? matched.label() : pluginName;
     sv.visual.slot = matched.slot.isNotEmpty() ? matched.slot : "drive";
     sv.visual.format = matched.kind;
     sv.visual.imagePath = matched.imagePath;

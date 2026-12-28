@@ -197,6 +197,7 @@ def test_t02_single_bundle_vst3_integrity() -> str:
         res / "local_assets" / "llama_cpp" / "llama-server-impl.dll",
         res / "local_assets" / "gguf" / "pedalm_psycho_v3_1_q8_0.gguf",
         res / "local_assets" / "cards" / "v3_2" / "profiles_psycho.jsonl",
+        res / "local_assets" / "gear_catalog.json",
         res / "local_assets" / "factory_presets.json",
         res / "local_assets" / "lv2_port_index_linux.json",
         res / "local_assets" / "canonical_aliases.json",
@@ -205,9 +206,11 @@ def test_t02_single_bundle_vst3_integrity() -> str:
     missing = [str(p) for p in required if not p.is_file() or p.stat().st_size == 0]
     assert not missing, f"Zero-Python VST3 bundle missing required assets: {missing}"
 
-    bundled_lv2_dir = res / "lv2"
-    bundled_lv2s = list(bundled_lv2_dir.glob("*.lv2")) if bundled_lv2_dir.is_dir() else []
-    assert len(bundled_lv2s) >= 65, f"Expected >=65 bundled MOD LV2 bundles in {bundled_lv2_dir}, found {len(bundled_lv2s)}"
+    # Pluggable LV2 architecture: NO hardcoded full `Resources/lv2`, ONLY lightweight 35-bundle `lv2_seed`!
+    assert not (res / "lv2").exists(), f"Legacy hardcoded Resources/lv2 should not exist in pluggable bundle: {res / 'lv2'}"
+    seed_lv2_dir = res / "lv2_seed"
+    seed_lv2s = list(seed_lv2_dir.glob("*.lv2")) if seed_lv2_dir.is_dir() else []
+    assert len(seed_lv2s) == 35, f"Expected exact 35 Curated seed LV2 bundles in {seed_lv2_dir}, found {len(seed_lv2s)}"
 
     # STRICT ZERO-PYTHON & ZERO-NDSP-PRIOR CHECK across entire bundle!
     py_files = list(bundle.rglob("*.py"))
@@ -227,7 +230,7 @@ def test_t02_single_bundle_vst3_integrity() -> str:
     dll_mb = (res / "PedaLMEngine.dll").stat().st_size / (1024 * 1024)
     probe_mb = (res / "PedaLMProbeWorker.exe").stat().st_size / (1024 * 1024)
     total_mb = sum(p.stat().st_size for p in bundle.rglob("*") if p.is_file()) / (1024 * 1024)
-    return f"Zero-Python Zero-NDSP-Prior .vst3 intact ({total_mb:.1f} MB | {len(bundled_lv2s)} bundled LV2s | Engine {dll_mb:.2f} MB | 0 .py)"
+    return f"Zero-Python Zero-NDSP-Prior pluggable .vst3 intact ({total_mb:.1f} MB | {len(seed_lv2s)} curated seed LV2s | Engine {dll_mb:.2f} MB | 0 .py)"
 
 
 def test_t03_first_launch_kv_build_and_disk_restore() -> str:
@@ -245,7 +248,7 @@ def test_t03_first_launch_kv_build_and_disk_restore() -> str:
         c_b, res_b = eng1.post("/api/kv_cache/refresh", {"max_devices": 130})
         assert c_b == 200 and res_b.get("ok"), f"First-launch KV build failed: {c_b} {res_b}"
         built_toks = int(res_b.get("tokens", 0))
-        assert built_toks > 6000, f"Expected full built-in LV2 pool (>6000 tok), got {res_b}"
+        assert built_toks > 2500, f"Expected active LV2 pool (>2500 tok), got {res_b}"
     finally:
         eng1.close(kill_llama=True)
         _stop_all_daemons()
@@ -276,14 +279,51 @@ def test_t03_first_launch_kv_build_and_disk_restore() -> str:
 
 
 def test_t04_kv_cache_refresh_after_gear_change(eng: NativeEngineSession) -> str:
-    # Verify zero NDSP prior by default + full Pool Config CRUD + Custom Category CRUD + KV refresh
+    # Verify zero NDSP prior + hardware display names + live pluggable %APPDATA%\PedaLM\lv2\ hot-unplug/replug + Pool Config CRUD
     _, gp = eng.get("/api/gear_pool")
     items = gp.get("items", [])
     ndsp_items = [x for x in items if x.get("kind") == "ndsp"]
     assert len(ndsp_items) == 0, f"Found unexpected NDSP prior items in default pool: {ndsp_items[:3]}"
-    assert len(items) >= 75, f"Expected >=75 built-in MOD LV2 gears, got {len(items)}"
+    assert len(items) >= 35, f"Expected >=35 pluggable LV2 gears, got {len(items)}"
 
-    # Create a custom Pool Config & custom category, verify, then restore Default and delete test config
+    # Verify verified original hardware prototype display_name mapping
+    by_name = {x["name"]: x for x in items}
+    expected_hw = {
+        "ChowCentaur": "Klon Centaur",
+        "SchrammelOJD": "Fulltone OCD",
+        "GxSupersonic": "Rickenbacker M-16",
+        "GxHotBox": "Matchless Hot Box",
+        "MetalTone": "Boss MT-2 Metal Zone",
+    }
+    for canon, hw_disp in expected_hw.items():
+        assert canon in by_name, f"Missing expected Curated gear {canon}"
+        assert by_name[canon].get("display_name") == hw_disp, f"Expected {canon} -> '{hw_disp}', got {by_name[canon]}"
+
+    # Verify pluggable user directory auto-discovery (%APPDATA%\PedaLM\lv2\): move 1 .lv2 bundle out & back!
+    user_lv2_dir = Path(os.environ.get("APPDATA", "")) / "PedaLM" / "lv2"
+    plug_note = ""
+    centaur_dir = user_lv2_dir / "ChowCentaur.lv2"
+    if centaur_dir.is_dir():
+        tmp_out = user_lv2_dir.parent / "_test_unplugged_ChowCentaur.lv2"
+        if tmp_out.exists():
+            import shutil
+            shutil.rmtree(tmp_out)
+        centaur_dir.rename(tmp_out)
+        try:
+            eng.post("/api/inventory", {"lv2": [], "vst3": []})
+            _, gp_unp = eng.get("/api/gear_pool")
+            unp_names = {x["name"] for x in gp_unp.get("items", [])}
+            assert "ChowCentaur" not in unp_names, "ChowCentaur stayed active after unplugging from %APPDATA%\\PedaLM\\lv2!"
+            assert len(unp_names) == len(items) - 1, f"Expected {len(items)-1} gears after unplug, got {len(unp_names)}"
+        finally:
+            tmp_out.rename(centaur_dir)
+            eng.post("/api/inventory", {"lv2": [], "vst3": []})
+        _, gp_rep = eng.get("/api/gear_pool")
+        rep_names = {x["name"] for x in gp_rep.get("items", [])}
+        assert "ChowCentaur" in rep_names and len(rep_names) == len(items), "ChowCentaur did not auto-replug!"
+        plug_note = " + Pluggable %APPDATA%\\PedaLM\\lv2 unplug/replug verified"
+
+    # Create a custom Pool Config, verify, then restore Default and delete test config
     c_s, r_s = eng.post("/api/pool_configs/save", {
         "name": "__TestMiniPool__",
         "devices": ["ChowCentaur", "GxBottleRocket", "GxUltraCab", "DragonflyHall"],
@@ -298,10 +338,10 @@ def test_t04_kv_cache_refresh_after_gear_change(eng: NativeEngineSession) -> str
 
     code, res = eng.post("/api/kv_cache/refresh", {"max_devices": 130})
     assert code == 200 and res.get("ok"), f"KV refresh failed: {code} {res}"
-    assert int(res.get("tokens", 0)) > 6000, f"Unexpected refreshed token count: {res}"
+    assert int(res.get("tokens", 0)) > 2500, f"Unexpected refreshed token count: {res}"
     kv_path = Path(res["path"])
     assert kv_path.is_file() and kv_path.stat().st_size > 100_000, f"Saved user KV missing: {kv_path}"
-    return f"Zero NDSP prior ({len(items)} built-in LV2s), Pool Config CRUD OK, KV refreshed ({res.get('pool_count')} devs, {res.get('tokens')} tok, {res.get('prefill_ms')}ms)"
+    return f"Zero NDSP prior ({len(items)} LV2s, pack={gp.get('installed_pack')}, HW names OK{plug_note}), Pool Config CRUD & KV ({res.get('tokens')} tok)"
 
 
 def test_t05_guitar_fx_complexity_and_ood_gatekeeper(eng: NativeEngineSession) -> str:

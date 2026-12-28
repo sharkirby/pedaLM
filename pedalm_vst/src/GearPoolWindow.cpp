@@ -276,7 +276,7 @@ public:
 
         g.setColour(selected ? juce::Colours::white : juce::Colour(0xffe6eaf0));
         g.setFont(art::uiFont(11.6f, false));
-        g.drawText(it.name, 14, 0, std::max(40, w - 14 - rightReserve), h, juce::Justification::centredLeft, true);
+        g.drawText(it.label(), 14, 0, std::max(40, w - 14 - rightReserve), h, juce::Justification::centredLeft, true);
     }
 
     void listBoxItemClicked(int row, const juce::MouseEvent& e) override {
@@ -904,7 +904,7 @@ void AddGearModalComponent::rebuildDualLists() {
             }
         }
         if (q.isNotEmpty()) {
-            const auto blob = (it.name + " " + it.slot + " " + it.category + " " + it.bundle).toLowerCase();
+            const auto blob = (it.displayName + " " + it.name + " " + it.hardwareModel + " " + it.slot + " " + it.category + " " + it.bundle).toLowerCase();
             if (!blob.contains(q)) continue;
         }
         const int sIdx = slotOrderIndex(it.slot);
@@ -928,7 +928,7 @@ void AddGearModalComponent::rebuildDualLists() {
 
             auto sorted = idxs;
             std::sort(sorted.begin(), sorted.end(), [&](int a, int b) {
-                return allPoolItems[(size_t)a].name.compareIgnoreCase(allPoolItems[(size_t)b].name) < 0;
+                return allPoolItems[(size_t)a].label().compareIgnoreCase(allPoolItems[(size_t)b].label()) < 0;
             });
             for (int idx : sorted) {
                 DualListRow r;
@@ -1077,7 +1077,10 @@ void AddGearModalComponent::fetchGearPoolAsync() {
                     if (auto* io = iv.getDynamicObject()) {
                         GearPoolEntryItem e;
                         e.name = io->getProperty("name").toString();
+                        e.displayName = io->getProperty("display_name").toString();
                         e.officialName = io->getProperty("official_name").toString();
+                        e.hardwareModel = io->getProperty("hardware_model").toString();
+                        if (e.displayName.isEmpty()) e.displayName = e.name;
                         e.kind = io->getProperty("kind").toString();
                         e.slot = io->getProperty("slot").toString();
                         e.category = io->getProperty("category").toString();

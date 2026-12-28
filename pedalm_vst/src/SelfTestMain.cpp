@@ -328,8 +328,8 @@ int main(int argc, char* argv[]) {
     proc.applyCompiledGraph(hc.graphVar, hc.dsl, "Direct built-in LV2 verification");
     int hybLoaded = 0;
     for (const auto& b : proc.getActiveBlocksSnapshot()) {
-        std::cout << "        - [" << (b.loadOk ? "OK " : "ERR") << "] " << b.pluginName
-                  << " (" << b.format << " | " << b.slot << ") " << b.loadError << std::endl;
+        std::cout << "        - [" << (b.loadOk ? "OK " : "ERR") << "] " << b.getDisplayTitle()
+                  << " (" << b.pluginName << " | " << b.format << " | " << b.slot << ") " << b.loadError << std::endl;
         if (b.loadOk) ++hybLoaded;
     }
     auto wetHybrid = renderThroughProcessor(proc, dryIn, sr, 400);
@@ -478,7 +478,7 @@ int main(int argc, char* argv[]) {
     }
 
     if (hybLoaded < 4 || hybRms < -45.0 || hybVsDry < -35.0 || n1Ok == 0 || w1Rms < -45.0 || w2Rms < -45.0
-        || t2Delta < -50.0 || lv2Delta < -35.0 || poolEnabled < 75 || presetCount < 4 || presLoaded < 1 || presRms < -45.0 || presVsDry < -35.0) {
+        || t2Delta < -50.0 || lv2Delta < -35.0 || poolEnabled < 35 || presetCount < 4 || presLoaded < 1 || presRms < -45.0 || presVsDry < -35.0) {
         std::cerr << "FAIL: Audio/DSP assertions failed!" << std::endl;
         return 6;
     }

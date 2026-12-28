@@ -102,7 +102,7 @@ const FactoryPreset kFallbackFactoryPresets[] = {
     },
     {
         "Clean", "Ambient Hall Clean",
-        "ZamComp(thr=-22, rat=2.5)\nGxUVox720k()\nGxUltraCab()\nTapChorusFlanger(Depth=35)\nBollieDelay(mix=28, feedback=36)\nDragonflyHall(dry_level=80, early_level=18, late_level=34)"
+        "ZamComp(thr=-22, rat=2.5)\nGxSupersonic()\nGxUltraCab()\nTapChorusFlanger(Depth=35)\nBollieDelay(mix=28, feedback=36)\nDragonflyHall(dry_level=80, early_level=18, late_level=34)"
     },
 };
 
@@ -669,9 +669,48 @@ void GearRegistry::loadStaticAssets() {
         }
     }
 
+    // Load verified original hardware prototype catalog (`gear_catalog.json`)
+    canonicalToMeta.clear();
+    displayNameLowToCanonical.clear();
+    juce::File catalogFile = assetsDir.getChildFile("gear_catalog.json");
+#ifdef PEDALM_REPO_ROOT
+    if (!catalogFile.existsAsFile())
+        catalogFile = juce::File(PEDALM_REPO_ROOT).getChildFile("pedalm_vst/catalog/gear_catalog.json");
+#endif
+    if (catalogFile.existsAsFile()) {
+        const auto parsedCat = juce::JSON::parse(catalogFile.loadFileAsString());
+        if (auto* co = parsedCat.getDynamicObject()) {
+            if (auto* ents = co->getProperty("entries").getArray()) {
+                for (const auto& ev : *ents) {
+                    auto* eo = ev.getDynamicObject();
+                    if (!eo) continue;
+                    const std::string canon = trimUtf8(eo->getProperty("canonical").toString().toStdString());
+                    if (canon.empty()) continue;
+                    GearCatalogMeta meta;
+                    meta.displayName = trimUtf8(eo->getProperty("display_name").toString().toStdString());
+                    meta.hardwareOrigin = trimUtf8(eo->getProperty("hardware_origin").toString().toStdString());
+                    meta.pack = trimUtf8(eo->getProperty("pack").toString().toStdString());
+                    meta.bundle = trimUtf8(eo->getProperty("bundle").toString().toStdString());
+                    if (meta.displayName.empty()) meta.displayName = canon;
+                    canonicalToMeta[canon] = meta;
+                    displayNameLowToCanonical[toLowerAscii(meta.displayName)] = canon;
+                    const std::string uri = trimUtf8(eo->getProperty("uri").toString().toStdString());
+                    if (!uri.empty()) {
+                        canonicalToUri.try_emplace(canon, uri);
+                        uriToCanonical.try_emplace(uri, canon);
+                    }
+                }
+            }
+        }
+    }
+
     // Load bundled initial factory presets (`local_assets/factory_presets.json`, pure built-in LV2)
     factoryPresets.clear();
-    const auto fpFile = assetsDir.getChildFile("factory_presets.json");
+    juce::File fpFile = assetsDir.getChildFile("factory_presets.json");
+#ifdef PEDALM_REPO_ROOT
+    if (!fpFile.existsAsFile())
+        fpFile = juce::File(PEDALM_REPO_ROOT).getChildFile("pedalm_vst/catalog/factory_presets.json");
+#endif
     if (fpFile.existsAsFile()) {
         const auto parsed = juce::JSON::parse(fpFile.loadFileAsString());
         if (auto* arr = parsed.getArray()) {
@@ -712,14 +751,16 @@ void GearRegistry::ensureDefaultUserConfigs() const {
     if (!userPoolJsonFile.existsAsFile())
         saveUserPoolDisk();
 
-    // 2) Materialize & sync initial factory presets into %APPDATA%\PedaLM\presets.json
-    //    so all presets (factory + user) live as clean user-directory config files!
+    // 2) Sync bundled factory presets into `%APPDATA%\PedaLM\presets.json` while strictly preserving
+    //    every user-created preset! `getPresetsJson()` dynamically filters factory presets to currently
+    //    installed LV2 bundles so switching Curated <-> Full <-> None reacts instantaneously.
     const auto pf = presetsFile();
     juce::Array<juce::var> existingUser;
-    std::unordered_set<std::string> existingNames;
-    bool hasFactoryAlready = false;
+    std::unordered_set<std::string> userNamesLow;
+    juce::String prevRaw;
     if (pf.existsAsFile()) {
-        const auto parsed = juce::JSON::parse(pf.loadFileAsString());
+        prevRaw = pf.loadFileAsString();
+        const auto parsed = juce::JSON::parse(prevRaw);
         if (auto* arr = parsed.getArray()) {
             for (const auto& v : *arr) {
                 if (auto* vo = v.getDynamicObject()) {
@@ -727,75 +768,147 @@ void GearRegistry::ensureDefaultUserConfigs() const {
                     const auto dsl = trimUtf8(vo->getProperty("dsl").toString().toStdString());
                     if (nm.empty() || dsl.empty()) continue;
                     if (static_cast<bool>(vo->getProperty("factory")))
-                        hasFactoryAlready = true;
-                    existingUser.add(v);
-                    existingNames.insert(toLowerAscii(nm));
+                        continue; // refreshed cleanly from bundled factoryPresets below
+                    if (userNamesLow.insert(toLowerAscii(nm)).second)
+                        existingUser.add(v);
                 }
             }
         }
     }
 
-    if (!pf.existsAsFile() || !hasFactoryAlready) {
-        juce::Array<juce::var> merged;
-        for (const auto& fv : factoryPresets) {
-            auto* fo = fv.getDynamicObject();
-            if (!fo) continue;
-            const std::string nm = trimUtf8(fo->getProperty("name").toString().toStdString());
-            const std::string dsl = trimUtf8(fo->getProperty("dsl").toString().toStdString());
-            if (nm.empty() || dsl.empty()) continue;
-            auto parsed = parseSpDsl(dsl);
-            if (!parsed.ok) continue;
-            bool allFound = true;
-            if (auto* blks = parsed.board.getDynamicObject()->getProperty("blocks").getArray()) {
-                for (const auto& bv : *blks) {
-                    if (auto* bo = bv.getDynamicObject()) {
-                        if (resolveCanonicalName(bo->getProperty("plugin").toString().toStdString()).empty()) {
-                            allFound = false;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (!allFound) continue;
-            if (existingNames.count(toLowerAscii(nm))) continue;
-            juce::var cloned = fv.clone();
-            if (auto* co = cloned.getDynamicObject())
-                co->setProperty("factory", true);
-            merged.add(cloned);
-        }
-        for (const auto& uv : existingUser)
-            merged.add(uv);
-        if (!merged.isEmpty())
-            pf.replaceWithText(juce::JSON::toString(juce::var(merged), false));
+    juce::Array<juce::var> merged;
+    std::unordered_set<std::string> factoryNamesLow;
+    for (const auto& fv : factoryPresets) {
+        auto* fo = fv.getDynamicObject();
+        if (!fo) continue;
+        const std::string nm = trimUtf8(fo->getProperty("name").toString().toStdString());
+        const std::string dsl = trimUtf8(fo->getProperty("dsl").toString().toStdString());
+        if (nm.empty() || dsl.empty()) continue;
+        const std::string low = toLowerAscii(nm);
+        if (userNamesLow.count(low) || !factoryNamesLow.insert(low).second) continue;
+        juce::var cloned = fv.clone();
+        if (auto* co = cloned.getDynamicObject())
+            co->setProperty("factory", true);
+        merged.add(cloned);
     }
+    for (const auto& uv : existingUser)
+        merged.add(uv);
+
+    const auto nextRaw = juce::JSON::toString(juce::var(merged), false);
+    if (!pf.existsAsFile() || nextRaw != prevRaw)
+        pf.replaceWithText(nextRaw);
 }
 
 void GearRegistry::detectDefaultLocalBundles() {
     std::error_code ec;
+    installedLv2Uris.clear();
+    lv2UriToImage.clear();
 
-    const fs::path appData(juce::SystemStats::getEnvironmentVariable("APPDATA", "").toWideCharPointer());
-    const fs::path localData(juce::SystemStats::getEnvironmentVariable("LOCALAPPDATA", "").toWideCharPointer());
+    const auto appDataDir = getPedaLMAppDataDir();
+    userLv2Dir = appDataDir.getChildFile("lv2");
+    const auto packMarker = appDataDir.getChildFile("installed_pack.json");
+
+    // Portable first-boot auto-seed: when running a portable RigBot.vst3 / RigBot.exe copy on a fresh PC
+    // (neither `%APPDATA%\PedaLM\lv2\` nor `installed_pack.json` exists yet), automatically unpack the
+    // lightweight Curated Essentials `Resources/lv2_seed/` once into `%APPDATA%\PedaLM\lv2\`!
+    if (!userLv2Dir.isDirectory() && !packMarker.existsAsFile() && assetsDir.isDirectory()) {
+        juce::File seedDir;
+        const juce::Array<juce::File> seedCands {
+            assetsDir.getParentDirectory().getChildFile("lv2_seed"),
+            assetsDir.getChildFile("lv2_seed")
+        };
+        for (const auto& sc : seedCands) {
+            if (sc.isDirectory() && !sc.findChildFiles(juce::File::findDirectories, false, "*.lv2").isEmpty()) {
+                seedDir = sc;
+                break;
+            }
+        }
+        if (seedDir.isDirectory()) {
+            userLv2Dir.createDirectory();
+            for (const auto& bdir : seedDir.findChildFiles(juce::File::findDirectories, false, "*.lv2")) {
+                bdir.copyDirectoryTo(userLv2Dir.getChildFile(bdir.getFileName()));
+            }
+            auto* mObj = new juce::DynamicObject();
+            mObj->setProperty("pack", "curated");
+            mObj->setProperty("seeded_from", "portable");
+            packMarker.replaceWithText(juce::JSON::toString(juce::var(mObj), false));
+        }
+    }
+
+    managedLv2Mode = userLv2Dir.isDirectory() || packMarker.existsAsFile();
+    if (packMarker.existsAsFile()) {
+        const auto mv = juce::JSON::parse(packMarker.loadFileAsString());
+        if (auto* mo = mv.getDynamicObject()) {
+            const auto pk = trimUtf8(mo->getProperty("pack").toString().toStdString());
+            installedPackName = pk.empty() ? "curated" : pk;
+        } else {
+            installedPackName = "curated";
+        }
+    } else if (userLv2Dir.isDirectory()) {
+        installedPackName = "custom";
+    } else {
+        installedPackName = "unmanaged";
+    }
+
     std::vector<fs::path> lv2Roots;
-    // 1) Bundled built-in MOD LV2 plugins inside RigBot.vst3/Contents/Resources/lv2 FIRST!
-    if (assetsDir.isDirectory()) {
-        auto bundled1 = assetsDir.getParentDirectory().getChildFile("lv2");
-        if (bundled1.isDirectory())
-            lv2Roots.emplace_back(bundled1.getFullPathName().toWideCharPointer());
-        auto bundled2 = assetsDir.getChildFile("lv2");
-        if (bundled2.isDirectory())
-            lv2Roots.emplace_back(bundled2.getFullPathName().toWideCharPointer());
+    auto pushUniqueRoot = [&](const fs::path& p) {
+        if (p.empty()) return;
+        const std::string key = toLowerAscii(p.lexically_normal().u8string());
+        for (const auto& ex : lv2Roots) {
+            if (toLowerAscii(ex.lexically_normal().u8string()) == key) return;
+        }
+        lv2Roots.push_back(p);
+    };
+
+    // Read explicit user config (`%APPDATA%\PedaLM\config.json`) LV2 dirs if any
+    std::vector<fs::path> cfgLv2Dirs;
+    std::vector<fs::path> cfgCustomLv2Dirs;
+    const auto cfgFile = appDataDir.getChildFile("config.json");
+    if (cfgFile.existsAsFile()) {
+        const auto cv = juce::JSON::parse(cfgFile.loadFileAsString());
+        if (auto* co = cv.getDynamicObject()) {
+            if (auto* arr = co->getProperty("lv2_dirs").getArray()) {
+                for (const auto& item : *arr) {
+                    const auto s = item.toString().trim();
+                    if (s.isNotEmpty()) cfgLv2Dirs.emplace_back(s.toWideCharPointer());
+                }
+            }
+            if (auto* arr = co->getProperty("custom_lv2_dirs").getArray()) {
+                for (const auto& item : *arr) {
+                    const auto s = item.toString().trim();
+                    if (s.isNotEmpty()) cfgCustomLv2Dirs.emplace_back(s.toWideCharPointer());
+                }
+            }
+        }
     }
-#ifdef PEDALM_REPO_ROOT
-    {
-        auto distLv2 = juce::File(PEDALM_REPO_ROOT).getChildFile("pedalm_vst/dist/RigBot.vst3/Contents/Resources/lv2");
-        if (distLv2.isDirectory())
-            lv2Roots.emplace_back(distLv2.getFullPathName().toWideCharPointer());
+
+    if (managedLv2Mode) {
+        // Pluggable user LV2 directory (`%APPDATA%\PedaLM\lv2\`) is the authoritative gear shelf!
+        // Dropping or removing any `.lv2` folder here automatically plugs/unplugs that gear on boot.
+        if (!cfgLv2Dirs.empty()) {
+            for (const auto& p : cfgLv2Dirs) pushUniqueRoot(p);
+        } else if (userLv2Dir.isDirectory()) {
+            pushUniqueRoot(fs::path(userLv2Dir.getFullPathName().toWideCharPointer()));
+        }
+        for (const auto& p : cfgCustomLv2Dirs) pushUniqueRoot(p);
+    } else {
+        // Raw developer fallback ONLY when neither `%APPDATA%\PedaLM\lv2\` nor `installed_pack.json` exists
+        const fs::path appData(juce::SystemStats::getEnvironmentVariable("APPDATA", "").toWideCharPointer());
+        const fs::path localData(juce::SystemStats::getEnvironmentVariable("LOCALAPPDATA", "").toWideCharPointer());
+        if (assetsDir.isDirectory()) {
+            auto bundled1 = assetsDir.getParentDirectory().getChildFile("lv2");
+            if (bundled1.isDirectory())
+                pushUniqueRoot(fs::path(bundled1.getFullPathName().toWideCharPointer()));
+            auto bundled2 = assetsDir.getChildFile("lv2");
+            if (bundled2.isDirectory())
+                pushUniqueRoot(fs::path(bundled2.getFullPathName().toWideCharPointer()));
+        }
+        pushUniqueRoot(appData / "LV2");
+        pushUniqueRoot(localData / "MOD Desktop" / "app" / "plugins");
+        pushUniqueRoot(fs::path(L"C:\\Program Files\\Common Files\\LV2"));
+        for (const auto& p : cfgLv2Dirs) pushUniqueRoot(p);
+        for (const auto& p : cfgCustomLv2Dirs) pushUniqueRoot(p);
     }
-#endif
-    // 2) System MOD Desktop / LV2 folders as fallback/extension
-    lv2Roots.push_back(appData / "LV2");
-    lv2Roots.push_back(localData / "MOD Desktop" / "app" / "plugins");
-    lv2Roots.push_back(fs::path(L"C:\\Program Files\\Common Files\\LV2"));
     static const std::regex kUriRe(R"(<((?:https?://|urn:)[^>]+)>)");
     static const std::regex kSsRe(R"(modgui:screenshot\s+<([^>]+)>)");
     static const std::regex kThRe(R"(modgui:thumbnail\s+<([^>]+)>)");
@@ -923,14 +1036,20 @@ juce::var GearRegistry::updateInventory(const juce::var& invPayload) {
         genericVst3Profiles.clear();
     }
 
-    if (auto* lv2List = inv->getProperty("lv2").getArray(); lv2List && !lv2List->isEmpty()) {
+    // Refresh live LV2 bundles from `%APPDATA%\PedaLM\lv2\` (+ explicit custom LV2 dirs)
+    detectDefaultLocalBundles();
+
+    if (auto* lv2List = inv->getProperty("lv2").getArray()) {
         scannedLv2Items = *lv2List;
-        // Union with bundled LV2s so bundled built-in LV2s are never lost!
-        for (const auto& itemVar : *lv2List) {
-            if (auto* item = itemVar.getDynamicObject()) {
-                std::string uri = trimUtf8(item->getProperty("uri").toString().toStdString());
-                if (uri.empty()) uri = trimUtf8(item->getProperty("identifier").toString().toStdString());
-                if (!uri.empty()) installedLv2Uris.insert(uri);
+        // In unmanaged raw dev mode ONLY, union host-scanned LV2 URIs;
+        // in managed pluggable mode (`%APPDATA%\PedaLM\lv2\`), disk scan is 100% authoritative!
+        if (!managedLv2Mode) {
+            for (const auto& itemVar : *lv2List) {
+                if (auto* item = itemVar.getDynamicObject()) {
+                    std::string uri = trimUtf8(item->getProperty("uri").toString().toStdString());
+                    if (uri.empty()) uri = trimUtf8(item->getProperty("identifier").toString().toStdString());
+                    if (!uri.empty()) installedLv2Uris.insert(uri);
+                }
             }
         }
     }
@@ -968,6 +1087,8 @@ juce::var GearRegistry::inventorySummary() const {
     o->setProperty("generic_vst3_names", genArr);
     o->setProperty("disabled_count", static_cast<int>(disabledDevices.size()));
     o->setProperty("total_orchestratable", static_cast<int>(allProfiles.size()));
+    o->setProperty("installed_pack", juce::String::fromUTF8(installedPackName.c_str()));
+    o->setProperty("user_lv2_dir", userLv2Dir.getFullPathName());
     return juce::var(o);
 }
 
@@ -991,6 +1112,9 @@ juce::var GearRegistry::getCatalog(const std::string& poolMode) const {
         }
         auto* it = new juce::DynamicObject();
         it->setProperty("name", juce::String::fromUTF8(nm.c_str()));
+        it->setProperty("display_name", juce::String::fromUTF8(getDisplayName(nm).c_str()));
+        it->setProperty("hardware_model", juce::String::fromUTF8(getHardwareOrigin(nm).c_str()));
+        it->setProperty("pack", juce::String::fromUTF8(getPackName(nm).c_str()));
         it->setProperty("kind", juce::String(kind));
         it->setProperty("slot", po ? po->getProperty("slot") : juce::var(""));
         it->setProperty("desc", juce::String::fromUTF8(desc.c_str()));
@@ -1007,6 +1131,48 @@ juce::var GearRegistry::getCatalog(const std::string& poolMode) const {
     return juce::var(root);
 }
 
+std::string GearRegistry::getDisplayName(const std::string& canonical) const {
+    std::lock_guard<std::recursive_mutex> lk(mtx);
+    auto it = canonicalToMeta.find(canonical);
+    if (it != canonicalToMeta.end() && !it->second.displayName.empty())
+        return it->second.displayName;
+    return canonical;
+}
+
+std::string GearRegistry::getHardwareOrigin(const std::string& canonical) const {
+    std::lock_guard<std::recursive_mutex> lk(mtx);
+    auto it = canonicalToMeta.find(canonical);
+    if (it != canonicalToMeta.end() && !it->second.hardwareOrigin.empty())
+        return it->second.hardwareOrigin;
+    auto itP = allProfiles.find(canonical);
+    if (itP != allProfiles.end()) {
+        if (auto* po = itP->second.getDynamicObject()) {
+            if (auto* l0m = po->getProperty("l0_meta").getDynamicObject()) {
+                const auto a = trimUtf8(l0m->getProperty("archetype").toString().toStdString());
+                if (!a.empty()) return a;
+            }
+        }
+    }
+    return canonical;
+}
+
+std::string GearRegistry::getPackName(const std::string& canonical) const {
+    std::lock_guard<std::recursive_mutex> lk(mtx);
+    auto it = canonicalToMeta.find(canonical);
+    if (it != canonicalToMeta.end()) return it->second.pack;
+    return {};
+}
+
+std::string GearRegistry::getInstalledPackName() const {
+    std::lock_guard<std::recursive_mutex> lk(mtx);
+    return installedPackName;
+}
+
+juce::File GearRegistry::getUserLv2Dir() const {
+    std::lock_guard<std::recursive_mutex> lk(mtx);
+    return userLv2Dir;
+}
+
 std::string GearRegistry::resolveCanonicalName(const std::string& rawName) const {
     std::lock_guard<std::recursive_mutex> lk(mtx);
     const std::string nm = trimUtf8(rawName);
@@ -1015,6 +1181,9 @@ std::string GearRegistry::resolveCanonicalName(const std::string& rawName) const
     for (const auto& [k, _] : allProfiles) {
         if (toLowerAscii(k) == low) return k;
     }
+    auto itDisp = displayNameLowToCanonical.find(low);
+    if (itDisp != displayNameLowToCanonical.end() && allProfiles.count(itDisp->second))
+        return itDisp->second;
     return {};
 }
 
@@ -1643,16 +1812,21 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
             }
         }
 
-        std::string hwModel = "MOD Desktop LV2";
-        if (auto* l0m = po->getProperty("l0_meta").getDynamicObject()) {
-            const auto a = l0m->getProperty("archetype").toString().toStdString();
-            if (!a.empty()) hwModel = a;
+        const std::string dispName = getDisplayName(resolved);
+        std::string hwModel = getHardwareOrigin(resolved);
+        if (hwModel.empty() || hwModel == resolved) {
+            hwModel = "MOD Desktop LV2";
+            if (auto* l0m = po->getProperty("l0_meta").getDynamicObject()) {
+                const auto a = l0m->getProperty("archetype").toString().toStdString();
+                if (!a.empty()) hwModel = a;
+            }
         }
         auto* node = new juce::DynamicObject();
         node->setProperty("type", "fx");
         node->setProperty("id", juce::String(nodeId));
         node->setProperty("plugin", juce::String::fromUTF8(resolved.c_str()));
-        node->setProperty("official_name", (pinfo && pinfo->getProperty("name").toString().isNotEmpty()) ? pinfo->getProperty("name") : juce::var(juce::String::fromUTF8(resolved.c_str())));
+        node->setProperty("display_name", juce::String::fromUTF8(dispName.c_str()));
+        node->setProperty("official_name", juce::String::fromUTF8(dispName.c_str()));
         node->setProperty("hardware_model", juce::String::fromUTF8(hwModel.c_str()));
         node->setProperty("slot", po->getProperty("slot").toString().isNotEmpty() ? po->getProperty("slot") : juce::var("drive"));
         node->setProperty("format", "lv2");
@@ -1703,6 +1877,7 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
         node->setProperty("type", "fx");
         node->setProperty("id", juce::String(nodeId));
         node->setProperty("plugin", juce::String::fromUTF8(resolved.c_str()));
+        node->setProperty("display_name", juce::String::fromUTF8(resolved.c_str()));
         node->setProperty("official_name", ub->hasProperty("official_name") ? ub->getProperty("official_name") : juce::var(juce::String::fromUTF8(resolved.c_str())));
         node->setProperty("hardware_model", ub->hasProperty("hardware_model") ? ub->getProperty("hardware_model") : juce::var("User Sliced VST3"));
         node->setProperty("slot", ub->hasProperty("slot") ? ub->getProperty("slot") : po->getProperty("slot"));
@@ -2061,8 +2236,14 @@ juce::var GearRegistry::getGearPoolJson() const {
         else if (removable) cat = "User";
 
         auto* it = new juce::DynamicObject();
+        const std::string dispName = (std::string(kind) == "lv2") ? getDisplayName(nm) : nm;
+        const std::string hwOrig = (std::string(kind) == "lv2") ? getHardwareOrigin(nm) : offName;
+        const std::string pkName = (std::string(kind) == "lv2") ? getPackName(nm) : std::string("user");
         it->setProperty("name", juce::String::fromUTF8(nm.c_str()));
-        it->setProperty("official_name", juce::String::fromUTF8(offName.c_str()));
+        it->setProperty("display_name", juce::String::fromUTF8(dispName.c_str()));
+        it->setProperty("official_name", juce::String::fromUTF8(dispName.c_str()));
+        it->setProperty("hardware_model", juce::String::fromUTF8(hwOrig.c_str()));
+        it->setProperty("pack", juce::String::fromUTF8(pkName.c_str()));
         it->setProperty("kind", kind);
         it->setProperty("slot", po ? po->getProperty("slot") : juce::var(""));
         it->setProperty("category", juce::String::fromUTF8(cat.c_str()));
@@ -2141,6 +2322,8 @@ juce::var GearRegistry::getGearPoolJson() const {
     root->setProperty("ok", true);
     root->setProperty("total", items.size());
     root->setProperty("enabled_count", enabledCnt);
+    root->setProperty("installed_pack", juce::String::fromUTF8(installedPackName.c_str()));
+    root->setProperty("user_lv2_dir", userLv2Dir.getFullPathName());
     root->setProperty("active_pool_config", juce::String::fromUTF8(activePoolConfigName.c_str()));
     root->setProperty("pool_configs", cfgArr);
     root->setProperty("custom_categories", catsArr);

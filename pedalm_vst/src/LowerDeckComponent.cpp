@@ -59,7 +59,8 @@ public:
 
     int getTileYForPlugin(const juce::String& name) const {
         for (size_t i = 0; i < entries.size(); ++i) {
-            if (entries[i].name.equalsIgnoreCase(name) && i < tileRects.size())
+            if ((entries[i].name.equalsIgnoreCase(name) || entries[i].displayName.equalsIgnoreCase(name))
+                && i < tileRects.size())
                 return static_cast<int>(tileRects[i].getCentreY());
         }
         return -1;
@@ -97,7 +98,8 @@ public:
 
             const auto& it = entries[i];
             const bool isHov = (static_cast<int>(i) == hoveredIdx);
-            const bool isAi = (aiFocusPlugin.isNotEmpty() && it.name.equalsIgnoreCase(aiFocusPlugin));
+            const bool isAi = (aiFocusPlugin.isNotEmpty()
+                               && (it.name.equalsIgnoreCase(aiFocusPlugin) || it.displayName.equalsIgnoreCase(aiFocusPlugin)));
 
             // Translucent NDSP glass tile
             const auto tileBg = isAi  ? juce::Colour(0x30e5a93b)
@@ -124,16 +126,17 @@ public:
 
             HardwareVisualSpec vis;
             vis.name = it.name;
+            vis.displayName = it.label();
             vis.slot = it.slot;
             vis.format = it.kind;
             vis.imagePath = it.imagePath;
             vis.aiFocused = false;
             art::drawHardwareUnit(g, imgZone, vis, false, false);
 
-            // Clean device name ONLY (zero squishing!)
+            // Clean original hardware prototype name ONLY (zero squishing!)
             g.setColour(isAi ? art::colAmber() : (isHov ? juce::Colours::white : juce::Colour(0xffcbd2de)));
             g.setFont(art::uiFont(11.3f, (isAi || isHov), 0.015f));
-            g.drawText(it.name, lblZone.toNearestInt(), juce::Justification::centred, true);
+            g.drawText(it.label(), lblZone.toNearestInt(), juce::Justification::centred, true);
         }
     }
 
@@ -294,11 +297,11 @@ public:
         if (blockIdx < 0)
             return;
 
-        // Top clean title (ONLY device name, zero clutter)
+        // Top clean title (ONLY original hardware prototype name, zero clutter)
         auto hdr = b.reduced(16.0f, 10.0f).removeFromTop(28.0f);
         g.setColour(art::colTextPrimary());
         g.setFont(art::displayFont(14.8f, true, 0.05f));
-        g.drawFittedText(currentInfo.pluginName, hdr.reduced(44.0f, 0.0f).toNearestInt(),
+        g.drawFittedText(currentInfo.getDisplayTitle(), hdr.reduced(44.0f, 0.0f).toNearestInt(),
                          juce::Justification::centredLeft, 1);
 
         // Large realistic 3D Hardware Chassis centered inside the panel
@@ -320,6 +323,7 @@ public:
                 auto leftPreview = showcaseBox.reduced(10.0f);
                 HardwareVisualSpec vis;
                 vis.name = currentInfo.pluginName;
+                vis.displayName = currentInfo.getDisplayTitle();
                 vis.slot = currentInfo.slot;
                 vis.format = currentInfo.format;
                 vis.imagePath = currentInfo.imagePath;
@@ -349,7 +353,7 @@ public:
                 // Embossed hardware model script centered on grille
                 g.setColour(currentInfo.bypassed ? juce::Colour(0xff6b7280) : juce::Colour(0xfff1f5f9));
                 g.setFont(art::displayFont(18.0f, true, 0.08f));
-                g.drawFittedText(currentInfo.pluginName, headerBand.reduced(12.0f, 2.0f).toNearestInt(),
+                g.drawFittedText(currentInfo.getDisplayTitle(), headerBand.reduced(12.0f, 2.0f).toNearestInt(),
                                  juce::Justification::centred, 1);
 
                 // Recessed anodized control faceplate where interactive rotary knobs sit
@@ -715,11 +719,19 @@ void LowerDeckComponent::rebuildFilteredGrid() {
         } else if (activeCat != "all" && g.slot != activeCat) {
             continue;
         }
-        if (q.isNotEmpty() && !g.name.toLowerCase().contains(q) && !g.slot.toLowerCase().contains(q)
+        if (q.isNotEmpty()
+            && !g.displayName.toLowerCase().contains(q)
+            && !g.name.toLowerCase().contains(q)
+            && !g.hardwareModel.toLowerCase().contains(q)
+            && !g.slot.toLowerCase().contains(q)
             && !g.category.toLowerCase().contains(q))
             continue;
         filteredGear.push_back(g);
     }
+
+    std::sort(filteredGear.begin(), filteredGear.end(), [](const GearPoolItem& a, const GearPoolItem& b) {
+        return a.label().compareIgnoreCase(b.label()) < 0;
+    });
 
     gridCanvas->setItems(filteredGear);
     if (gridViewport.getWidth() > 0)

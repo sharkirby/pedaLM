@@ -39,7 +39,9 @@ struct ProposedSliceItem {
 
 struct GearPoolEntryItem {
     juce::String name;
+    juce::String displayName;
     juce::String officialName;
+    juce::String hardwareModel;
     juce::String kind;         // "user_vst3_slice" | "lv2"
     juce::String slot;
     juce::String category;     // "" for built-in, "User" or custom category for imported
@@ -47,6 +49,8 @@ struct GearPoolEntryItem {
     int nKnobs = 0;
     bool inAiPool = true;
     bool removable = false;
+
+    juce::String label() const { return displayName.isNotEmpty() ? displayName : name; }
 };
 
 struct PoolConfigSummary {

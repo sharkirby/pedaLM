@@ -45,8 +45,13 @@ public:
     juce::var inventorySummary() const;
     juce::var getCatalog(const std::string& poolMode) const;
 
-    // Name resolution & Active Pool & Prompt building
+    // Name resolution & Hardware Display Metadata & Active Pool & Prompt building
     std::string resolveCanonicalName(const std::string& rawName) const;
+    std::string getDisplayName(const std::string& canonical) const;
+    std::string getHardwareOrigin(const std::string& canonical) const;
+    std::string getPackName(const std::string& canonical) const;
+    std::string getInstalledPackName() const;
+    juce::File getUserLv2Dir() const;
     std::vector<std::string> getActivePoolDeviceNames(const std::vector<std::string>& mustInclude = {},
                                                       int maxDevices = 130) const;
     std::vector<std::string> selectActivePool(const std::string& query,
@@ -132,14 +137,25 @@ private:
     mutable std::recursive_mutex mtx;
 
     // Static assets (pure built-in MOD LV2 catalog — zero NDSP / third-party prior!)
+    struct GearCatalogMeta {
+        std::string displayName;
+        std::string hardwareOrigin;
+        std::string pack;
+        std::string bundle;
+    };
     std::unordered_map<std::string, juce::var> lv2Profiles;
+    std::unordered_map<std::string, GearCatalogMeta> canonicalToMeta;
+    std::unordered_map<std::string, std::string> displayNameLowToCanonical;
     juce::Array<juce::var> factoryPresets;
     juce::var lv2PortIndex;
     std::unordered_map<std::string, std::string> canonicalToUri;
     std::unordered_map<std::string, std::string> uriToCanonical;
     std::unordered_map<std::string, std::map<std::string, double>> canonicalToFixedLv2;
 
-    // Installed & scanned state
+    // Installed & scanned state (pluggable `%APPDATA%\PedaLM\lv2\` auto-discovery)
+    juce::File userLv2Dir;
+    std::string installedPackName{ "unmanaged" };
+    bool managedLv2Mode = false;
     std::unordered_set<std::string> installedLv2Uris;
     std::unordered_map<std::string, std::string> lv2UriToImage;
     juce::Array<juce::var> scannedVst3Items;

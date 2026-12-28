@@ -331,6 +331,14 @@ struct EngineCore {
             const int maxDev = (reqObj && reqObj->hasProperty("max_devices")) ? static_cast<int>(reqObj->getProperty("max_devices")) : 130;
             const std::string cfgName = registry->getActivePoolConfigName();
             auto activeNames = registry->getActivePoolDeviceNames({}, std::clamp(maxDev, 1, 130));
+            if (activeNames.empty()) {
+                auto* o = new juce::DynamicObject();
+                o->setProperty("ok", true);
+                o->setProperty("skipped", true);
+                o->setProperty("tokens", 0);
+                o->setProperty("pool_count", 0);
+                return juce::var(o);
+            }
             auto [sysPrompt, _] = registry->buildPromptAndParams(activeNames, 8);
             auto res = llama->warmupAndSaveKvCache(sysPrompt, "pedalm_user_pool_kv.bin", false);
             if (auto* ro = res.getDynamicObject()) {
@@ -664,6 +672,7 @@ struct EngineCore {
                                     ev->setProperty("type", "block_spawn");
                                     ev->setProperty("block_index", bi);
                                     ev->setProperty("plugin", juce::String::fromUTF8(resolved.c_str()));
+                                    ev->setProperty("display_name", juce::String::fromUTF8(registry->getDisplayName(resolved).c_str()));
                                     ev->setProperty("slot", node.getDynamicObject()->getProperty("slot"));
                                     ev->setProperty("node", node);
                                     if (!emit(juce::var(ev))) { userCancelled = true; return false; }

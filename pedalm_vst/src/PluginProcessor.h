@@ -27,6 +27,7 @@ struct ActiveKnobState {
 struct ActiveBlockInfo {
     juce::String id;
     juce::String pluginName;
+    juce::String displayName;
     juce::String officialName;
     juce::String hardwareModel;
     juce::String slot;
@@ -41,6 +42,12 @@ struct ActiveBlockInfo {
     bool loadOk = false;
     juce::String loadError;
     std::vector<ActiveKnobState> params;
+
+    juce::String getDisplayTitle() const {
+        if (displayName.isNotEmpty()) return displayName;
+        if (officialName.isNotEmpty()) return officialName;
+        return pluginName;
+    }
 };
 
 struct BackendStatus {
@@ -282,6 +289,7 @@ private:
     juce::String bundleResourcesDir;
     juce::StringArray extraLv2Dirs;
     juce::StringArray extraVst3Dirs;
+    bool managedLv2Mode = false;
 
     juce::OwnedArray<juce::DocumentWindow> openWindows;
     std::vector<std::unique_ptr<PooledInstance>> instancePool;
