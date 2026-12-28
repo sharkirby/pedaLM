@@ -97,12 +97,17 @@ public:
     juce::var getPresetsJson() const;
     juce::var savePreset(const std::string& category, const std::string& name, const std::string& dsl);
 
-    // Settings persistence (`%APPDATA%\PedaLM\settings.json`)
+    // Settings persistence (`%APPDATA%\PedaLM\settings.json`) & shared KV-Cache helpers
+    static bool detectHasNvidiaCudaGpu();
     static std::string loadSavedComputeDevice();
     static void saveComputeDevice(const std::string& dev);
     static double loadSavedTemperature();
     static double saveTemperature(double temp);
     static juce::File runtimeKvCacheDir();
+    static std::string computeKvCacheKey(const std::string& modelFileName, const std::string& sysPrompt);
+    static std::string kvBinFilenameForKey(const std::string& key);
+    static std::string kvMetaFilenameForKey(const std::string& key);
+    static void pruneOldKvCaches(const std::string& keepKey, int maxKeep = 2);
     static std::vector<std::string> loadSavedUserPoolNames();
 
     void rebuildUnifiedIndex();

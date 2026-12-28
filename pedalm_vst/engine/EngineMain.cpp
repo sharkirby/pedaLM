@@ -124,6 +124,7 @@ struct EngineCore {
     EngineCore(const juce::File& resDir, const juce::File& dllDir) {
         registry = std::make_unique<GearRegistry>(resDir, dllDir);
         llama = std::make_unique<LlamaBridge>(registry->getAssetsDir(), 18766);
+        llama->bindRegistry(registry.get());
     }
 
     OrchestrateInputs prepareOrchestrate(const juce::DynamicObject* req) {
@@ -329,6 +330,7 @@ struct EngineCore {
         if (method == "POST" && path == "/api/kv_cache/refresh") {
             if (!llama->isReady()) { status = 503; return makeErrorObj("llama.cpp engine not ready"); }
             const int maxDev = (reqObj && reqObj->hasProperty("max_devices")) ? static_cast<int>(reqObj->getProperty("max_devices")) : 180;
+            const bool forceRebuild = (reqObj && reqObj->hasProperty("force") && static_cast<bool>(reqObj->getProperty("force")));
             const std::string cfgName = registry->getActivePoolConfigName();
             auto activeNames = registry->getActivePoolDeviceNames({}, std::clamp(maxDev, 1, 180));
             if (activeNames.empty()) {
@@ -340,21 +342,8 @@ struct EngineCore {
                 return juce::var(o);
             }
             auto [sysPrompt, _] = registry->buildPromptAndParams(activeNames, 8);
-            auto res = llama->warmupAndSaveKvCache(sysPrompt, "pedalm_user_pool_kv.bin", false);
-            if (auto* ro = res.getDynamicObject()) {
-                if (static_cast<bool>(ro->getProperty("ok"))) {
-                    auto* meta = new juce::DynamicObject();
-                    meta->setProperty("pool_config", juce::String::fromUTF8(cfgName.c_str()));
-                    juce::Array<juce::var> nms;
-                    for (const auto& n : activeNames) nms.add(juce::String::fromUTF8(n.c_str()));
-                    meta->setProperty("active_names", nms);
-                    meta->setProperty("tokens", ro->getProperty("tokens"));
-                    meta->setProperty("refreshed_at", juce::String(currentTimeStr()));
-                    GearRegistry::runtimeKvCacheDir().getChildFile("user_pool_meta.json").replaceWithText(juce::JSON::toString(juce::var(meta), false));
-                }
-                ro->setProperty("pool_count", static_cast<int>(activeNames.size()));
-            }
-            return res;
+            const std::string kvKey = GearRegistry::computeKvCacheKey(llama->getModelFileName(), sysPrompt);
+            return llama->warmupAndSaveKvCache(sysPrompt, kvKey, cfgName, activeNames, forceRebuild);
         }
 
         // POST /api/kv_cache/bake_default_121
@@ -362,7 +351,7 @@ struct EngineCore {
             if (!llama->isReady()) { status = 503; return makeErrorObj("llama.cpp engine not ready"); }
             auto default121 = registry->getAllLv2NamesSorted();
             auto [sysPrompt, _] = registry->buildPromptAndParams(default121, 8);
-            auto res = llama->warmupAndSaveKvCache(sysPrompt, "pedalm_default_121_kv.bin", true);
+            auto res = llama->warmupAndSaveKvCacheLegacy(sysPrompt, "pedalm_default_121_kv.bin", true);
             if (auto* ro = res.getDynamicObject(); ro && static_cast<bool>(ro->getProperty("ok"))) {
                 auto* meta = new juce::DynamicObject();
                 meta->setProperty("device_count", static_cast<int>(default121.size()));

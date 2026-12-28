@@ -252,6 +252,8 @@ def test_t03_first_launch_kv_build_and_disk_restore() -> str:
     if kv_dir.is_dir():
         for fp in kv_dir.glob("*.bin"):
             fp.unlink()
+        for fp in kv_dir.glob("*.json"):
+            fp.unlink()
 
     eng1 = NativeEngineSession(start_llm=True)
     try:
@@ -261,12 +263,14 @@ def test_t03_first_launch_kv_build_and_disk_restore() -> str:
         c_b, res_b = eng1.post("/api/kv_cache/refresh", {"max_devices": 180})
         assert c_b == 200 and res_b.get("ok"), f"First-launch KV build failed: {c_b} {res_b}"
         built_toks = int(res_b.get("tokens", 0))
-        assert built_toks > 2500, f"Expected active LV2 pool (>2500 tok), got {res_b}"
+        kv_key = str(res_b.get("kv_key", ""))
+        assert built_toks > 2500 and len(kv_key) == 16, f"Expected content-addressed KV (>2500 tok), got {res_b}"
+        assert (kv_dir / f"kv_{kv_key}.bin").is_file() and (kv_dir / f"kv_{kv_key}.json").is_file(), f"Missing kv_{kv_key}.bin/.json"
     finally:
         eng1.close(kill_llama=True)
         _stop_all_daemons()
 
-    # 2nd boot: auto-restore saved KV-Cache from disk in <1s and hit KV-Cache on Turn 1!
+    # 2nd boot (simulates Standalone -> VST3 handoff): auto-restore shared KV-Cache in <1s with ZERO "Setting Up"!
     eng2 = NativeEngineSession(start_llm=True)
     try:
         code, h2 = eng2.get("/api/health")
@@ -285,7 +289,26 @@ def test_t03_first_launch_kv_build_and_disk_restore() -> str:
         assert done and done.get("ok"), f"Turn 1 failed: {done}"
         m = done.get("metrics") or {}
         assert m.get("cache_hit") is True, f"Expected Turn 1 KV-HIT after disk auto-restore! metrics={m}"
-        return f"DLL init={eng2.acquire_ms:.1f}ms | Full pool ({res_b.get('pool_count')} devs, {built_toks} tok, {res_b.get('total_ms')}ms) -> 2nd boot restored ({restore_ms:.0f}ms) -> Turn 1 KV-HIT TTFT={m.get('ttft_ms')}ms"
+
+        # 3rd check: Cross-device GPU <-> CPU unified Q8_0+FA KV-Cache sharing (ZERO rebuild!)
+        orig_dev = str(h2.get("compute_device", "gpu"))
+        other_dev = "cpu" if orig_dev == "gpu" else "gpu"
+        c_sw, r_sw = eng2.post("/api/compute_device", {"device": other_dev})
+        cpu_share_note = ""
+        if c_sw == 200 and r_sw.get("ok"):
+            _, h_sw = eng2.get("/api/health")
+            assert h_sw.get("kv_cache_needs_first_build") is False, f"Cross-device {orig_dev}->{other_dev} triggered rebuild: {h_sw}"
+            sw_toks = int(h_sw.get("kv_cache_tokens", 0))
+            sw_ms = float(h_sw.get("kv_cache_restore_ms", 0.0))
+            assert sw_toks > 2000, f"Cross-device {orig_dev}->{other_dev} failed auto-restore: {h_sw}"
+            cpu_share_note = f" | {orig_dev.upper()}->{other_dev.upper()} shared restore ({sw_toks} tok in {sw_ms:.0f}ms)"
+            # Restore original device cleanly
+            eng2.post("/api/compute_device", {"device": orig_dev})
+
+        return (
+            f"DLL init={eng2.acquire_ms:.1f}ms | Chunked build ({res_b.get('pool_count')} devs, {built_toks} tok, "
+            f"{res_b.get('total_ms')}ms) -> 2nd boot restored ({restore_ms:.0f}ms) -> Turn 1 KV-HIT TTFT={m.get('ttft_ms')}ms{cpu_share_note}"
+        )
     finally:
         eng2.close(kill_llama=True)
         _stop_all_daemons()

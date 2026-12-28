@@ -63,6 +63,8 @@ struct BackendStatus {
     juce::String kvCacheStatus;
     int kvCacheTokens = 0;
     float kvCacheRestoreMs = 0.0f;
+    bool kvBuildInProgress = false;
+    int kvBuildProgress = 0;
     bool kvCacheNeedsRefresh = false;
     bool kvCacheNeedsFirstBuild = false;
     bool prebaked121Available = false;

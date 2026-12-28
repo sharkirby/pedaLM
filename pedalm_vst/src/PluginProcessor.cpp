@@ -743,6 +743,8 @@ BackendStatus PedaLMProcessor::queryBackendHealthAt(const juce::String& url) {
     st.kvCacheStatus = obj->getProperty("kv_cache_status").toString();
     st.kvCacheTokens = static_cast<int>(obj->getProperty("kv_cache_tokens"));
     st.kvCacheRestoreMs = static_cast<float>(obj->getProperty("kv_cache_restore_ms"));
+    st.kvBuildInProgress = static_cast<bool>(obj->getProperty("kv_build_in_progress"));
+    st.kvBuildProgress = static_cast<int>(obj->getProperty("kv_build_progress"));
     st.kvCacheNeedsRefresh = static_cast<bool>(obj->getProperty("kv_cache_needs_refresh"));
     st.kvCacheNeedsFirstBuild = static_cast<bool>(obj->getProperty("kv_cache_needs_first_build"));
     st.prebaked121Available = static_cast<bool>(obj->getProperty("prebaked_121_available"));
@@ -900,7 +902,7 @@ bool PedaLMProcessor::refreshKvCacheAt(const juce::String& url, const juce::Stri
     auto req = std::make_unique<juce::DynamicObject>();
     req->setProperty("pool_mode", poolMode);
     req->setProperty("max_devices", 180);
-    const auto res = httpPostJson(url + "/api/kv_cache/refresh", juce::var(req.release()), 90000);
+    const auto res = httpPostJson(url + "/api/kv_cache/refresh", juce::var(req.release()), 600000);
     if (!res.ok || !res.json.isObject()) {
         summaryOut = res.error.isNotEmpty() ? res.error : res.rawBody;
         return false;

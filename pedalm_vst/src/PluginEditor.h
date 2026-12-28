@@ -375,6 +375,8 @@ private:
     // --- Unified First-Launch Setup Modal ---
     bool kvWarmupModalOpen = false;
     bool kvWarmupInProgress = false;
+    bool kvPeerBuilding = false;
+    int kvWarmupProgressPct = 0;
     float kvWarmupPhase = 0.0f;
     int kvWarmupAutoCloseTicks = 0;
     juce::String kvWarmupDetail;

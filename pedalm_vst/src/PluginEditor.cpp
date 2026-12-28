@@ -651,9 +651,14 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
 
         g.setColour(juce::Colour(0xff9ba4b4));
         g.setFont(art::uiFont(11.6f));
-        const juce::String body = kvWarmupInProgress
-                                      ? "Preparing local engine (first launch only)."
-                                      : "Engine ready.";
+        juce::String body = "Engine ready.";
+        if (kvWarmupInProgress) {
+            const auto devTag = (activeComputeDevice == "cpu") ? juce::String("CPU") : juce::String("GPU");
+            if (kvWarmupProgressPct > 0)
+                body = "Preparing local engine (" + devTag + ") - " + juce::String(kvWarmupProgressPct) + "%";
+            else
+                body = "Preparing local engine (" + devTag + ", first launch only).";
+        }
         g.drawFittedText(body, in.removeFromTop(24.0f).toNearestInt(), juce::Justification::centredLeft, 1);
 
         in.removeFromTop(8.0f);
@@ -661,11 +666,17 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
         g.setColour(juce::Colour(0xff232833));
         g.fillRoundedRectangle(bar, 1.5f);
         if (kvWarmupInProgress) {
-            const float sweepW = bar.getWidth() * 0.30f;
-            const float t = 0.5f + 0.5f * std::sin(kvWarmupPhase);
-            const float sx = bar.getX() + t * (bar.getWidth() - sweepW);
-            g.setColour(juce::Colour(0xffd8dfe9));
-            g.fillRoundedRectangle(sx, bar.getY(), sweepW, bar.getHeight(), 1.5f);
+            if (kvWarmupProgressPct > 0) {
+                const float frac = juce::jlimit(0.04f, 1.0f, static_cast<float>(kvWarmupProgressPct) / 100.0f);
+                g.setColour(juce::Colour(0xffd8dfe9));
+                g.fillRoundedRectangle(bar.getX(), bar.getY(), bar.getWidth() * frac, bar.getHeight(), 1.5f);
+            } else {
+                const float sweepW = bar.getWidth() * 0.30f;
+                const float t = 0.5f + 0.5f * std::sin(kvWarmupPhase);
+                const float sx = bar.getX() + t * (bar.getWidth() - sweepW);
+                g.setColour(juce::Colour(0xffd8dfe9));
+                g.fillRoundedRectangle(sx, bar.getY(), sweepW, bar.getHeight(), 1.5f);
+            }
         } else {
             g.setColour(juce::Colour(0xffe6eaf0));
             g.fillRoundedRectangle(bar, 1.5f);
@@ -1427,7 +1438,8 @@ void PedaLMEditor::timerCallback() {
     if ((pollTick & 1) == 0)
         processChoreoQueue();
 
-    if (++pollTick >= 180) {
+    const int pollPeriod = (kvWarmupInProgress || kvPeerBuilding) ? 45 : 180;
+    if (++pollTick >= pollPeriod) {
         pollTick = 0;
         pollHealthAsync();
     }
@@ -1769,6 +1781,8 @@ void PedaLMEditor::pollHealthAsync() {
             safeThis->kvCacheStatus = st.kvCacheStatus;
             safeThis->kvCacheTokens = st.kvCacheTokens;
             safeThis->kvCacheRestoreMs = st.kvCacheRestoreMs;
+            safeThis->kvWarmupProgressPct = st.kvBuildProgress;
+            safeThis->kvPeerBuilding = st.kvBuildInProgress && !safeThis->kvWarmupInProgress;
             safeThis->kvCacheNeedsRefresh = st.kvCacheNeedsRefresh;
             safeThis->kvCacheNeedsFirstBuild = st.kvCacheNeedsFirstBuild;
             safeThis->prebaked121Available = st.prebaked121Available;
@@ -1784,11 +1798,15 @@ void PedaLMEditor::pollHealthAsync() {
                 safeThis->catalogLoaded = true;
                 safeThis->fetchGearPoolAndPresetsAsync();
             }
-            // First-launch cache auto-build: trigger once with a clean setup modal when no cache exists on disk
-            if (safeThis->backendReady && st.kvCacheNeedsFirstBuild && !safeThis->firstLaunchKvTriggered && !safeThis->busy.load()) {
+            // First-launch cache auto-build: trigger once with a clean setup modal when no shared cache exists on disk.
+            // Skip duplicate trigger if a sibling process (e.g. Standalone / another DAW track) is already building it!
+            if (safeThis->backendReady && st.kvCacheNeedsFirstBuild && !st.kvBuildInProgress
+                && !safeThis->firstLaunchKvTriggered && !safeThis->busy.load()) {
                 safeThis->firstLaunchKvTriggered = true;
                 safeThis->refreshKvCacheAsync("Preparing engine...", true);
             }
+            if (safeThis->kvWarmupModalOpen)
+                safeThis->kvWarmupModalBox.repaint();
             safeThis->repaint(safeThis->bottomBarRect.toNearestInt());
             if (safeThis->aboutModalOpen) safeThis->aboutModalBox.repaint();
             if (safeThis->settingsPopoverOpen) safeThis->settingsPopoverBox.repaint();
@@ -2508,7 +2526,7 @@ void PedaLMEditor::switchComputeDeviceAsync(const juce::String& device) {
                 safeThis->devCpuBtn.setSelected(device == "cpu");
                 safeThis->showToast("Using " + device.toUpperCase(), 140);
             } else {
-                safeThis->showToast("Switch failed", 180);
+                safeThis->showToast(devStatus.isNotEmpty() ? devStatus : juce::String("Switch failed"), 200);
             }
             safeThis->settingsBtn.setShowStatusDot(true, ok ? art::colOkGreen() : juce::Colour(0xffef4444));
             safeThis->pollHealthAsync();
@@ -2531,6 +2549,7 @@ void PedaLMEditor::refreshKvCacheAsync(const juce::String& reasonMsg, bool showF
     if (showFirstLaunchModal) {
         kvWarmupModalOpen = true;
         kvWarmupInProgress = true;
+        kvWarmupProgressPct = 0;
         kvWarmupPhase = 0.0f;
         kvWarmupAutoCloseTicks = 0;
         kvWarmupDetail.clear();
@@ -2556,6 +2575,7 @@ void PedaLMEditor::refreshKvCacheAsync(const juce::String& reasonMsg, bool showF
             if (ok) {
                 safeThis->kvCacheNeedsRefresh = false;
                 safeThis->kvCacheNeedsFirstBuild = false;
+                safeThis->kvWarmupProgressPct = 100;
                 if (showFirstLaunchModal && safeThis->kvWarmupModalOpen) {
                     safeThis->kvWarmupInProgress = false;
                     safeThis->kvWarmupDetail = summary;

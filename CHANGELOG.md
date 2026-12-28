@@ -3,6 +3,16 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.2.0-alpha.7] - 2026-12-28
+
+### Fixed
+- **Eliminated Repeated "Setting Up" Loops & Unified Shared KV-Cache Across Standalone, VST3, CPU & GPU (`LlamaBridge`, `GearRegistry`, `EngineMain`, `PluginEditor`)**:
+  - **Unified GPU & CPU KV-Cache Binary Format**: Standardized `llama-server.exe` on **both GPU and CPU** to `--flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --batch-size 1024 --ubatch-size 512 --threads <physical_cores>`, eliminating the `incompatible key rotation (128 instead of 0)` restore failure, halving CPU KV-Cache RAM/disk usage (~693 MB vs ~1.38 GB), and making Standalone/VST3 and GPU/CPU share the exact same on-disk KV-Cache with ~0.5s instant restore.
+  - **Chunked Progressive Prefill (Zero 90s CPU Timeout Loop)**: Replaced the monolithic 90-second prefill call (which timed out on slower CPUs before saving to disk, causing an infinite "Setting Up" loop on every launch) with newline-aligned ~2,200-token progressive chunks (180s timeout per chunk) reporting live percentage progress (`0% -> 100%`) directly into the `Setting Up` modal.
+  - **Content-Addressed Shared Cache (`kv_<hash16>.bin` + `.json`, 2-file LRU)**: Replaced the single overwriting `pedalm_user_pool_kv.bin` with content-addressed hashing (`model + format + system prompt`), atomic sidecar metadata commit, automatic self-healing on corrupt/legacy files, and up to 2 cached pool configs coexisting cleanly without thrashing.
+  - **Cross-Process Lock & Peer Survival**: Added `Local\RigBotKvBuildLock` named mutex so opening Standalone and VST3 simultaneously never triggers duplicate builds, automatic shared-cache attachment on health poll and pre-inference, and automatic `llama-server` respawn + fast cache restore if a sibling process closes the shared server.
+  - **Zero-Subprocess CUDA Auto-Detection (`nvcuda.dll`)**: Automatically defaults non-NVIDIA PCs cleanly to `CPU` with physical-core threading instead of misreporting `GPU` or oversubscribing logical hyperthreads.
+
 ## [0.2.0-alpha.6] - 2026-12-28
 
 ### Fixed

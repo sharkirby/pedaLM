@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <iomanip>
+#include <limits>
 #include <regex>
 #include <sstream>
 #include <thread>
@@ -2962,6 +2963,26 @@ juce::var GearRegistry::savePreset(const std::string& category, const std::strin
     return juce::var(out);
 }
 
+bool GearRegistry::detectHasNvidiaCudaGpu() {
+    static const bool kHasCuda = []() -> bool {
+#ifdef _WIN32
+        HMODULE hm = LoadLibraryW(L"nvcuda.dll");
+        if (!hm) return false;
+        using FnCuInit = int(__stdcall*)(unsigned int);
+        using FnCuDeviceGetCount = int(__stdcall*)(int*);
+        auto fnInit = reinterpret_cast<FnCuInit>(GetProcAddress(hm, "cuInit"));
+        auto fnCount = reinterpret_cast<FnCuDeviceGetCount>(GetProcAddress(hm, "cuDeviceGetCount"));
+        int cnt = 0;
+        const bool ok = (fnInit && fnCount && fnInit(0) == 0 && fnCount(&cnt) == 0 && cnt > 0);
+        FreeLibrary(hm);
+        return ok;
+#else
+        return false;
+#endif
+    }();
+    return kHasCuda;
+}
+
 std::string GearRegistry::loadSavedComputeDevice() {
     const std::string envDev = toLowerAscii(trimUtf8(juce::SystemStats::getEnvironmentVariable("PEDALM_COMPUTE_DEVICE", "").toStdString()));
     if (envDev == "gpu" || envDev == "cpu") return envDev;
@@ -2970,10 +2991,11 @@ std::string GearRegistry::loadSavedComputeDevice() {
         const auto d = juce::JSON::parse(sf.loadFileAsString());
         if (auto* o = d.getDynamicObject()) {
             const std::string dev = toLowerAscii(trimUtf8(o->getProperty("compute_device").toString().toStdString()));
-            if (dev == "gpu" || dev == "cpu") return dev;
+            if (dev == "cpu") return "cpu";
+            if (dev == "gpu") return detectHasNvidiaCudaGpu() ? "gpu" : "cpu";
         }
     }
-    return "gpu";
+    return detectHasNvidiaCudaGpu() ? "gpu" : "cpu";
 }
 
 void GearRegistry::saveComputeDevice(const std::string& dev) {
@@ -3010,9 +3032,74 @@ juce::File GearRegistry::runtimeKvCacheDir() {
     return d;
 }
 
+std::string GearRegistry::computeKvCacheKey(const std::string& modelFileName, const std::string& sysPrompt) {
+    // Format version tag "v2_q8_fa" guarantees unified GPU+CPU Q8_0 + Flash-Attn binary compatibility
+    uint64_t h = 14695981039346656037ULL;
+    auto mix = [&](const std::string& s) {
+        for (unsigned char c : s) {
+            h ^= c;
+            h *= 1099511628211ULL;
+        }
+        h ^= 0xFF;
+        h *= 1099511628211ULL;
+    };
+    mix("v2_q8_fa");
+    mix(modelFileName);
+    mix(sysPrompt);
+    std::ostringstream oss;
+    oss << std::hex << std::setfill('0') << std::setw(16) << h;
+    return oss.str();
+}
+
+std::string GearRegistry::kvBinFilenameForKey(const std::string& key) {
+    return "kv_" + key + ".bin";
+}
+
+std::string GearRegistry::kvMetaFilenameForKey(const std::string& key) {
+    return "kv_" + key + ".json";
+}
+
+void GearRegistry::pruneOldKvCaches(const std::string& keepKey, int maxKeep) {
+    const auto dir = runtimeKvCacheDir();
+    if (!dir.isDirectory()) return;
+
+    // Clean up obsolete pre-v2 legacy single-file caches once a v2 content-addressed cache is stored
+    for (const char* legacy : { "pedalm_user_pool_kv.bin", "user_pool_meta.json", "pedalm_default_121_kv.bin", "default_121_meta.json" }) {
+        auto lf = dir.getChildFile(legacy);
+        if (lf.existsAsFile()) lf.deleteFile();
+    }
+
+    auto bins = dir.findChildFiles(juce::File::findFiles, false, "kv_*.bin");
+    std::vector<std::pair<juce::int64, juce::File>> entries;
+    entries.reserve(static_cast<size_t>(bins.size()));
+    const juce::String keepBin = juce::String::fromUTF8(kvBinFilenameForKey(keepKey).c_str());
+    for (const auto& f : bins) {
+        const juce::int64 ts = (f.getFileName() == keepBin) ? std::numeric_limits<juce::int64>::max()
+                                                            : f.getLastModificationTime().toMilliseconds();
+        entries.emplace_back(ts, f);
+    }
+    std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    const int limit = std::max(1, maxKeep);
+    for (size_t i = static_cast<size_t>(limit); i < entries.size(); ++i) {
+        const auto& binF = entries[i].second;
+        const auto metaF = dir.getChildFile(binF.getFileNameWithoutExtension() + ".json");
+        binF.deleteFile();
+        if (metaF.existsAsFile()) metaF.deleteFile();
+    }
+}
+
 std::vector<std::string> GearRegistry::loadSavedUserPoolNames() {
     std::vector<std::string> out;
-    const auto mf = runtimeKvCacheDir().getChildFile("user_pool_meta.json");
+    const auto dir = runtimeKvCacheDir();
+    juce::File mf = dir.getChildFile("user_pool_meta.json");
+    if (!mf.existsAsFile()) {
+        auto metas = dir.findChildFiles(juce::File::findFiles, false, "kv_*.json");
+        juce::int64 bestTs = -1;
+        for (const auto& cand : metas) {
+            const auto ts = cand.getLastModificationTime().toMilliseconds();
+            if (ts > bestTs) { bestTs = ts; mf = cand; }
+        }
+    }
     if (mf.existsAsFile()) {
         const auto d = juce::JSON::parse(mf.loadFileAsString());
         if (auto* o = d.getDynamicObject()) {

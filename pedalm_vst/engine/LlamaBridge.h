@@ -34,6 +34,9 @@ public:
     LlamaBridge(const juce::File& assetsDir, int port = 18766);
     ~LlamaBridge();
 
+    /** Bind parent GearRegistry so boot & recovery can auto-restore the exact content-addressed KV-Cache. */
+    void bindRegistry(const GearRegistry* reg) { registryRef = reg; }
+
     /** Start booting `llama-server.exe` on a dedicated managed thread (idempotent). */
     bool startAsync();
 
@@ -52,11 +55,18 @@ public:
     /** Query health status JSON (matches `/api/health` schema). */
     juce::var getHealthJson(const GearRegistry& reg);
 
-    /** KV-Cache management */
+    /** KV-Cache management (content-addressed, shared across Standalone/VST3 & GPU/CPU) */
     bool hasSavedKvCacheOnDisk() const;
-    juce::var restoreKvCache(const std::string& filename);
-    juce::var warmupAndSaveKvCache(const std::string& sysPrompt, const std::string& filename, bool copyToAssets = false);
-    void markKvCacheNeedsRefresh() { kvCacheNeedsRefresh.store(true); }
+    bool hasValidKvCacheForKey(const std::string& kvKey) const;
+    juce::var restoreKvCache(const std::string& filename, const std::string& kvKey = {});
+    juce::var warmupAndSaveKvCache(const std::string& sysPrompt,
+                                   const std::string& kvKey,
+                                   const std::string& poolConfigName,
+                                   const std::vector<std::string>& activeNames,
+                                   bool forceRebuild = false);
+    juce::var warmupAndSaveKvCacheLegacy(const std::string& sysPrompt, const std::string& filename, bool copyToAssets = false);
+    void markKvCacheNeedsRefresh();
+    std::string getModelFileName() const { return ggufPath.getFileName().toStdString(); }
 
     /** Synchronous completion with optional GBNF Prefix-Trie constraint. */
     GenResult generate(const std::string& sysPrompt,
@@ -102,11 +112,21 @@ private:
                      int& outStatus,
                      std::string& outErr) const;
     bool isLlamaHealthy() const;
+    bool isSlot0Busy() const;
+    bool isPeerBuildingKv() const;
+    bool ensureServerAliveLocked();
+    void deleteKvFilesForKey(const std::string& kvKey) const;
+    void computeExpectedKv(const GearRegistry& reg,
+                           std::string& outKey,
+                           std::string& outBinFile,
+                           std::vector<std::string>& outActiveDevs,
+                           std::string* outSysPrompt = nullptr);
     void terminateOwnProcess();
     void killAnyListenerOnPort();
     std::string getOrBuildGbnf(const std::map<std::string, std::vector<std::string>>& pluginParams);
     static std::pair<std::string, double> queryNvidiaSmi();
 
+    const GearRegistry* registryRef = nullptr;
     juce::File assetsDir;
     juce::File serverExe;
     juce::File ggufPath;
@@ -131,9 +151,14 @@ private:
     double lastSmiTs = 0.0;
 
     std::string kvCacheStatus = "uninitialized";
+    std::string loadedKvKey;
+    std::string cachedKvKey;
+    std::vector<std::string> cachedActiveDevs;
     std::atomic<int> kvCacheTokens{ 0 };
     std::atomic<double> kvCacheRestoreMs{ 0.0 };
     std::atomic<bool> kvCacheNeedsRefresh{ false };
+    std::atomic<bool> kvBuilding{ false };
+    std::atomic<int> kvBuildProgressPct{ 0 };
     std::atomic<double> lastTtftMs{ 0.0 };
     std::atomic<double> lastTokS{ 0.0 };
 
