@@ -3,6 +3,12 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.2.0-alpha.9] - 2026-12-29
+
+### Improved
+- **Cleaner Top Preset Selector (`PluginEditor`)**:
+  - Removed the redundant `RIGBOT` prefix inside the top preset selector when on `Init`, collapsing the empty category column cleanly so `Init` aligns flush-left.
+
 ## [0.2.0-alpha.8] - 2026-12-28
 
 ### Improved

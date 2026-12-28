@@ -297,7 +297,7 @@ private:
     juce::String firstTurnQuery;
     bool hasUnsavedTone = false;
 
-    juce::String currentPresetCategory{ "RigBot" };
+    juce::String currentPresetCategory;
     juce::String currentPresetName{ "Init" };
     std::vector<RigPresetItem> presets;
     int activePresetIdx = -1;

@@ -961,7 +961,7 @@ void PedaLMEditor::executeInitReset() {
     firstTurnQuery.clear();
     hasUnsavedTone = false;
     activePresetIdx = -1;
-    currentPresetCategory = "RigBot";
+    currentPresetCategory.clear();
     currentPresetName = "Init";
     presetSaveBtn.setActive(false);
     makeToneBtn.setRegenerateMode(false);
@@ -1069,11 +1069,13 @@ void PedaLMEditor::paint(juce::Graphics& g) {
     if (omnibarMode == OmnibarMode::Preset && omnibarExpand < 0.25f) {
         const float rightBtnsW = 92.0f;
         auto txtArea = presetBoxRect.withTrimmedLeft(13.0f).withTrimmedRight(rightBtnsW);
-        g.setColour(art::colTextMuted());
-        g.setFont(art::displayFont(11.0f, false, 0.06f));
-        const int catW = std::min(74, static_cast<int>(txtArea.getWidth() * 0.26f));
-        g.drawText(currentPresetCategory.toUpperCase(), txtArea.removeFromLeft(static_cast<float>(catW)).toNearestInt(),
-                   juce::Justification::centredLeft, true);
+        if (currentPresetCategory.isNotEmpty()) {
+            g.setColour(art::colTextMuted());
+            g.setFont(art::displayFont(11.0f, false, 0.06f));
+            const int catW = std::min(74, static_cast<int>(txtArea.getWidth() * 0.26f));
+            g.drawText(currentPresetCategory.toUpperCase(), txtArea.removeFromLeft(static_cast<float>(catW)).toNearestInt(),
+                       juce::Justification::centredLeft, true);
+        }
         // Use drawText(..., useEllipsesIfTooBig=true) so long CJK/Latin titles NEVER get horizontally squished!
         g.setColour(art::colAmber());
         g.setFont(art::uiFont(12.8f, true, 0.015f));
