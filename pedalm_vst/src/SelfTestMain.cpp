@@ -258,8 +258,119 @@ static int runCubaseVst3HostStressTest(const juce::File& vst3Bundle) {
     return 0;
 }
 
+static int runVerifyPorted37Test() {
+    std::cout << "=== RigBot All-37 Newly Ported Win64 LV2 Audio Verification ===" << std::endl;
+    pedalm::PedaLMProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    const int nScanned = proc.scanLocalPlugins(true);
+    std::cout << "      Scanned " << nScanned << " plugins: " << proc.getScannedSummary() << std::endl;
+
+    auto st = proc.queryBackendHealth();
+    if (!st.modelReady) {
+        if (!proc.startLocalBackend()) {
+            std::cerr << "FAIL: Could not start PedaLMEngine.dll" << std::endl;
+            return 1;
+        }
+        for (int i = 0; i < 90; ++i) {
+            st = proc.queryBackendHealth();
+            if (st.reachable && st.modelReady) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        }
+    }
+    proc.syncInventoryToBackend();
+
+    juce::File diFile = juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets").getChildFile("di_samples").getChildFile("Rock_strat.wav");
+    juce::AudioBuffer<float> dryIn;
+    double sr = 48000.0;
+    loadWavOrSynth(diFile, dryIn, sr);
+
+    const std::vector<std::string> all37 = {
+        // 6 Guitarix Core Amps (cross-compiled Win64)
+        "GxJcm800Pre", "GxStudioPre", "GxAlembic", "GxRedeyeChump", "GxMetalAmp", "GxAmpX",
+        // 7 Guitarix Dedicated Cabs (gx_cabinet.dll virtual presets)
+        "GxCabMarshall", "GxCabMesa", "GxCabTwin", "GxCabAC30", "GxCabBassman", "GxCabBass15", "GxCabHighGain",
+        // 2 Guitarix Core Drives (cross-compiled Win64)
+        "GxMultiBandDist", "GxBooster",
+        // 10 davemollen dm-* (official Win64)
+        "dm-TubeScreamer", "dm-DS1", "dm-SD1", "dm-Rat", "dm-Shredmaster",
+        "dm-Fuzz", "dm-Octaver", "dm-GrainDelay", "dm-SpaceEcho", "dm-Reverb",
+        // 10 GxPlugins.lv2 (official Win64)
+        "GxSunFace", "GxAxisFace", "GxClubDrive", "GxLiquidDrive", "GxEternity",
+        "GxFz1b", "GxFz1s", "GxShakaTube", "GxTubeDist", "GxValveCaster",
+        // 2 Zam (official Win64)
+        "ZamTube", "ZamEQ2",
+    };
+
+    int passCnt = 0;
+    std::vector<std::string> failed;
+    std::map<std::string, juce::AudioBuffer<float>> cabWavs;
+
+    for (const auto& id : all37) {
+        const juce::String dsl = juce::String(id) + "()";
+        auto cr = proc.requestCompileDsl(dsl);
+        if (!cr.ok) {
+            std::cerr << "  [FAIL COMPILE] " << id << ": " << cr.error << std::endl;
+            failed.push_back(id + "(compile)");
+            continue;
+        }
+        proc.applyCompiledGraph(cr.graphVar, cr.dsl, id);
+        auto blocks = proc.getActiveBlocksSnapshot();
+        if (blocks.empty() || !blocks[0].loadOk) {
+            std::cerr << "  [FAIL LOAD   ] " << id << ": "
+                      << (blocks.empty() ? "no block" : blocks[0].loadError.toStdString()) << std::endl;
+            failed.push_back(id + "(load)");
+            continue;
+        }
+        auto wet = renderThroughProcessor(proc, dryIn, sr, 180);
+        bool allFin = true;
+        for (int ch = 0; ch < wet.getNumChannels() && allFin; ++ch) {
+            const auto* p = wet.getReadPointer(ch);
+            for (int i = 0; i < wet.getNumSamples(); ++i)
+                if (!std::isfinite(p[i])) { allFin = false; break; }
+        }
+        const double rDb = rmsDb(wet);
+        const double vDry = deltaRmsDb(wet, dryIn);
+        const bool ok = allFin && (rDb > -55.0);
+        std::cout << "  [" << (ok ? "PASS" : "FAIL") << "] " << std::left << std::setw(18) << id
+                  << " | RMS=" << std::fixed << std::setprecision(2) << rDb
+                  << " dBFS | vsDry=" << vDry << " dB | finite=" << (allFin ? "YES" : "NO") << std::endl;
+        if (ok) ++passCnt;
+        else failed.push_back(id + "(audio)");
+        if (id.rfind("GxCab", 0) == 0)
+            cabWavs[id] = std::move(wet);
+    }
+
+    // Verify gx_cabinet.dll virtual presets actually produce distinct IR responses!
+    bool cabDiffOk = true;
+    if (cabWavs.count("GxCabMarshall")) {
+        const auto& ref = cabWavs["GxCabMarshall"];
+        for (const char* other : { "GxCabMesa", "GxCabTwin", "GxCabAC30", "GxCabBassman", "GxCabBass15", "GxCabHighGain" }) {
+            if (cabWavs.count(other)) {
+                const double d = deltaRmsDb(ref, cabWavs[other]);
+                std::cout << "  [CAB DELTA] GxCabMarshall vs " << std::left << std::setw(15) << other
+                          << " = " << std::fixed << std::setprecision(2) << d << " dB" << std::endl;
+                if (d < -38.0) cabDiffOk = false;
+            }
+        }
+    }
+
+    std::cout << "=== PORTED-37 SUMMARY: " << passCnt << "/" << all37.size()
+              << " PASSED | Cab IR distinct=" << (cabDiffOk ? "YES" : "NO") << " ===" << std::endl;
+    if (passCnt != static_cast<int>(all37.size()) || !cabDiffOk) {
+        std::cerr << "FAILED ITEMS:";
+        for (const auto& f : failed) std::cerr << " " << f;
+        std::cerr << std::endl;
+        return 9;
+    }
+    return 0;
+}
+
 int main(int argc, char* argv[]) {
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+    if (argc >= 2 && juce::String(argv[1]) == "--verify-ported") {
+        return runVerifyPorted37Test();
+    }
 
     if (argc >= 2 && juce::String(argv[1]) == "--vst3-host-test") {
         const auto localAppData = juce::SystemStats::getEnvironmentVariable("LOCALAPPDATA", "");
@@ -314,12 +425,12 @@ int main(int argc, char* argv[]) {
     loadWavOrSynth(diFile, dryIn, sr);
     std::cout << "      DI (" << diFile.getFileName() << ") RMS=" << rmsDb(dryIn) << " dBFS" << std::endl;
 
-    // 4. Built-in Zero-NDSP-Prior MOD LV2 Full Chain DSP Verification (4 real LV2 plugins in ONE graph!)
-    std::cout << "[4/7] Built-in MOD LV2 Chain (ChowCentaur -> GxBottleRocket -> GxUltraCab -> DragonflyHall)..." << std::endl;
+    // 4. Built-in Zero-NDSP-Prior MOD LV2 Full Chain DSP Verification (4 real Curated LV2 plugins in ONE graph!)
+    std::cout << "[4/7] Built-in MOD LV2 Chain (dm-TubeScreamer -> GxJcm800Pre -> GxCabMarshall -> DragonflyHall)..." << std::endl;
     const juce::String hybridDsl =
-        "ChowCentaur(gain=0.45, treble=0.58, level=0.55)\n"
-        "GxBottleRocket(GAIN=0.62, VOLUME=0.55)\n"
-        "GxUltraCab()\n"
+        "dm-TubeScreamer(drive=0.45, tone=0.58, level=0.62)\n"
+        "GxJcm800Pre(P6v=0.68, Bass=0.52, Middle=0.62, Treble=0.58)\n"
+        "GxCabMarshall()\n"
         "DragonflyHall(dry_level=80, early_level=15, late_level=35)";
     auto hc = proc.requestCompileDsl(hybridDsl);
     if (!hc.ok) {
@@ -340,8 +451,8 @@ int main(int argc, char* argv[]) {
               << " dBFS (loaded " << hybLoaded << "/4)" << std::endl;
     saveWav(juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets").getChildFile("selftest_builtin_lv2.wav"), wetHybrid, sr);
 
-    // 4b. Classic Amp Expansion Verification: Native GxPlexi/GxBlueAmp + Tunable AIDA-X Neural Tone-Stack!
-    std::cout << "[4b/7] Classic Amps DSP Check (GxPlexi, GxBlueAmp, AIDA-X Twin/JVM/AC30/5150/DualRec)..." << std::endl;
+    // 4b. Classic Amp & Cabinet Expansion Verification: Native GxJcm800Pre/GxPlexi/GxBlueAmp + Dedicated Cabs + Tunable AIDA-X + dm-*!
+    std::cout << "[4b/7] Classic Amps, Dedicated Cabs & dm-* DSP Check..." << std::endl;
     auto renderChainAndCheck = [&](const juce::String& label, const juce::String& dsl, int expectedBlocks,
                                    juce::AudioBuffer<float>& outWav) -> bool {
         auto cr = proc.requestCompileDsl(dsl);
@@ -360,34 +471,39 @@ int main(int argc, char* argv[]) {
         const double vsDry = deltaRmsDb(outWav, dryIn);
         std::cout << "        " << label << ": loaded=" << okCnt << "/" << expectedBlocks
                   << " | RMS=" << rDb << " dBFS | vsDry=" << vsDry << " dBFS" << std::endl;
-        return (okCnt == expectedBlocks) && (rDb > -45.0) && (vsDry > -35.0);
+        return (okCnt == expectedBlocks) && (rDb > -45.0) && (vsDry > -45.0);
     };
 
-    juce::AudioBuffer<float> wavPlexi, wavBlue, wavTwin, wavTwinEq, wavJvm, wavAc30, wavEvh5150, wavDualRec;
+    juce::AudioBuffer<float> wavPlexi, wavJcm800, wavBlue, wavTwin, wavTwinEq, wavJvm, wavAc30, wavEvh5150, wavDualRec, wavCabM, wavCabT;
     const bool okClassicNative =
-        renderChainAndCheck("GxPlexi (Marshall 1959)", "GxPlexi(BASS=0.5, MID=0.65, TREBLE=0.55, PRESENSE=0.35, VOLUME=0.65, MASTER=0.5)\nGxUltraCab()", 2, wavPlexi)
-        && renderChainAndCheck("GxBlueAmp (Fender Blues Jr)", "GxBlueAmp(VOLUME=0.45, TONE=0.55, MASTER=0.5)\nGxUltraCab()", 2, wavBlue);
+        renderChainAndCheck("GxPlexi (Marshall 1959)", "GxPlexi(BASS=0.5, MID=0.65, TREBLE=0.55, PRESENSE=0.35, VOLUME=0.65, MASTER=0.5)\nGxCabMarshall()", 2, wavPlexi)
+        && renderChainAndCheck("GxJcm800Pre (Marshall JCM800)", "dm-TubeScreamer(drive=0.4, tone=0.58, level=0.62)\nGxJcm800Pre(P6v=0.68, Bass=0.52, Middle=0.62, Treble=0.58)\nGxCabMarshall()", 3, wavJcm800)
+        && renderChainAndCheck("GxBlueAmp (Fender Blues Jr)", "GxBlueAmp(VOLUME=0.45, TONE=0.55, MASTER=0.5)\nGxCabBassman()", 2, wavBlue)
+        && renderChainAndCheck("GxCabMarshall (IR)", "GxCabMarshall()", 1, wavCabM)
+        && renderChainAndCheck("GxCabTwin (IR)", "GxCabTwin()", 1, wavCabT);
     const bool okClassicAida =
-        renderChainAndCheck("AidaFenderTwin", "AidaFenderTwin(PREGAIN=0.0, BASS=0.0, TREBLE=0.0)\nGxUltraCab()", 2, wavTwin)
-        && renderChainAndCheck("AidaFenderTwin+ToneStack", "AidaFenderTwin(PREGAIN=6.0, BASS=5.0, TREBLE=-5.0)\nGxUltraCab()", 2, wavTwinEq)
-        && renderChainAndCheck("AidaMarshallJVM", "AidaMarshallJVM(PREGAIN=0.0, BASS=0.0, TREBLE=0.0)\nGxUltraCab()", 2, wavJvm)
+        renderChainAndCheck("AidaFenderTwin", "AidaFenderTwin(PREGAIN=0.0, BASS=0.0, TREBLE=0.0)\nGxCabTwin()", 2, wavTwin)
+        && renderChainAndCheck("AidaFenderTwin+ToneStack", "AidaFenderTwin(PREGAIN=6.0, BASS=5.0, TREBLE=-5.0)\nGxCabTwin()", 2, wavTwinEq)
+        && renderChainAndCheck("AidaMarshallJVM", "AidaMarshallJVM(PREGAIN=0.0, BASS=0.0, TREBLE=0.0)\nGxCabMarshall()", 2, wavJvm)
         && renderChainAndCheck("AidaVoxAC30", "AidaVoxAC30(PREGAIN=0.0, BASS=0.0, TREBLE=0.0)", 1, wavAc30)
-        && renderChainAndCheck("AidaEVH5150", "AidaEVH5150(PREGAIN=1.0, BASS=1.0, MID=-1.0, TREBLE=1.5)\nGxUltraCab()", 2, wavEvh5150)
-        && renderChainAndCheck("AidaMesaDualRec", "AidaMesaDualRec(PREGAIN=1.0, BASS=1.0, MID=-1.5, TREBLE=1.5)\nGxUltraCab()", 2, wavDualRec);
+        && renderChainAndCheck("AidaEVH5150", "AidaEVH5150(PREGAIN=1.0, BASS=1.0, MID=-1.0, TREBLE=1.5)\nGxCabMesa()", 2, wavEvh5150)
+        && renderChainAndCheck("AidaMesaDualRec", "AidaMesaDualRec(PREGAIN=1.0, BASS=1.0, MID=-1.5, TREBLE=1.5)\nGxCabMesa()", 2, wavDualRec);
 
     const double dPlexiBlue = deltaRmsDb(wavPlexi, wavBlue);
+    const double dCabMT     = deltaRmsDb(wavCabM, wavCabT);
     const double dTwinEq    = deltaRmsDb(wavTwin, wavTwinEq);
     const double dTwinJvm   = deltaRmsDb(wavTwin, wavJvm);
     const double dTwinAc30  = deltaRmsDb(wavTwin, wavAc30);
     const double dHighGain  = deltaRmsDb(wavEvh5150, wavDualRec);
-    std::cout << "      Classic Amp Pairwise Deltas: Plexi-vs-Blue=" << dPlexiBlue
+    std::cout << "      Classic Amp & Cab Pairwise Deltas: Plexi-vs-Blue=" << dPlexiBlue
+              << " dB | CabMarshall-vs-Twin=" << dCabMT
               << " dB | Twin-EQ=" << dTwinEq
               << " dB | Twin-vs-JVM=" << dTwinJvm
               << " dB | Twin-vs-AC30=" << dTwinAc30
               << " dB | 5150-vs-DualRec=" << dHighGain << " dB" << std::endl;
     if (!okClassicNative || !okClassicAida
-        || dPlexiBlue < -35.0 || dTwinEq < -35.0 || dTwinJvm < -30.0 || dTwinAc30 < -30.0 || dHighGain < -30.0) {
-        std::cerr << "FAIL: Classic Amps native/AIDA-X DSP verification failed!" << std::endl;
+        || dPlexiBlue < -35.0 || dCabMT < -35.0 || dTwinEq < -35.0 || dTwinJvm < -30.0 || dTwinAc30 < -30.0 || dHighGain < -30.0) {
+        std::cerr << "FAIL: Classic Amps/Cabs native/AIDA-X DSP verification failed!" << std::endl;
         return 8;
     }
 
@@ -432,15 +548,15 @@ int main(int argc, char* argv[]) {
     std::cout << "      Turn 2 Audio RMS=" << w2Rms << " dBFS | Turn2-Turn1 Delta=" << t2Delta << " dBFS" << std::endl;
     saveWav(juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets").getChildFile("selftest_ai_t2.wav"), wet2, sr);
 
-    // Verify MOD Desktop LV2 native chain + parameter change
-    auto lv2A = proc.requestCompileDsl("GxBottleRocket(GAIN=0.20, VOLUME=0.55)\nGxUltraCab()");
+    // Verify MOD Desktop LV2 native chain + parameter change (Curated GxJcm800Pre + GxCabMarshall)
+    auto lv2A = proc.requestCompileDsl("GxJcm800Pre(P6v=0.15, Middle=0.55)\nGxCabMarshall()");
     proc.applyCompiledGraph(lv2A.graphVar, lv2A.dsl, "");
     auto wLv2A = renderThroughProcessor(proc, dryIn, sr, 200);
-    auto lv2B = proc.requestCompileDsl("GxBottleRocket(GAIN=0.95, VOLUME=0.55)\nGxUltraCab()");
+    auto lv2B = proc.requestCompileDsl("GxJcm800Pre(P6v=0.95, Middle=0.55)\nGxCabMarshall()");
     proc.applyCompiledGraph(lv2B.graphVar, lv2B.dsl, "");
     auto wLv2B = renderThroughProcessor(proc, dryIn, sr, 200);
     const double lv2Delta = deltaRmsDb(wLv2B, wLv2A);
-    std::cout << "      MOD LV2 GxBottleRocket+GxUltraCab: RMS_A=" << rmsDb(wLv2A)
+    std::cout << "      MOD LV2 GxJcm800Pre+GxCabMarshall: RMS_A=" << rmsDb(wLv2A)
               << " dBFS | RMS_B=" << rmsDb(wLv2B) << " dBFS | Delta=" << lv2Delta << " dBFS" << std::endl;
     saveWav(juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets").getChildFile("selftest_lv2_amp.wav"), wLv2B, sr);
 

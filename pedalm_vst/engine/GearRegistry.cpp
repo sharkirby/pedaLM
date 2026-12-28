@@ -91,20 +91,20 @@ struct FactoryPreset {
 // Fallback minimal built-in presets if bundled `factory_presets.json` is absent
 const FactoryPreset kFallbackFactoryPresets[] = {
     {
-        "Rock", "Tube Crunch Lead",
-        "ChowCentaur(gain=0.45, treble=0.58, level=0.55)\nGxBottleRocket(GAIN=0.62, VOLUME=0.55)\nGxUltraCab()\nDragonflyHall(dry_level=82, early_level=16, late_level=30)"
+        "Rock", "Marshall JCM800 Rock",
+        "dm-SD1(drive=0.35, tone=0.56, level=0.68)\nGxJcm800Pre(P6v=0.68, Bass=0.52, Middle=0.62, Treble=0.58)\nGxCabMarshall()\nDragonflyHall(dry_level=82, early_level=16, late_level=30)"
     },
     {
         "Metal", "Modern High Gain",
-        "abGate()\nCollisionDrive(DRIVE=0.35, LEVEL=-4.0)\nGxEpic(GAIN=0.72, VOLUME=0.50)\nGxUltraCab()"
+        "abGate()\nCollisionDrive(DRIVE=0.25, LEVEL=0.0)\nAidaMesaDualRec(PREGAIN=1.0, BASS=1.0, MID=-1.5, TREBLE=1.5)\nGxCabMesa()"
     },
     {
-        "Blues", "Vintage Tube Drive",
-        "ZamComp(thr=-18, rat=3.0)\nGxTubeDriver()\nGxHotBox(GAIN=0.48, VOLUME=0.55)\nGxUltraCab()\nDragonflyPlate(dry_level=84, early_level=24)"
+        "Blues", "TS9 Texas Blues",
+        "ZamComp(thr=-18, rat=2.5)\ndm-TubeScreamer(drive=0.45, tone=0.58, level=0.62)\nAidaFenderDeluxe(PREGAIN=2.5, BASS=1.0, MID=1.5, TREBLE=1.0, MASTER=5.0)\nGxCabBassman()\nDragonflyPlate(dry_level=84, early_level=20)"
     },
     {
-        "Clean", "Ambient Hall Clean",
-        "ZamComp(thr=-22, rat=2.5)\nGxSupersonic()\nGxUltraCab()\nTapChorusFlanger(Depth=35)\nBollieDelay(mix=28, feedback=36)\nDragonflyHall(dry_level=80, early_level=18, late_level=34)"
+        "Clean", "Fender Twin Ambient Clean",
+        "ZamComp(thr=-20, rat=2.2)\nAidaFenderTwin(PREGAIN=0.0, BASS=1.0, TREBLE=1.5, MASTER=6.0)\nGxCabTwin()\nTapChorusFlanger(Depth=30)\nBollieDelay(mix=26, feedback=34)\nDragonflyHall(dry_level=80, early_level=18, late_level=32)"
     },
 };
 
@@ -3033,7 +3033,7 @@ juce::File GearRegistry::runtimeKvCacheDir() {
 }
 
 std::string GearRegistry::computeKvCacheKey(const std::string& modelFileName, const std::string& sysPrompt) {
-    // Format version tag "v2_q8_fa" guarantees unified GPU+CPU Q8_0 + Flash-Attn binary compatibility
+    // Format version tag "v3_q8_fa_ctx32k" guarantees unified GPU+CPU Q8_0 + Flash-Attn + 32K ctx binary compatibility
     uint64_t h = 14695981039346656037ULL;
     auto mix = [&](const std::string& s) {
         for (unsigned char c : s) {
@@ -3043,7 +3043,7 @@ std::string GearRegistry::computeKvCacheKey(const std::string& modelFileName, co
         h ^= 0xFF;
         h *= 1099511628211ULL;
     };
-    mix("v2_q8_fa");
+    mix("v3_q8_fa_ctx32k");
     mix(modelFileName);
     mix(sysPrompt);
     std::ostringstream oss;

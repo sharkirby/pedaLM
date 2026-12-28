@@ -971,7 +971,7 @@ void LlamaBridge::load(bool forceRestart) {
             << L" --model \"" << ggufPath.getFullPathName().toWideCharPointer() << L"\""
             << L" --host 127.0.0.1"
             << L" --port " << port
-            << L" --ctx-size 24576"
+            << L" --ctx-size 32768"
             << L" --n-gpu-layers " << (useGpu ? 99 : 0)
             << L" --batch-size 1024"
             << L" --ubatch-size 512"

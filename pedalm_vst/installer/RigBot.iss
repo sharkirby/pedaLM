@@ -4,8 +4,8 @@
 ;   - RigBot VST3 Plugin  ({autocf}\VST3\RigBot.vst3)
 ;   - RigBot Standalone   ({app}\RigBot.exe — ASIO / WASAPI / DirectSound)
 ;   - Pluggable LV2 Gear Packs installed to user config dir ({userappdata}\PedaLM\lv2):
-;       * Curated Essentials Pack (57 iconic gears incl. 29 classic amps — Recommended)
-;       * Full MOD Desktop Pack   (All 103 Windows LV2 + AIDA-X Amp gears)
+;       * Curated Essentials Pack (61 iconic gears incl. 23 classic amps & 8 cabs — Recommended)
+;       * Full MOD Desktop Pack   (All 140 Windows LV2 + AIDA-X Amp gears — 0 Linux-only gaps)
 ;       * None                    (Bring your own VST3 plugins via Add new gear)
 ; Deduplicates the ~2.3 GB Resources/ payload ONCE inside the installer and on
 ; disk via `resources_root.txt`, saving ~2.3 GB on every machine!
@@ -68,10 +68,10 @@ RestartApplications=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Types]
-Name: "recommended"; Description: "Recommended (VST3 + Standalone + Curated Essentials — 57 Gears, 29 Classic Amps)"
-Name: "fullmod"; Description: "Full MOD Library (VST3 + Standalone + All 103 MOD + Classic Amp Gears)"
-Name: "vst3only"; Description: "VST3 Plugin Only + Curated Essentials (57 Gears)"
-Name: "standaloneonly"; Description: "Standalone App Only + Curated Essentials (57 Gears)"
+Name: "recommended"; Description: "Recommended (VST3 + Standalone + Curated Essentials — 61 Gears, 23 Classic Amps & 8 Cabs)"
+Name: "fullmod"; Description: "Full MOD Library (VST3 + Standalone + All 140 MOD + Classic Amp & Cab Gears)"
+Name: "vst3only"; Description: "VST3 Plugin Only + Curated Essentials (61 Gears)"
+Name: "standaloneonly"; Description: "Standalone App Only + Curated Essentials (61 Gears)"
 Name: "byog"; Description: "Bring Your Own Gear (No Built-in LV2 — Use Own VST3 Plugins)"
 Name: "custom"; Description: "Custom Installation"; Flags: iscustom
 
@@ -80,8 +80,8 @@ Name: "core"; Description: "RigBot AI Tone Engine & Model Weights (Required)"; T
 Name: "vst3"; Description: "RigBot VST3 Plugin (64-bit, for Cubase / Reaper / FL / Ableton)"; Types: recommended fullmod vst3only byog
 Name: "standalone"; Description: "RigBot Standalone Desktop App (ASIO / WASAPI)"; Types: recommended fullmod standaloneonly byog
 Name: "gearpack"; Description: "Pluggable LV2 Gear Library (Installed to %APPDATA%\PedaLM\lv2)"; Types: recommended fullmod vst3only standaloneonly byog custom; Flags: fixed
-Name: "gearpack\curated"; Description: "Curated Essentials Pack — 57 Iconic Hardware Clones & Classic Amps (Recommended)"; Types: recommended vst3only standaloneonly; Flags: exclusive
-Name: "gearpack\full"; Description: "Full MOD Desktop Pack — All 103 Built-in Effects & Classic Amps"; Types: fullmod; Flags: exclusive
+Name: "gearpack\curated"; Description: "Curated Essentials Pack — 61 Iconic Pedals, Classic Amps & 8 Cabinets (Recommended)"; Types: recommended vst3only standaloneonly; Flags: exclusive
+Name: "gearpack\full"; Description: "Full MOD Desktop Pack — All 140 Built-in Effects, Amps & Cabinets"; Types: fullmod; Flags: exclusive
 Name: "gearpack\none"; Description: "No Built-in LV2 Gear — Bring Your Own VST3 Plugins Only"; Types: byog; Flags: exclusive
 
 [Tasks]

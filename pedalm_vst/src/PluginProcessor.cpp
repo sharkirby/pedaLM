@@ -1105,7 +1105,14 @@ static juce::String makeFxPoolKey(const juce::DynamicObject* obj) {
     if (fmt == "lv2") {
         const auto uri = obj->getProperty("lv2_uri").toString();
         const auto asset = obj->getProperty("lv2_asset_path").toString().toLowerCase();
-        return asset.isNotEmpty() ? ("lv2::" + uri + "::" + asset) : ("lv2::" + uri);
+        if (asset.isNotEmpty())
+            return "lv2::" + uri + "::" + asset;
+        if (auto* fp = obj->getProperty("fixed_params").getArray(); fp != nullptr && !fp->isEmpty()) {
+            const auto plug = obj->getProperty("plugin").toString().toLowerCase();
+            if (plug.isNotEmpty())
+                return "lv2::" + uri + "::" + plug;
+        }
+        return "lv2::" + uri;
     }
     return fmt + "::" + obj->getProperty("file").toString().toLowerCase();
 }

@@ -327,8 +327,11 @@ def test_t04_kv_cache_refresh_after_gear_change(eng: NativeEngineSession) -> str
     expected_hw = {
         "ChowCentaur": "Klon Centaur",
         "SchrammelOJD": "Fulltone OCD",
-        "GxSupersonic": "Rickenbacker M-16 Supersonic",
-        "GxHotBox": "Matchless Hot Box",
+        "dm-TubeScreamer": "Ibanez TS9 Screamer",
+        "dm-Rat": "ProCo RAT",
+        "dm-SpaceEcho": "Roland RE-201 Space Echo",
+        "GxJcm800Pre": "Marshall JCM800 2203",
+        "GxCabMarshall": "Marshall 1960A 4x12",
         "MetalTone": "Boss MT-2 Metal Zone",
         "GxPlexi": "Marshall 1959 Super Lead",
         "GxBlueAmp": "Fender Blues Junior",

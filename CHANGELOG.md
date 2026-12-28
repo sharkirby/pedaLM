@@ -3,6 +3,30 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.2.0-alpha.10] - 2026-12-29
+
+### Added
+- **Full Windows Port of All 37 Former `linux_only` LV2 Gears (140 / 140 Full Cross-Platform Parity, 0 Gaps)**:
+  - **22 Official Pre-Built Win64 LV2s** integrated into `local_assets/extra_lv2_win64/`:
+    - **10 `davemollen/dm-*` Iconic Pedals** (`Ibanez TS9 Screamer`, `Boss DS-1`, `Boss SD-1`, `ProCo RAT`, `Marshall Shredmaster`, `Gated Bias Fuzz`, `Analog Octaver`, `Granular Pitch Delay`, `Roland RE-201 Space Echo`, `Reverse Mod Reverb` — with full MODGUI hardware artwork).
+    - **10 `brummer10/GxPlugins.lv2` Drives & Fuzzes** (`Silicon Fuzz Face`, `AnalogMan Sun Face`, `Maestro FZ-1B/1S`, `Lovepedal Eternity`, `Shaka Tube`, `ValveCaster`, `Club/Liquid Drive`, `Soft Tube Dist`).
+    - **2 `zamaudio/zam-plugins` 4.5** (`ZamTube`, `ZamEQ2`).
+  - **9 Cross-Compiled Headless Win64 Guitarix Core LV2 `.dll`s (15 Cards, Zero External Runtime Deps — `KERNEL32.dll` & `msvcrt.dll` only)**:
+    - `gx_cabinet.lv2` unlocking **all 7 dedicated classic cabinets** (`Marshall 1960A 4x12`, `Mesa Rectifier 4x12`, `Fender Twin 2x12`, `Vox AC30 2x12`, `Fender Bassman 4x10`, `Bass 1x15`, `Modern 4x12`), expanding Windows cabinets from 1 to **8**.
+    - **6 Guitarix Core Amps** (`Marshall JCM800 2203`, `Mesa Studio Preamp`, `Alembic F-2B`, `Fender Tweed Champ`, `Modern Metal Amp`, `Multi-Channel Tube Amp`) + `5-Band Distortion` & `Treble/Bass Booster`.
+- **Rebalanced Curated Essentials Pack (`61 Iconic Gears` across `37 .lv2` bundles + `19` Tunable AIDA-X Amps)**:
+  - Promoted newly ported legends into Curated: `Marshall JCM800 2203`, all 7 dedicated `GxCab*` cabinets, `Ibanez TS9 Screamer`, `Boss SD-1`, `Boss DS-1`, `ProCo RAT`, `Marshall Shredmaster`, `Silicon Fuzz Face`, `Analog Octaver`, `Roland RE-201 Space Echo`, and `Reverse Mod Reverb`.
+  - Moved 13 niche/redundant legacy gears out of Curated into the Extended Full Pack (`Rickenbacker M-16`, `Vox MkII Conqueror`, `Vox Venue Bass 100`, `H&K Cream Machine`, `Class-A Valve Amp`, `Mesa Bottle Rocket`, `Matchless Hot Box`, `BK 911 Tube Driver`, `Boss SD-2 Lead`, `Univox Super-Fuzz`, `Vemuram Jan Ray`, `Marshall Guv'nor`, `Boss SG-1 Slow Gear`).
+  - Upgraded factory presets to showcase JCM800, 8 dedicated cabinets, TS9, RAT, Fuzz Face, RE-201 Space Echo, and Ampeg SVT 1x15.
+
+### Fixed
+- **`gx_cabinet.dll` `c_model` Floating-Point Truncation & Virtual-Preset Pool Isolation (`PluginProcessor.cpp`, `gxcabinet.cpp`)**:
+  - Fixed upstream `static_cast<uint32_t>(c_model_)` truncation in `gxcabinet.cpp` (which rounded `7.99999` down to `7`, collapsing Marshall→Bassman, Mesa→Bass15, and Twin→HighGain) using `std::lround(c_model_)` and fixed `val_changed()` comparison typo.
+  - Isolated `instancePool` keys in `PluginProcessor.cpp` (`makeFxPoolKey`) per virtual preset (`lv2::<uri>::<plugin>`) so switching between different `GxCab*` cabinets is instantaneous and collision-free.
+
+- **Full-140 Context Headroom (`LlamaBridge.cpp`, `GearRegistry.cpp`)**:
+  - Raised `llama-server` `--ctx-size` from `24576` to `32768` (with Q8_0 Flash-Attn KV-Cache, bumped cache tag `v3_q8_fa_ctx32k`) so all 140 built-in gears (~24.9k shared-prefix tokens) plus user-imported VST3s and multi-turn conversations run cleanly without `exceed_context_size_error`.
+
 ## [0.2.0-alpha.9] - 2026-12-29
 
 ### Improved

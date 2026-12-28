@@ -1,121 +1,170 @@
 [
   {
     "category": "Clean",
-    "name": "Crystal Studio Clean",
-    "dsl": "ZamComp(att=8.092, rel=40.92, kn=0.64, rat=2, thr=-14, mak=2.4, slew=12.92)\nGxSupersonic(GAIN=0.08, BASS=0.44, TREBLE=0.54, VOLUME=0.28)\nGxUltraCab(GAIN=0.44, MIDS=0.47, PUNCH=0.41, RESONANCE=0.4, SIZE=0.34, TOP=0.54)\nDragonflyRoom(dry_level=86, early_level=10, late_level=18, size=10.5)",
-    "astra_score": 8.5,
+    "name": "Fender '68 Twin Clean",
+    "dsl": "ZamComp(att=8, rel=42, rat=2.0, thr=-15, mak=2.0)\nAidaFenderTwin(PREGAIN=0, BASS=1.0, MID=-0.5, TREBLE=1.5, PRESENCE=1.0, MASTER=6.0)\nGxCabTwin(CLevel=1.1, CBass=0.5, CTreble=1.0)\nDragonflyPlate(dry_level=86, early_level=12, decay=1.0)",
+    "astra_score": 9.0,
     "factory": true
   },
   {
     "category": "Clean",
-    "name": "80s Chorus Clean",
-    "dsl": "GxSupersonic()\nGxUltraCab()\nCsChorus1(delay=2.4, mod_freq_1=0.8, mod_amp_1=0.8, mod_freq_2=2.4, mod_amp_2=0.245)\nTapStereoEcho(lfeedback=33.333, lecholevel=-8.75, recholevel=-8.75, dryLevel=-0.75)\nRoomy(time=0.402, damping=0.411, dry_wet=0.295)",
-    "astra_score": 8.5,
+    "name": "Vox AC30 British Chime",
+    "dsl": "AidaVoxAC30(PREGAIN=1.5, BASS=0.5, MID=1.0, TREBLE=2.0, PRESENCE=1.5, MASTER=0.0)\nTapChorusFlanger(Depth=24)\nDragonflyPlate(dry_level=86, early_level=12, decay=0.95)",
+    "astra_score": 8.9,
+    "factory": true
+  },
+  {
+    "category": "Clean",
+    "name": "Boutique Klon Clean",
+    "dsl": "ZamComp(att=8, rel=42, rat=2.2, thr=-16, mak=2.5)\nChowCentaur(gain=0.22, treble=0.56, level=0.54)\nAidaFenderPrinceton(PREGAIN=1.0, BASS=0.5, MID=0.5, TREBLE=1.0, MASTER=12.0)\nGxCabTwin(CLevel=1.1, CBass=0.0, CTreble=0.5)\nDragonflyPlate(dry_level=88, early_level=10, decay=0.80)",
+    "astra_score": 8.9,
+    "factory": true
+  },
+  {
+    "category": "Clean",
+    "name": "Warm Jazz Polytone",
+    "dsl": "ZamComp(att=12, rel=60, rat=2.0, thr=-18, mak=2.0)\nAidaPolytoneJazz(PREGAIN=0.0, BASS=1.5, MID=1.0, TREBLE=-2.0, PRESENCE=-1.0, MASTER=1.0)\nGxCabTwin(CLevel=1.1, CBass=1.0, CTreble=-1.5)\nDragonflyRoom(dry_level=88, early_level=10, late_level=14, size=11.0)",
+    "astra_score": 8.8,
     "factory": true
   },
   {
     "category": "Funk",
     "name": "Snappy Funk Strat",
-    "dsl": "ZamComp(att=8.092, rel=40.92, kn=0.64, rat=2, thr=-14, mak=2.4, slew=12.92)\nGxSupersonic(GAIN=0.08, BASS=0.44, TREBLE=0.54, VOLUME=0.28)\nGxUltraCab(GAIN=0.44, MIDS=0.47, PUNCH=0.41, RESONANCE=0.4, SIZE=0.33, TOP=0.54)",
-    "astra_score": 8.5,
+    "dsl": "ZamComp(att=6, rel=38, kn=0.5, rat=3.2, thr=-16, mak=3.0)\nAidaFenderTwin(PREGAIN=-1.0, BASS=-0.5, MID=0.5, TREBLE=2.0, PRESENCE=1.5, MASTER=6.0)\nGxCabTwin(CLevel=1.1, CBass=-0.5, CTreble=1.5)\nDragonflyRoom(dry_level=90, early_level=8, late_level=10, size=9.0)",
+    "astra_score": 8.8,
     "factory": true
   },
   {
     "category": "Funk",
-    "name": "Auto-Wah Funk Groove",
-    "dsl": "ZamComp(att=8.092, rel=40.92, kn=0.64, rat=2, thr=-14, mak=2.4, slew=12.92)\nAutoWah(decay=0.441, freq=0.44, mix=0.44, range=0.44, drive=0)\nGxSupersonic(GAIN=0.08, BASS=0.48, TREBLE=0.54, VOLUME=0.28)",
-    "astra_score": 8.5,
+    "name": "Mu-Tron Auto-Wah Funk",
+    "dsl": "ZamComp(att=8, rel=40, rat=2.5, thr=-16, mak=2.5)\nGxQuack()\nAidaFenderDeluxe(PREGAIN=0.0, BASS=0.5, MID=1.0, TREBLE=1.5, MASTER=5.0)\nGxCabBassman(CLevel=1.1, CBass=0.0, CTreble=1.0)",
+    "astra_score": 8.7,
     "factory": true
   },
   {
     "category": "Funk",
     "name": "70s Phaser Funk",
-    "dsl": "TapTubewarmth(drive=4.142, blend=7.6)\nCsChorus1(delay=2.4, mod_freq_1=0.8, mod_amp_1=1.4, mod_freq_2=2.4, mod_amp_2=1.2)\nDragonflyPlate(dry_level=87.414, early_level=15.688, decay=0.441)",
-    "astra_score": 8.5,
+    "dsl": "ZamComp(att=8, rel=42, rat=2.5, thr=-16, mak=2.0)\nCapsPhaserII()\nAidaFenderTwin(PREGAIN=0.5, BASS=0.0, MID=1.0, TREBLE=1.5, MASTER=6.0)\nGxCabTwin(CLevel=1.1, CBass=0.0, CTreble=1.0)\nDragonflyPlate(dry_level=88, early_level=12, decay=0.65)",
+    "astra_score": 8.7,
     "factory": true
   },
   {
     "category": "Blues",
-    "name": "Edge of Breakup",
-    "dsl": "GxSupersonic(BASS=0.44, TREBLE=0.54, VOLUME=0.28)\nGxUltraCab(GAIN=0.48, MIDS=0.47, PUNCH=0.41, RESONANCE=0.4, SIZE=0.52, TOP=0.54)\nDragonflyPlate(dry_level=86, early_level=12, decay=0.85)",
-    "astra_score": 8.5,
+    "name": "TS9 Texas Blues",
+    "dsl": "dm-TubeScreamer(drive=0.45, tone=0.58, level=0.62)\nAidaFenderDeluxe(PREGAIN=2.5, BASS=1.0, MID=1.5, TREBLE=1.0, MASTER=5.0)\nGxCabBassman(CLevel=1.1, CBass=0.5, CTreble=0.5)\nDragonflyRoom(dry_level=86, early_level=10, late_level=16, size=11.0)",
+    "astra_score": 9.1,
     "factory": true
   },
   {
     "category": "Blues",
-    "name": "Texas Blues Drive",
-    "dsl": "GxSupersonic(BASS=0.26, TREBLE=0.85, VOLUME=0.55)\nGxUltraCab(GAIN=0.45, MIDS=0.3, PUNCH=0.4, RESONANCE=0.4, SIZE=0.54)\nDragonflyPlate(dry_level=86, early_level=6, decay=0.9)\nDragonflyRoom(dry_level=86, early_level=10, late_level=16, size=10.0)",
-    "astra_score": 8.5,
+    "name": "Fender Blues Deluxe Crunch",
+    "dsl": "ChowCentaur(gain=0.28, treble=0.55, level=0.52)\nAidaFenderDeluxe(PREGAIN=3.0, BASS=1.0, MID=1.5, TREBLE=1.0, MASTER=5.0)\nGxCabBassman(CLevel=1.1, CBass=0.5, CTreble=0.5)\nDragonflyRoom(dry_level=86, early_level=10, late_level=16, size=11.0)",
+    "astra_score": 8.8,
     "factory": true
   },
   {
     "category": "Blues",
-    "name": "Smoky Blues Lead",
-    "dsl": "GxSupersonic(BASS=0.26, TREBLE=0.85, VOLUME=0.55)\nGxUltraCab(GAIN=0.45, MIDS=0.3, TOP=0.64)\nTapStereoEcho()\nDragonflyHall(dry_level=86, early_level=6, late_level=8, size=25.9, decay=0.9)",
-    "astra_score": 7.5,
+    "name": "Dumble ODS Blues Fusion",
+    "dsl": "AidaDumbleODS(PREGAIN=1.5, BASS=0.5, MID=2.0, TREBLE=0.5, PRESENCE=1.0, MASTER=2.0)\nGxCabTwin(CLevel=1.1, CBass=0.5, CTreble=0.0)\nBollieDelay(mix=22, feedback=30)\nDragonflyHall(dry_level=84, early_level=10, late_level=20, size=24.0, decay=1.3)",
+    "astra_score": 8.9,
+    "factory": true
+  },
+  {
+    "category": "Blues",
+    "name": "Edge of Breakup Tweed",
+    "dsl": "GxBlueAmp(VOLUME=0.52, TONE=0.56, MASTER=0.55)\nGxCabBassman(CLevel=1.1, CBass=0.5, CTreble=0.5)\nDragonflyPlate(dry_level=86, early_level=12, decay=0.85)",
+    "astra_score": 8.7,
     "factory": true
   },
   {
     "category": "Rock",
-    "name": "Classic British Crunch",
-    "dsl": "CollisionDrive(BRIGHT=0.42, GATE=-66, ATTACK=1, DRIVE=0.42, LEVEL=2.8)\nGxSupersonic(GAIN=0.62, BASS=0.26, TREBLE=0.54, VOLUME=0.28)\nDragonflyRoom(dry_level=86, early_level=6, late_level=8, size=9.9)",
+    "name": "Marshall JCM800 80s Rock",
+    "dsl": "dm-SD1(drive=0.35, tone=0.56, level=0.68)\nGxJcm800Pre(P6v=0.68, Bass=0.52, Middle=0.62, Treble=0.58)\nGxCabMarshall(CLevel=1.1, CBass=0.5, CTreble=0.5)\nDragonflyRoom(dry_level=86, early_level=10, late_level=14, size=11.0)",
+    "astra_score": 9.2,
+    "factory": true
+  },
+  {
+    "category": "Rock",
+    "name": "Marshall 1959 Plexi Rock",
+    "dsl": "GxPlexi(BASS=0.48, MID=0.64, TREBLE=0.58, PRESENSE=0.35, VOLUME=0.68, MASTER=0.52)\nGxCabMarshall(CLevel=1.1, CBass=0.5, CTreble=0.5)\nDragonflyRoom(dry_level=86, early_level=10, late_level=14, size=10.5)",
     "astra_score": 9.0,
+    "factory": true
+  },
+  {
+    "category": "Rock",
+    "name": "ProCo RAT 90s Alt Rock",
+    "dsl": "dm-Rat(distortion=0.58, filter=0.42, volume=0.62)\nAidaMarshallJMP(PREGAIN=1.5, BASS=0.5, MID=1.0, TREBLE=0.5, MASTER=0.0)\nGxCabMarshall(CLevel=1.1, CBass=0.5, CTreble=0.0)\nDragonflyRoom(dry_level=86, early_level=8, late_level=14, size=10.5)",
+    "astra_score": 9.0,
+    "factory": true
+  },
+  {
+    "category": "Rock",
+    "name": "Orange Rockerverb Grunge",
+    "dsl": "AidaOrangeRockerverb(PREGAIN=2.5, BASS=1.5, MID=1.0, TREBLE=0.5, PRESENCE=1.0, MASTER=-1.0)\nGxCabMarshall(CLevel=1.1, CBass=1.0, CTreble=0.0)\nDragonflyRoom(dry_level=86, early_level=8, late_level=12, size=10.0)",
+    "astra_score": 8.8,
     "factory": true
   },
   {
     "category": "Rock",
     "name": "Arena Rock Lead",
-    "dsl": "CollisionDrive(BRIGHT=0.54, GATE=-70, ATTACK=1, DRIVE=0.44, LEVEL=2.8)\nGxSupersonic(GAIN=0.48, BASS=0.54, TREBLE=0.54, VOLUME=0.28)\nTapStereoEcho(ldelay=160, lfeedback=33.333, rhaasdelay=160, lecholevel=-10.8, recholevel=-10.8, dryLevel=-0.75)\nDragonflyHall(dry_level=88.8, early_level=10.24, late_level=15.684, size=25.2, decay=0.95)",
-    "astra_score": 8.5,
-    "factory": true
-  },
-  {
-    "category": "Rock",
-    "name": "90s Grunge Crunch",
-    "dsl": "CollisionDrive(BRIGHT=0.44, GATE=-64.3, ATTACK=1, DRIVE=0.44, LEVEL=2.8)\nGxSupersonic(GAIN=0.16, BASS=0.44, TREBLE=0.54, VOLUME=0.28)\nGxUltraCab(GAIN=0.44, MIDS=0.47, PUNCH=0.41, RESONANCE=0.4, SIZE=0.334, TOP=0.54)",
+    "dsl": "dm-TubeScreamer(drive=0.30, tone=0.60, level=0.65)\nAidaSoldanoSLO(PREGAIN=1.5, BASS=0.5, MID=1.5, TREBLE=1.0, PRESENCE=1.5, MASTER=0.0)\nGxCabMarshall(CLevel=1.1, CBass=0.5, CTreble=0.5)\nTapStereoEcho(ldelay=160, lfeedback=32, rhaasdelay=160, lecholevel=-10.5, recholevel=-10.5, dryLevel=-0.75)\nDragonflyHall(dry_level=86, early_level=10, late_level=18, size=24.0, decay=1.2)",
     "astra_score": 9.0,
     "factory": true
   },
   {
     "category": "Rock",
-    "name": "Indie Jangle Drive",
-    "dsl": "GxSupersonic(BASS=0.26, TREBLE=0.85, VOLUME=0.55)\nGxUltraCab(GAIN=0.45, MIDS=0.3, TOP=0.64)\nTapChorusFlanger()\nDragonflyPlate(dry_level=86, early_level=6, decay=0.9)",
-    "astra_score": 8.0,
+    "name": "Indie Jangle AC30",
+    "dsl": "SchrammelOJD(drive=0.32, tone=0.58, volume=0.55)\nAidaVoxAC30(PREGAIN=2.0, BASS=0.0, MID=1.0, TREBLE=1.5, PRESENCE=1.0, MASTER=0.0)\nTapChorusFlanger(Depth=22)\nDragonflyPlate(dry_level=86, early_level=10, decay=0.95)",
+    "astra_score": 8.7,
     "factory": true
   },
   {
     "category": "Metal",
-    "name": "Tight Modern Chug",
-    "dsl": "abGate(threshold=-48, attack=40.1)\nCollisionDrive(BRIGHT=0.54, GATE=-70, ATTACK=1, DRIVE=0.54, LEVEL=-8.6)\nMetalTone(DIST=0.82, LEVEL=0.44, LOW=0.54, MIDDLE=0.4, MIDFREQ=0.4, HIGH=0.4)\nGxUltraCab(GAIN=0.45, MIDS=0.45, PUNCH=0.4, RESONANCE=0.4, SIZE=0.54, TOP=0.54)",
-    "astra_score": 8.5,
+    "name": "Mesa Dual Rectifier Metal",
+    "dsl": "abGate(threshold=-46, attack=35)\nCollisionDrive(BRIGHT=0.55, GATE=-68, ATTACK=1, DRIVE=0.22, LEVEL=0.0)\nAidaMesaDualRec(PREGAIN=1.0, BASS=1.0, MID=-1.5, TREBLE=1.5, PRESENCE=2.0, DEPTH=1.0, MASTER=0.0)\nGxCabMesa(CLevel=1.1, CBass=0.5, CTreble=1.0)",
+    "astra_score": 9.2,
     "factory": true
   },
   {
     "category": "Metal",
-    "name": "High-Gain Shred Lead",
-    "dsl": "abGate(threshold=-48, attack=30.01, hold=0.4, gaterange=-84.4)\nCollisionDrive(BRIGHT=0.54, GATE=-64.2, ATTACK=1, DRIVE=0.34, LEVEL=-7.6)\nGxSupersonic(GAIN=0.28, BASS=0.54, TREBLE=0.54, VOLUME=0.28)\nGxUltraCab(GAIN=0.46, MIDS=0.44, PUNCH=0.48, RESONANCE=0.4, SIZE=0.54, TOP=0.54)\nTapStereoEcho(ldelay=160, lfeedback=35.914, rhaasdelay=160, lecholevel=-10.88, recholevel=-10.88, dryLevel=-0.75)",
-    "astra_score": 8.5,
+    "name": "Peavey 6505+ / 5150 Metal",
+    "dsl": "abGate(threshold=-46, attack=35)\nCollisionDrive(BRIGHT=0.55, GATE=-68, ATTACK=1, DRIVE=0.20, LEVEL=0.0)\nAidaEVH5150(PREGAIN=1.0, BASS=1.0, MID=-1.0, TREBLE=1.5, PRESENCE=1.5, DEPTH=1.0, MASTER=0.0)\nGxCabMesa(CLevel=1.1, CBass=0.5, CTreble=0.5)",
+    "astra_score": 9.1,
     "factory": true
   },
   {
     "category": "Metal",
-    "name": "Old-School Thrash",
-    "dsl": "CollisionDrive(BRIGHT=0.48, GATE=-70, ATTACK=1, DRIVE=0.28, LEVEL=2.8)\nGxSupersonic(GAIN=0.08, BASS=0.26, TREBLE=0.54, VOLUME=0.28)\nGxUltraCab(GAIN=0.45, MIDS=0.47, PUNCH=0.41, RESONANCE=0.4, SIZE=0.34, TOP=0.54)",
-    "astra_score": 8.5,
+    "name": "Mark IIC+ Thrash Lead",
+    "dsl": "abGate(threshold=-46, attack=32)\ndm-TubeScreamer(drive=0.22, tone=0.62, level=0.70)\nAidaMesaMarkIIC(PREGAIN=1.0, BASS=0.5, MID=-1.0, TREBLE=1.5, PRESENCE=1.5, MASTER=0.0)\nGxCabMesa(CLevel=1.1, CBass=0.5, CTreble=1.0)\nBollieDelay(mix=18, feedback=26)",
+    "astra_score": 9.0,
     "factory": true
   },
   {
     "category": "Metal",
     "name": "Modern Djent Tight",
-    "dsl": "abGate(threshold=-48, attack=40.1)\nCollisionDrive(BRIGHT=0.54, GATE=-70, ATTACK=1, DRIVE=0.54)\nGxTubeDriver(DRIVE=0.44, TONE=0.54, VOLUME=0.32)\nGxUltraCab(GAIN=0.48, MIDS=0.43, PUNCH=0.41, RESONANCE=0.4, SIZE=0.34, TOP=0.54)",
+    "dsl": "abGate(threshold=-46, attack=35)\nCollisionDrive(BRIGHT=0.62, GATE=-68, ATTACK=1, DRIVE=0.18, LEVEL=1.5)\nAidaMarshallJVM(PREGAIN=1.5, BASS=0.0, MID=0.5, TREBLE=1.5, PRESENCE=2.0, MASTER=0.0)\nGxCabHighGain(CLevel=1.1, CBass=0.0, CTreble=1.0)",
+    "astra_score": 9.0,
+    "factory": true
+  },
+  {
+    "category": "Metal",
+    "name": "Tight Modern Chug",
+    "dsl": "abGate(threshold=-48, attack=40)\nCollisionDrive(BRIGHT=0.54, GATE=-70, ATTACK=1, DRIVE=0.54, LEVEL=-8.6)\nMetalTone(DIST=0.82, LEVEL=0.44, LOW=0.54, MIDDLE=0.4, MIDFREQ=0.4, HIGH=0.4)\nGxUltraCab(GAIN=0.45, MIDS=0.45, PUNCH=0.4, RESONANCE=0.4, SIZE=0.54, TOP=0.54)",
+    "astra_score": 8.6,
+    "factory": true
+  },
+  {
+    "category": "Fuzz",
+    "name": "Silicon Fuzz Face Hendrix",
+    "dsl": "GxAxisFace()\nGxPlexi(BASS=0.50, MID=0.60, TREBLE=0.55, VOLUME=0.52, MASTER=0.50)\nGxCabMarshall(CLevel=1.1, CBass=0.5, CTreble=0.5)\nDragonflyRoom(dry_level=86, early_level=10, late_level=16, size=11.0)",
     "astra_score": 9.0,
     "factory": true
   },
   {
     "category": "Fuzz",
-    "name": "Wall of Fuzz",
-    "dsl": "GxSupersonic(GAIN=0.262, BASS=0.44, TREBLE=0.54, VOLUME=0.28)\nGxUltraCab(GAIN=0.44, MIDS=0.47, PUNCH=0.41, RESONANCE=0.4, SIZE=0.34, TOP=0.54)\nTapStereoEcho(ldelay=160.018, lfeedback=41.745, rhaasdelay=160.018, lecholevel=-10.858, recholevel=-10.858, dryLevel=-0.77)\nDragonflyRoom(dry_level=85, early_level=10, late_level=18, size=11.0)",
-    "astra_score": 7.5,
+    "name": "Big Muff Wall of Fuzz",
+    "dsl": "OpenBigMuff()\nAidaHiwattDR504(PREGAIN=0.5, BASS=1.0, MID=1.0, TREBLE=1.0, MASTER=0.0)\nGxCabMarshall(CLevel=1.1, CBass=1.0, CTreble=0.5)\ndm-SpaceEcho(feedback=35)\nDragonflyRoom(dry_level=85, early_level=10, late_level=18, size=12.0)",
+    "astra_score": 9.0,
     "factory": true
   },
   {
@@ -127,23 +176,44 @@
   },
   {
     "category": "Ambient",
-    "name": "Shoegaze Dream Wash",
-    "dsl": "GxSuperFuzz()\nCsChorus1(delay=2.4, mod_freq_1=0.8, mod_amp_1=1.2, mod_freq_2=2.4, mod_amp_2=0.24)\nMVerb(predelay=41.166, gain=82.3, size=88, decay=41.228, bandwidth=44, damping=40.2, earlymix=26.5, mix=28.1)\nRoomy(time=0.402, damping=0.44, dry_wet=0.295)",
-    "astra_score": 7.5,
+    "name": "RE-201 Space Echo Shoegaze",
+    "dsl": "AidaFenderTwin(PREGAIN=0.5, BASS=0.5, MID=0.0, TREBLE=1.5, MASTER=6.0)\nGxCabTwin(CLevel=1.1, CBass=0.0, CTreble=1.0)\ndm-SpaceEcho(feedback=48)\ndm-Reverb()",
+    "astra_score": 9.1,
     "factory": true
   },
   {
     "category": "Ambient",
-    "name": "Noir Tremolo Clean",
-    "dsl": "GxSupersonic(GAIN=0.08, BASS=0.284, TREBLE=0.44, VOLUME=0.28)\nCsChorus1(delay=2.4, mod_freq_1=0.8, mod_amp_1=0.8, mod_freq_2=2.4, mod_amp_2=1.247)\nRoomy(time=0.402, damping=0.402, dry_wet=0.206)\nMVerb(decay=37.918, earlymix=15.688, gain=82.2, size=88, bandwidth=44)",
-    "astra_score": 8.5,
+    "name": "Shimmer Cloud Clean",
+    "dsl": "ZamComp(att=10, rel=50, rat=2.5, thr=-18, mak=3)\nAidaFenderTwin(PREGAIN=0.0, BASS=0.5, TREBLE=1.5, MASTER=6.0)\nGxCabTwin(CLevel=1.1, CBass=0.0, CTreble=1.0)\nTapChorusFlanger(Depth=28)\nModulay(time=380, repeats=38, mix=26)\nShiroverb(shimmer=42, decay=3.6, mix=36)",
+    "astra_score": 8.9,
+    "factory": true
+  },
+  {
+    "category": "Ambient",
+    "name": "Vintage Tremolo Tape Echo",
+    "dsl": "AidaFenderPrinceton(PREGAIN=1.0, BASS=0.5, TREBLE=1.0, MASTER=12.0)\nGxCabTwin(CLevel=1.1, CBass=0.0, CTreble=0.5)\nTapTremolo()\ndm-SpaceEcho(feedback=38)\nDragonflyPlate(dry_level=82, early_level=14, decay=1.4)",
+    "astra_score": 8.8,
+    "factory": true
+  },
+  {
+    "category": "Ambient",
+    "name": "Granular Microcosm Wash",
+    "dsl": "AidaMatchlessDC30(PREGAIN=0.5, BASS=0.5, TREBLE=1.0, MASTER=0.0)\ndm-GrainDelay()\ndm-Reverb()",
+    "astra_score": 8.8,
+    "factory": true
+  },
+  {
+    "category": "Ambient",
+    "name": "Slow Gear Violin Swell",
+    "dsl": "GxSlowGear(RISE=0.45, THRESH=0.22)\nGxHotBox(GAIN=0.26, VOLUME=0.45)\nGxUltraCab(GAIN=0.45, MIDS=0.48, SIZE=0.46, TOP=0.54)\nBollieDelay(mix=30, feedback=40)\nDragonflyHall(dry_level=78, early_level=16, late_level=36, size=32.0, decay=2.4)",
+    "astra_score": 8.4,
     "factory": true
   },
   {
     "category": "Dual",
     "name": "Stereo Dual Crunch",
-    "dsl": "GxSupersonic(BASS=0.28, TREBLE=0.54, VOLUME=0.28)\nGxUltraCab(GAIN=0.44, MIDS=0.47, PUNCH=0.41, RESONANCE=0.4, SIZE=0.52, TOP=0.54)\nDragonflyRoom(dry_level=86, early_level=10, late_level=14, size=10.0)\nDragonflyPlate(dry_level=86, early_level=12, decay=0.9)",
-    "astra_score": 8.5,
+    "dsl": "AidaMatchlessDC30(PREGAIN=2.0, BASS=0.5, MID=1.0, TREBLE=1.0, MASTER=0.0)\nTapStereoEcho(ldelay=140, lfeedback=24, rhaasdelay=140, lecholevel=-11, recholevel=-11)\nDragonflyRoom(dry_level=86, early_level=10, late_level=14, size=10.0)\nDragonflyPlate(dry_level=86, early_level=12, decay=0.9)",
+    "astra_score": 8.7,
     "factory": true
   },
   {
@@ -155,107 +225,30 @@
   },
   {
     "category": "Bass",
-    "name": "Modern Finger Bass",
-    "dsl": "ZamComp(att=8.092, rel=40.92, kn=0.64, rat=2, thr=-14, mak=2.4, slew=12.92)\nGxVBassPreAmp(BASS=0.58, CAB=1, MID=0.48, TREBLE=0.32, VOLUME=0.4)\nGxUltraCab(GAIN=0.44, MIDS=0.47, PUNCH=0.41, RESONANCE=0.4, SIZE=0.54, TOP=0.48)",
-    "astra_score": 8.5,
-    "factory": true
-  },
-  {
-    "category": "Bass",
-    "name": "Punchy Slap Bass",
-    "dsl": "ZamComp(att=8.092, rel=40.92, kn=0.64, rat=2, thr=-14, mak=2.4, slew=12.92)\nGxSVT(BASS=0.54, MIDDLE=0.44, TREBLE=0.54, VOLUME=0.28, LOWSWITCH=0, CABSWITCH=1)\nGxUltraCab(GAIN=0.34, MIDS=0.47, PUNCH=0.6, RESONANCE=0.4, SIZE=0.34, TOP=0.54)",
-    "astra_score": 8.5,
-    "factory": true
-  },
-  {
-    "category": "Bass",
-    "name": "Gritty Rock Bass",
-    "dsl": "GxVBassPreAmp(BASS=0.48, CAB=1, MID=0.48, TREBLE=0.44, VOLUME=0.42)\nGxSVT(BASS=0.58, MIDDLE=0.52, TREBLE=0.54, VOLUME=0.28, LOWSWITCH=0, CABSWITCH=1)\nGxUltraCab(GAIN=0.34, MIDS=0.47, PUNCH=0.41, RESONANCE=0.4, SIZE=0.52, TOP=0.46)\nX42EqMono(HighPass=1, HPfreq=104.6, LowPass=1, LPfreq=17660, LSgain=-4.8, gain1=-4.8)",
-    "astra_score": 9.0,
-    "factory": true
-  },
-  {
-    "category": "Ambient",
-    "name": "Shimmer Cloud Clean",
-    "dsl": "ZamComp(att=10, rel=50, rat=2.5, thr=-18, mak=3)\nGxSupersonic(GAIN=0.10, BASS=0.45, TREBLE=0.58, VOLUME=0.34)\nGxUltraCab(GAIN=0.45, MIDS=0.46, SIZE=0.42, TOP=0.56)\nTapChorusFlanger(Depth=28)\nModulay(time=380, repeats=38, mix=26)\nShiroverb(shimmer=42, decay=3.6, mix=36)",
-    "astra_score": 8.5,
-    "factory": true
-  },
-  {
-    "category": "Ambient",
-    "name": "Slow Gear Violin Swell",
-    "dsl": "GxSlowGear(RISE=0.45, THRESH=0.22)\nGxHotBox(GAIN=0.26, VOLUME=0.45)\nGxUltraCab(GAIN=0.45, MIDS=0.48, SIZE=0.46, TOP=0.54)\nBollieDelay(mix=30, feedback=40)\nDragonflyHall(dry_level=78, early_level=16, late_level=36, size=32.0, decay=2.4)",
-    "astra_score": 8.4,
-    "factory": true
-  },
-  {
-    "category": "Clean",
-    "name": "Boutique Klon Clean",
-    "dsl": "ZamComp(att=8, rel=42, rat=2.2, thr=-16, mak=2.5)\nChowCentaur(gain=0.18, treble=0.54, level=0.52)\nGxSupersonic(GAIN=0.08, BASS=0.46, TREBLE=0.56, VOLUME=0.32)\nGxUltraCab(GAIN=0.45, MIDS=0.47, SIZE=0.38, TOP=0.56)\nDragonflyPlate(dry_level=88, early_level=10, decay=0.75)",
-    "astra_score": 8.6,
-    "factory": true
-  },
-  {
-    "category": "Clean",
-    "name": "Fender '68 Twin Clean",
-    "dsl": "ZamComp(att=8, rel=42, rat=2.0, thr=-15, mak=2.0)\nAidaFenderTwin(PREGAIN=0, BASS=1.0, MID=-0.5, TREBLE=1.5, PRESENCE=1.0, MASTER=6.0)\nGxUltraCab(GAIN=0.44, MIDS=0.47, PUNCH=0.40, SIZE=0.38, TOP=0.56)\nDragonflyPlate(dry_level=86, early_level=12, decay=1.0)",
-    "astra_score": 8.8,
-    "factory": true
-  },
-  {
-    "category": "Clean",
-    "name": "Vox AC30 British Chime",
-    "dsl": "AidaVoxAC30(PREGAIN=1.5, BASS=0.5, MID=1.0, TREBLE=2.0, PRESENCE=1.5, MASTER=0.0)\nTapChorusFlanger(Depth=24)\nDragonflyPlate(dry_level=86, early_level=12, decay=0.95)",
-    "astra_score": 8.7,
-    "factory": true
-  },
-  {
-    "category": "Blues",
-    "name": "Fender Blues Deluxe Crunch",
-    "dsl": "ChowCentaur(gain=0.28, treble=0.55, level=0.52)\nAidaFenderDeluxe(PREGAIN=3.0, BASS=1.0, MID=1.5, TREBLE=1.0, MASTER=5.0)\nGxUltraCab(GAIN=0.46, MIDS=0.48, SIZE=0.46, TOP=0.54)\nDragonflyRoom(dry_level=86, early_level=10, late_level=16, size=11.0)",
-    "astra_score": 8.7,
-    "factory": true
-  },
-  {
-    "category": "Blues",
-    "name": "Dumble ODS Blues Fusion",
-    "dsl": "AidaDumbleODS(PREGAIN=1.5, BASS=0.5, MID=2.0, TREBLE=0.5, PRESENCE=1.0, MASTER=2.0)\nGxUltraCab(GAIN=0.46, MIDS=0.50, PUNCH=0.42, SIZE=0.48, TOP=0.52)\nBollieDelay(mix=22, feedback=30)\nDragonflyHall(dry_level=84, early_level=10, late_level=20, size=24.0, decay=1.3)",
-    "astra_score": 8.8,
-    "factory": true
-  },
-  {
-    "category": "Rock",
-    "name": "Marshall 1959 Plexi Rock",
-    "dsl": "GxPlexi(BASS=0.48, MID=0.64, TREBLE=0.58, PRESENSE=0.35, VOLUME=0.68, MASTER=0.52)\nGxUltraCab(GAIN=0.45, MIDS=0.50, PUNCH=0.48, SIZE=0.54, TOP=0.55)\nDragonflyRoom(dry_level=86, early_level=10, late_level=14, size=10.5)",
-    "astra_score": 8.9,
-    "factory": true
-  },
-  {
-    "category": "Rock",
-    "name": "Orange Rockerverb Grunge",
-    "dsl": "AidaOrangeRockerverb(PREGAIN=2.5, BASS=1.5, MID=1.0, TREBLE=0.5, PRESENCE=1.0, MASTER=-1.0)\nGxUltraCab(GAIN=0.46, MIDS=0.48, PUNCH=0.50, SIZE=0.52, TOP=0.52)\nDragonflyRoom(dry_level=86, early_level=8, late_level=12, size=10.0)",
-    "astra_score": 8.7,
-    "factory": true
-  },
-  {
-    "category": "Metal",
-    "name": "Mesa Dual Rectifier Metal",
-    "dsl": "abGate(threshold=-46, attack=35)\nCollisionDrive(BRIGHT=0.55, GATE=-68, ATTACK=1, DRIVE=0.22, LEVEL=0.0)\nAidaMesaDualRec(PREGAIN=1.0, BASS=1.0, MID=-1.5, TREBLE=1.5, PRESENCE=2.0, DEPTH=1.0, MASTER=0.0)\nGxUltraCab(GAIN=0.46, MIDS=0.45, PUNCH=0.52, SIZE=0.54, TOP=0.56)",
-    "astra_score": 9.0,
-    "factory": true
-  },
-  {
-    "category": "Metal",
-    "name": "Peavey 6505+ / 5150 Metal",
-    "dsl": "abGate(threshold=-46, attack=35)\nCollisionDrive(BRIGHT=0.55, GATE=-68, ATTACK=1, DRIVE=0.20, LEVEL=0.0)\nAidaEVH5150(PREGAIN=1.0, BASS=1.0, MID=-1.0, TREBLE=1.5, PRESENCE=1.5, DEPTH=1.0, MASTER=0.0)\nGxUltraCab(GAIN=0.46, MIDS=0.47, PUNCH=0.50, SIZE=0.54, TOP=0.55)",
+    "name": "Ampeg SVT 1x15 Classic Bass",
+    "dsl": "ZamComp(att=8, rel=42, kn=0.6, rat=2.4, thr=-15, mak=2.5)\nGxSVT(BASS=0.54, MIDDLE=0.48, TREBLE=0.52, VOLUME=0.36, LOWSWITCH=0, CABSWITCH=0)\nGxCabBass15(CLevel=1.1, CBass=1.0, CTreble=0.5)",
     "astra_score": 9.0,
     "factory": true
   },
   {
     "category": "Bass",
     "name": "Darkglass Modern Metal Bass",
-    "dsl": "ZamComp(att=8, rel=42, kn=0.6, rat=2.8, thr=-16, mak=2.5)\nAidaBassDarkglass(PREGAIN=4.5, BASS=2.0, MID=1.0, TREBLE=2.5, PRESENCE=1.5, DEPTH=1.5, MASTER=0.0)",
-    "astra_score": 8.7,
+    "dsl": "ZamComp(att=8, rel=42, kn=0.6, rat=2.8, thr=-16, mak=2.5)\nAidaBassDarkglass(PREGAIN=4.5, BASS=2.0, MID=1.0, TREBLE=2.5, PRESENCE=1.5, DEPTH=1.5, MASTER=0.0)\nGxCabBass15(CLevel=1.0, CBass=0.5, CTreble=1.0)",
+    "astra_score": 8.9,
+    "factory": true
+  },
+  {
+    "category": "Bass",
+    "name": "GK 700RB Punchy Slap Bass",
+    "dsl": "ZamComp(att=6, rel=38, kn=0.5, rat=3.0, thr=-16, mak=3.0)\nAidaBassGK700(PREGAIN=1.0, BASS=1.5, MID=-1.0, TREBLE=2.0, PRESENCE=1.5, MASTER=0.0)\nGxCabBass15(CLevel=1.1, CBass=1.0, CTreble=1.5)",
+    "astra_score": 8.8,
+    "factory": true
+  },
+  {
+    "category": "Bass",
+    "name": "Octave Fuzz Synth Bass",
+    "dsl": "ZamComp(att=8, rel=42, rat=2.5, thr=-16, mak=2.5)\ndm-Octaver()\nOpenBigMuff()\nGxSVT(BASS=0.56, MIDDLE=0.46, TREBLE=0.50, VOLUME=0.32, CABSWITCH=0)\nGxCabBass15(CLevel=1.1, CBass=1.0, CTreble=0.0)",
+    "astra_score": 8.8,
     "factory": true
   }
 ]
