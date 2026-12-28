@@ -27,7 +27,8 @@ DATASET_CARD_MD = """---
 language:
   - zh
   - en
-license: apache-2.0
+license: other
+license_name: pedalm-academic-noncommercial-1.0
 task_categories:
   - text-generation
   - audio-to-audio

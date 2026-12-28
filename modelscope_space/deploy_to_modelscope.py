@@ -57,7 +57,7 @@ def push_model_to_modelscope(model_stage: Path, model_repo: str, token: str, pri
         print(f"[ModelScope] Model repo {model_repo} already exists.")
     except Exception:
         print(f"[ModelScope] Creating model repo {model_repo} ...")
-        api.create_model(model_id=model_repo, visibility=vis, license="Apache License 2.0")
+        api.create_model(model_id=model_repo, visibility=vis, license="other")
 
     print(f"[ModelScope] Uploading {model_stage} -> {model_repo} ...")
     api.upload_folder(
@@ -81,6 +81,8 @@ def build_studio_stage(stage_dir: Path, model_repo: str) -> Path:
     (studio_stage / "README.md").write_text(readme, encoding="utf-8")
     (studio_stage / "Dockerfile").write_text(dockerfile, encoding="utf-8")
     shutil.copy2(REPO_ROOT / "modelscope_space/requirements.txt", studio_stage / "requirements.txt")
+    if (REPO_ROOT / "LICENSE").exists():
+        shutil.copy2(REPO_ROOT / "LICENSE", studio_stage / "LICENSE")
 
     lv2_dst = studio_stage / "lv2_env"
     lv2_dst.mkdir(parents=True, exist_ok=True)

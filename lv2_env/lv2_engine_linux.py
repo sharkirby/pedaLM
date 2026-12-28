@@ -214,6 +214,21 @@ class LV2LinuxEngine:
                 self.by_name.setdefault(self.index[u]["name"].lower(), self.index[u])
         for v in self.index.values():
             self.by_name.setdefault(v["name"].lower(), v)
+        _canon_p = LV2_ENV_DIR / "canonical_aliases.json"
+        if _canon_p.exists():
+            _creg = json.loads(_canon_p.read_text(encoding="utf-8"))
+            for _cn, _cu in (_creg.get("canonical_to_uri") or {}).items():
+                if _cu in self.index:
+                    self.by_name.setdefault(_cn.lower(), self.index[_cu])
+            self._virtual_presets = {}
+            for _vn, _vp in (_creg.get("virtual_presets") or {}).items():
+                _vu = _vp.get("uri")
+                if _vu in self.index:
+                    _vm = dict(self.index[_vu])
+                    _vm["name"] = _vn
+                    _vm["fixed_params"] = dict(_vp.get("fixed_params") or {})
+                    self.by_name[_vn.lower()] = _vm
+                    self._virtual_presets[_vn.lower()] = _vm
         self._so = ctypes.CDLL(str(HOST_SO_PATH))
         self._fn = self._so.lv2_process_plugin
         self._fn.argtypes = [
@@ -225,6 +240,69 @@ class LV2LinuxEngine:
             ctypes.c_char_p, ctypes.c_int,
         ]
         self._fn.restype = ctypes.c_int
+        self._fn_ex = getattr(self._so, "lv2_process_plugin_ex", None)
+        if self._fn_ex is not None:
+            self._fn_ex.argtypes = [
+                ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
+                ctypes.c_double, ctypes.c_uint32, ctypes.c_uint32,
+                ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_float),
+                ctypes.c_uint32, ctypes.POINTER(ctypes.c_float),
+                ctypes.c_uint32, ctypes.POINTER(ctypes.c_float),
+                ctypes.c_uint32,
+                ctypes.POINTER(ctypes.c_char_p), ctypes.POINTER(ctypes.c_char_p),
+                ctypes.c_char_p, ctypes.c_int,
+            ]
+            self._fn_ex.restype = ctypes.c_int
+
+    def register_asset_device(self, spec: Dict[str, Any], overwrite: bool = False) -> Dict[str, Any]:
+        """Register an external-asset-backed LV2 device (NAM / AIDA-X / Cab IR / Conv IR)
+        isomorphically with native LV2 plugins in this engine instance (opt-in, does not mutate active pools)."""
+        base_meta = self.resolve(spec["base_uri"])
+        uri = str(spec["uri"])
+        name = str(spec["name"])
+        hide_ports = {s.lower() for s in (spec.get("hide_ports") or [])}
+        fixed_params = {k.lower(): float(v) for k, v in (spec.get("fixed_params") or {}).items()}
+        default_params = {k.lower(): float(v) for k, v in (spec.get("default_params") or {}).items()}
+        ports = []
+        for p in base_meta["ports"]:
+            pc = dict(p)
+            sym_l = pc["symbol"].lower()
+            if sym_l in default_params:
+                pc["default"] = default_params[sym_l]
+            if sym_l in fixed_params:
+                pc["default"] = fixed_params[sym_l]
+            if sym_l in hide_ports:
+                pc["hidden"] = True
+            ports.append(pc)
+        entry = {
+            "uri": uri,
+            "base_uri": base_meta["uri"],
+            "name": name,
+            "group": spec.get("group") or base_meta.get("group", "amp_cab_sim"),
+            "brand": spec.get("brand") or base_meta.get("brand", ""),
+            "bundle_path": base_meta["bundle_path"],
+            "so_path": base_meta["so_path"],
+            "n_audio_in": base_meta["n_audio_in"],
+            "n_audio_out": base_meta["n_audio_out"],
+            "ports": ports,
+            "default_patch_paths": dict(spec.get("patch_paths") or {}),
+            "default_params": dict(spec.get("default_params") or {}),
+            "fixed_params": dict(spec.get("fixed_params") or {}),
+            "asset_meta": dict(spec.get("asset_meta") or {}),
+        }
+        if overwrite or uri not in self.index:
+            self.index[uri] = entry
+        if overwrite or name.lower() not in self.by_name:
+            self.by_name[name.lower()] = entry
+        return entry
+
+    def load_asset_devices(self, path_or_specs: Any, overwrite: bool = False) -> List[Dict[str, Any]]:
+        if isinstance(path_or_specs, (str, Path)):
+            raw = json.loads(Path(path_or_specs).read_text(encoding="utf-8"))
+            specs = raw.get("devices", raw) if isinstance(raw, dict) else raw
+        else:
+            specs = list(path_or_specs)
+        return [self.register_asset_device(s, overwrite=overwrite) for s in specs]
 
     def resolve(self, key: str) -> Dict[str, Any]:
         if key in self.index:
@@ -237,9 +315,22 @@ class LV2LinuxEngine:
                 return v
         raise KeyError(f"LV2 plugin not found on Linux: {key}")
 
-    def run_plugin(self, key: str, audio_lr: np.ndarray, params: Optional[Dict[str, float]] = None) -> np.ndarray:
+    def run_plugin(
+        self,
+        key: str,
+        audio_lr: np.ndarray,
+        params: Optional[Dict[str, float]] = None,
+        patch_paths: Optional[Dict[str, str]] = None,
+    ) -> np.ndarray:
         meta = self.resolve(key)
-        params = params or {}
+        params = dict(params or {})
+        for dk, dv in (meta.get("default_params") or {}).items():
+            params.setdefault(dk, float(dv))
+        if meta.get("fixed_params"):
+            params = {**params, **meta["fixed_params"]}
+        merged_patch_paths: Dict[str, str] = dict(meta.get("default_patch_paths") or {})
+        if patch_paths:
+            merged_patch_paths.update(patch_paths)
         n_frames = audio_lr.shape[1]
         ports = meta["ports"]
         n_ports = max(p["index"] for p in ports) + 1
@@ -277,17 +368,38 @@ class LV2LinuxEngine:
 
         aout = np.zeros((n_aout, n_frames), dtype=np.float32)
         err_buf = ctypes.create_string_buffer(512)
-        rc = self._fn(
-            meta["so_path"].encode("utf-8"),
-            meta["bundle_path"].encode("utf-8"),
-            meta["uri"].encode("utf-8"),
-            float(self.sr), int(n_frames), int(n_ports),
-            port_kinds.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
-            ctrl_values.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
-            int(n_ain), ain.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
-            int(n_aout), aout.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
-            err_buf, 512,
-        )
+        exec_uri = (meta.get("base_uri") or meta["uri"]).encode("utf-8")
+        if merged_patch_paths:
+            if self._fn_ex is None:
+                raise RuntimeError("lv2_offline_host.so lacks lv2_process_plugin_ex (rebuild via lv2_env/build_host.sh)")
+            items = [(str(k).encode("utf-8"), str(v).encode("utf-8")) for k, v in merged_patch_paths.items() if k and v]
+            n_pp = len(items)
+            c_keys = (ctypes.c_char_p * n_pp)(*[k for k, _ in items])
+            c_vals = (ctypes.c_char_p * n_pp)(*[v for _, v in items])
+            rc = self._fn_ex(
+                meta["so_path"].encode("utf-8"),
+                meta["bundle_path"].encode("utf-8"),
+                exec_uri,
+                float(self.sr), int(n_frames), int(n_ports),
+                port_kinds.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
+                ctrl_values.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                int(n_ain), ain.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                int(n_aout), aout.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                int(n_pp), c_keys, c_vals,
+                err_buf, 512,
+            )
+        else:
+            rc = self._fn(
+                meta["so_path"].encode("utf-8"),
+                meta["bundle_path"].encode("utf-8"),
+                exec_uri,
+                float(self.sr), int(n_frames), int(n_ports),
+                port_kinds.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
+                ctrl_values.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                int(n_ain), ain.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                int(n_aout), aout.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+                err_buf, 512,
+            )
         if rc != 0:
             raise RuntimeError(f"LV2 {meta['name']} failed (rc={rc}): {err_buf.value.decode('utf-8', errors='replace')}")
         aout = np.nan_to_num(aout, nan=0.0, posinf=0.0, neginf=0.0)
@@ -297,7 +409,7 @@ class LV2LinuxEngine:
         cur = di_lr.copy()
         for b in blocks:
             key = b.get("uri") or b["plugin"]
-            cur = self.run_plugin(key, cur, b.get("params", {}))
+            cur = self.run_plugin(key, cur, b.get("params", {}), patch_paths=b.get("patch_paths"))
         return cur
 
     def run_dag(self, dag: Dict[str, Any], di_lr: np.ndarray) -> np.ndarray:
@@ -347,7 +459,7 @@ class LV2LinuxEngine:
             if kind == "fx":
                 sig = in_bufs[0] if len(in_bufs) == 1 else np.sum(in_bufs, axis=0).astype(np.float32)
                 key = n.get("uri") or n["plugin"]
-                bufs[nid] = self.run_plugin(key, sig, n.get("params", {}))
+                bufs[nid] = self.run_plugin(key, sig, n.get("params", {}), patch_paths=n.get("patch_paths"))
             elif kind == "mix":
                 weights = n.get("weights") or [1.0 / len(in_bufs)] * len(in_bufs)
                 acc = np.zeros_like(in_bufs[0], dtype=np.float32)

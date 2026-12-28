@@ -7,7 +7,8 @@ sdk: docker
 app_port: 7860
 short_description: Neural guitar & bass tone generation over 124 real LV2 DSP plugins
 pinned: false
-license: apache-2.0
+license: other
+license_name: pedalm-academic-noncommercial-1.0
 ---
 
 # pedaLM · Neural Guitar & Bass LV2 Tone Studio

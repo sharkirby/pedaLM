@@ -191,12 +191,36 @@
   .prog-fill { height: 100%; width: 0%; background: var(--accent); border-radius: 999px; transition: width 0.08s linear; }
   .time-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; }
 
-  .ab-pills { display: inline-flex; background: #141517; border-radius: 999px; padding: 2px; border: 1px solid var(--border); }
-  .ab-pills button {
-    background: transparent; border: none; color: var(--muted);
-    padding: 4px 10px; border-radius: 999px; font-size: 11.5px; cursor: pointer;
+  /* Pedal-style Dry / Wet Toggle Switch */
+  .dw-toggle {
+    display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px;
+    border-radius: 999px; background: #141517; border: 1px solid var(--border);
+    cursor: pointer; user-select: none; transition: border-color 0.16s, background 0.16s;
   }
-  .ab-pills button.active { background: var(--surface-hover); color: #fff; font-weight: 500; }
+  .dw-toggle:hover { border-color: #4d515a; }
+  .dw-toggle.disabled { opacity: 0.45; pointer-events: none; }
+  .dw-lbl { font-size: 11.5px; font-weight: 500; color: var(--muted); transition: color 0.16s; }
+  .dw-toggle.is-dry .dw-dry { color: #f6c177; }
+  .dw-toggle.is-wet .dw-wet { color: var(--accent); }
+  .dw-track {
+    position: relative; width: 34px; height: 18px; border-radius: 999px;
+    background: #2b2e36; border: 1px solid rgba(255,255,255,0.1);
+    transition: background 0.16s, border-color 0.16s;
+  }
+  .dw-toggle.is-wet .dw-track {
+    background: rgba(138,180,248,0.28); border-color: rgba(138,180,248,0.55);
+  }
+  .dw-toggle.is-dry .dw-track {
+    background: rgba(246,193,119,0.22); border-color: rgba(246,193,119,0.48);
+  }
+  .dw-thumb {
+    position: absolute; top: 1px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+    background: #f6c177; box-shadow: 0 1px 4px rgba(0,0,0,0.45);
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s;
+  }
+  .dw-toggle.is-wet .dw-thumb {
+    transform: translateX(15px); background: var(--accent);
+  }
 
   .dock-actions {
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
@@ -204,12 +228,210 @@
   }
   .chain-summary { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 440px; }
   .dock-btns { display: flex; align-items: center; gap: 6px; }
+  .dock-audition {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 7px 10px; border-radius: 10px;
+    background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.06);
+  }
+  .aud-sample {
+    display: flex; align-items: center; gap: 6px; flex: 1 1 210px; min-width: 0; flex-wrap: wrap;
+  }
+  .card-di-select {
+    background: #141517; color: var(--text); border: 1px solid var(--border);
+    border-radius: 999px; padding: 4px 10px; font-size: 12px; outline: none; cursor: pointer;
+    max-width: 235px; min-width: 130px; flex: 0 1 auto;
+  }
+  .card-di-select:hover:not(:disabled) { border-color: #4d515a; }
+  .card-di-select:disabled { opacity: 0.5; cursor: not-allowed; }
+  .card-icon-btn {
+    width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border);
+    background: #141517; color: #cfd5df; cursor: pointer; display: grid; place-items: center;
+    font-size: 12px; flex-shrink: 0;
+  }
+  .card-icon-btn:hover:not(:disabled) { background: var(--surface-hover); color: #fff; }
+  .card-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .custom-di-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 8px; border-radius: 999px; font-size: 11px;
+    background: rgba(138,180,248,0.12); border: 1px solid rgba(138,180,248,0.3); color: var(--accent);
+    max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .custom-di-chip a { color: var(--err); text-decoration: none; font-weight: 700; flex-shrink: 0; }
+  .aud-fader {
+    display: flex; align-items: center; gap: 8px; flex: 0 1 250px; min-width: 195px;
+  }
+  .fader-lbl { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .fader-slider {
+    flex: 1; min-width: 96px; height: 4px; accent-color: var(--accent); cursor: pointer;
+  }
+  .fader-val {
+    font-size: 11.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--text); min-width: 48px; text-align: right; cursor: pointer;
+    padding: 2px 6px; border-radius: 6px; background: #141517; border: 1px solid var(--border);
+    user-select: none;
+  }
+  .fader-val.modified { color: var(--accent); border-color: rgba(138,180,248,0.4); }
   .subtle-btn {
     background: transparent; border: 1px solid var(--border); color: #cfd5df;
     border-radius: 999px; padding: 4px 11px; font-size: 12px; cursor: pointer;
   }
   .subtle-btn:hover { background: var(--surface-2); color: #fff; }
   .subtle-btn.open { border-color: var(--accent); color: var(--accent); }
+  .subtle-btn.dirty {
+    border-color: var(--accent);
+    background: rgba(138, 180, 248, 0.18);
+    color: #fff;
+    font-weight: 600;
+    box-shadow: 0 0 12px rgba(138, 180, 248, 0.35);
+  }
+
+  /* Wired Interactive MOD Hardware Pedalboard */
+  .pb-wrap { margin-bottom: 10px; }
+  .pb-toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .pb-hint {
+    display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap;
+  }
+  .pb-topo-badge {
+    font-size: 10.5px; font-family: ui-monospace, monospace; font-weight: 600;
+    padding: 2px 7px; border-radius: 999px;
+    background: rgba(138, 180, 248, 0.14); color: var(--accent);
+    border: 1px solid rgba(138, 180, 248, 0.32);
+  }
+  .pb-topo-badge.par {
+    background: rgba(246, 169, 94, 0.14); color: #f6a95e;
+    border-color: rgba(246, 169, 94, 0.38);
+  }
+  .pb-view-seg {
+    display: inline-flex; background: #121419; border: 1px solid var(--border);
+    border-radius: 999px; padding: 2px; gap: 2px;
+  }
+  .pb-view-btn {
+    border: none; background: transparent; color: var(--muted); border-radius: 999px;
+    padding: 3px 10px; font-size: 11px; cursor: pointer; transition: background 0.15s, color 0.15s;
+  }
+  .pb-view-btn.active { background: var(--surface-2); color: #fff; font-weight: 600; }
+
+  .pb-board {
+    position: relative; overflow-x: auto; overflow-y: visible;
+    border-radius: 12px; border: 1px solid #2b303c;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 18%, transparent 82%, rgba(0,0,0,0.4) 100%),
+      repeating-linear-gradient(180deg, #0d0f14 0px, #0d0f14 26px, #12151c 26px, #12151c 30px, #0a0c10 30px, #0a0c10 32px);
+    box-shadow: inset 0 2px 18px rgba(0,0,0,0.75);
+    padding: 20px 18px 18px;
+    min-height: 220px;
+  }
+  .pb-board::-webkit-scrollbar { height: 7px; }
+  .pb-board::-webkit-scrollbar-track { background: #0c0e12; border-radius: 999px; }
+  .pb-board::-webkit-scrollbar-thumb { background: #303644; border-radius: 999px; }
+  .pb-board::-webkit-scrollbar-thumb:hover { background: #4a5368; }
+
+  .pb-stage-inner {
+    position: relative; display: inline-flex; align-items: center; gap: 38px;
+    min-width: 100%; justify-content: center; padding: 6px 8px;
+  }
+  .pb-cables-svg {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 4; overflow: visible;
+  }
+  .pb-col {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 26px; position: relative; z-index: 6;
+  }
+  .pb-io-jack {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    position: relative; z-index: 6; flex-shrink: 0;
+  }
+  .pb-io-box {
+    width: 44px; height: 70px; border-radius: 9px;
+    background: linear-gradient(180deg, #272c37 0%, #171a22 100%);
+    border: 1px solid #3c4354;
+    box-shadow: 0 6px 14px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.08);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    position: relative;
+  }
+  .pb-io-led {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #81c995; box-shadow: 0 0 8px #81c995;
+  }
+  .pb-io-box.out .pb-io-led { background: #8ab4f8; box-shadow: 0 0 8px #8ab4f8; }
+  .pb-io-ring {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: radial-gradient(circle, #06070a 36%, #565f73 42%, #9da8be 68%, #2d323e 100%);
+    border: 1px solid #101218;
+    box-shadow: inset 0 2px 4px rgba(0,0,0,0.9), 0 1px 2px rgba(255,255,255,0.12);
+  }
+  .pb-io-lbl {
+    font-size: 9.5px; font-weight: 700; letter-spacing: 0.9px;
+    font-family: ui-monospace, monospace; color: #9aa4b8;
+  }
+  .pb-mix-box {
+    width: 58px; min-height: 76px; border-radius: 10px; padding: 8px 6px;
+    background: linear-gradient(180deg, #2b2736 0%, #171520 100%);
+    border: 1px solid rgba(246, 169, 94, 0.5);
+    box-shadow: 0 8px 18px rgba(0,0,0,0.65);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    position: relative; z-index: 6;
+  }
+  .pb-mix-title { font-size: 10px; font-weight: 800; color: #f6a95e; font-family: ui-monospace, monospace; letter-spacing: 0.6px; }
+  .pb-mix-wts { font-size: 9.5px; color: #cfd5e3; font-family: ui-monospace, monospace; text-align: center; line-height: 1.3; }
+
+  .pb-unit {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    position: relative; z-index: 6; flex-shrink: 0;
+  }
+  .pb-unit:hover { z-index: 25; }
+  .pb-pedal-frame {
+    position: relative; display: flex; align-items: center; justify-content: center;
+    overflow: visible;
+  }
+  .pb-pedal-stage {
+    position: relative; overflow: visible;
+    filter: drop-shadow(0 10px 18px rgba(0,0,0,0.72));
+  }
+  .pb-jack-socket {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 11px; height: 24px; z-index: 3;
+    background: linear-gradient(180deg, #b8c2d6 0%, #636c80 48%, #2e3340 100%);
+    border: 1px solid #11131a; border-radius: 3px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.7);
+  }
+  .pb-jack-socket.in  { left: -9px; border-radius: 4px 1px 1px 4px; }
+  .pb-jack-socket.out { right: -9px; border-radius: 1px 4px 4px 1px; }
+  .pb-unit-foot {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(18, 21, 28, 0.92); border: 1px solid #2f3544;
+    border-radius: 999px; padding: 3px 9px; font-size: 11px; color: #dce3f2;
+    cursor: pointer; transition: border-color 0.14s, color 0.14s, background 0.14s;
+    max-width: 240px;
+  }
+  .pb-unit-foot:hover { border-color: var(--accent); background: #1d222e; color: #fff; }
+  .pb-unit-foot-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pb-unit-foot-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0;
+    display: none;
+  }
+  .pb-unit.modified .pb-unit-foot-dot { display: inline-block; box-shadow: 0 0 6px var(--accent); }
+  .pb-loading-card {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    background: #161922; border: 1px dashed #343b4d; border-radius: 10px;
+    color: var(--muted); font-size: 11px; padding: 12px;
+  }
+  .pb-fallback-img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+  .pb-knob-hud {
+    position: fixed; z-index: 120; pointer-events: none; display: none;
+    background: rgba(14, 17, 24, 0.95); color: #f2f6ff;
+    border: 1px solid rgba(138, 180, 248, 0.55); border-radius: 9px;
+    padding: 5px 10px; font-size: 12px; line-height: 1.35;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.68); backdrop-filter: blur(6px);
+    white-space: nowrap;
+  }
+  .pb-knob-hud b { color: var(--accent); font-family: ui-monospace, monospace; }
+  .pb-knob-hud span { color: var(--muted); font-size: 10.5px; margin-left: 6px; font-family: ui-monospace, monospace; }
 
   /* Collapsible Chain Details Drawer */
   .details-drawer {
@@ -217,6 +439,243 @@
     border-top: 1px solid rgba(255,255,255,0.07);
   }
   .details-drawer.open { display: block; }
+
+  /* Topbar Gear Library Button */
+  .gear-lib-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: linear-gradient(180deg, #252932 0%, #1b1e25 100%);
+    border: 1px solid #3c4250; color: #e8ecf4;
+    border-radius: 999px; padding: 5px 12px; font-size: 12.5px; font-weight: 500;
+    cursor: pointer; transition: border-color 0.16s, background 0.16s, transform 0.12s;
+  }
+  .gear-lib-btn:hover { border-color: var(--accent); background: #262c38; color: #fff; }
+  .gear-cnt {
+    font-size: 10.5px; font-family: ui-monospace, monospace;
+    background: rgba(138,180,248,0.16); color: var(--accent);
+    padding: 1px 6px; border-radius: 999px;
+  }
+
+  /* Live Streaming Recalled Gear Strip */
+  .stream-rag-wrap {
+    margin-top: 6px; padding: 8px 11px; border-radius: 11px;
+    background: rgba(138,180,248,0.05); border: 1px solid rgba(138,180,248,0.2);
+  }
+  .stream-rag-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 12px; color: var(--accent); cursor: pointer; user-select: none;
+  }
+  .stream-rag-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+  .rag-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: 999px; font-size: 11.5px;
+    background: #17191f; border: 1px solid var(--border); color: #dce2ee;
+    cursor: pointer; transition: border-color 0.14s, background 0.14s;
+  }
+  .rag-chip:hover { border-color: var(--accent); background: #222631; color: #fff; }
+  .rag-chip img { width: 18px; height: 18px; object-fit: contain; border-radius: 3px; }
+  .rag-chip.pinned { border-color: rgba(246,193,119,0.45); color: #f6c177; }
+
+  /* Per-card Recalled Gear Drawer */
+  .recalled-drawer {
+    display: none; margin-top: 8px; padding-top: 10px;
+    border-top: 1px solid rgba(255,255,255,0.07);
+  }
+  .recalled-drawer.open { display: block; }
+  .recalled-head {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+    margin-bottom: 8px; font-size: 11.5px; color: var(--muted);
+  }
+  .recalled-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 8px;
+  }
+  .rec-card {
+    background: #14161b; border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px; cursor: pointer; display: flex; flex-direction: column; gap: 5px;
+    transition: border-color 0.15s, transform 0.12s, background 0.15s;
+  }
+  .rec-card:hover { border-color: var(--accent); background: #1a1e26; transform: translateY(-1px); }
+  .rec-card.used {
+    border-color: rgba(129,201,149,0.65);
+    background: linear-gradient(180deg, rgba(129,201,149,0.08) 0%, #14161b 55%);
+  }
+  .rec-img-box {
+    height: 76px; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 60%, rgba(255,255,255,0.05), rgba(0,0,0,0.35));
+    border-radius: 7px; padding: 5px; overflow: hidden;
+  }
+  .rec-img-box img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.6)); }
+  .rec-name-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .rec-name { font-size: 12px; font-weight: 600; color: #f0f3f9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rec-badge {
+    font-size: 9.5px; padding: 1px 5px; border-radius: 999px; flex-shrink: 0; font-weight: 600;
+  }
+  .rec-badge.used { background: rgba(129,201,149,0.2); color: #81c995; border: 1px solid rgba(129,201,149,0.45); }
+  .rec-badge.pinned { background: rgba(246,193,119,0.16); color: #f6c177; border: 1px solid rgba(246,193,119,0.35); }
+  .rec-badge.cand { background: rgba(255,255,255,0.06); color: var(--muted); border: 1px solid rgba(255,255,255,0.08); }
+  .rec-sub { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .pedal-head-row { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; cursor: pointer; }
+  .pedal-mini-img { width: 32px; height: 28px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); }
+
+  /* Guitar Rig-Style Full Gear Browser Modal */
+  .gr-modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.74);
+    backdrop-filter: blur(4px); z-index: 80; align-items: center; justify-content: center; padding: 14px;
+  }
+  .gr-modal-bg.open { display: flex; }
+  .gr-shell {
+    width: 100%; max-width: 1180px; height: 86vh; max-height: 820px;
+    background: #13151a; border: 1px solid #343946; border-radius: 14px;
+    box-shadow: 0 24px 70px rgba(0,0,0,0.75);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .gr-topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 11px 16px;
+    background: linear-gradient(180deg, #1f232c 0%, #161920 100%);
+    border-bottom: 1px solid #2c313d;
+  }
+  .gr-brand { display: flex; align-items: center; gap: 9px; font-size: 14.5px; font-weight: 700; color: #f2f5fb; letter-spacing: 0.3px; }
+  .gr-brand-sub { font-size: 11px; font-family: ui-monospace, monospace; color: var(--accent); background: rgba(138,180,248,0.12); padding: 2px 7px; border-radius: 999px; }
+  .gr-search-wrap { display: flex; align-items: center; gap: 8px; flex: 1; max-width: 480px; min-width: 200px; }
+  .gr-search {
+    flex: 1; background: #0e1014; color: #eef2f9; border: 1px solid #303644;
+    border-radius: 8px; padding: 6px 11px; font-size: 12.5px; outline: none;
+  }
+  .gr-search:focus { border-color: var(--accent); }
+
+  .gr-body { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+  /* Left Guitar Rig Category Catalogue */
+  .gr-cat-col {
+    width: 214px; flex-shrink: 0; background: #101217; border-right: 1px solid #262b36;
+    display: flex; flex-direction: column; overflow-y: auto; padding: 10px 8px;
+  }
+  .gr-cat-section {
+    font-size: 10px; font-weight: 700; letter-spacing: 1.2px; color: #6c7486;
+    text-transform: uppercase; padding: 6px 10px 5px;
+  }
+  .gr-cat-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 12.5px; color: #c4cbd8;
+    border: 1px solid transparent; transition: background 0.12s, color 0.12s;
+  }
+  .gr-cat-item:hover { background: #1a1e27; color: #fff; }
+  .gr-cat-item.active {
+    background: linear-gradient(90deg, rgba(138,180,248,0.16) 0%, rgba(138,180,248,0.04) 100%);
+    border-color: rgba(138,180,248,0.35); color: #fff; font-weight: 600;
+  }
+  .gr-cat-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .gr-cat-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .gr-cat-cnt { font-size: 11px; font-family: ui-monospace, monospace; color: #7e8799; }
+  .gr-cat-item.active .gr-cat-cnt { color: var(--accent); }
+
+  /* Right Stage: Pedal Grid + Optional Detail Inspector */
+  .gr-stage {
+    flex: 1; min-width: 0; overflow-y: auto; padding: 14px 16px;
+    background: radial-gradient(ellipse at top, #191d26 0%, #12141a 70%);
+  }
+  .gr-stage-meta {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;
+    font-size: 12px; color: var(--muted);
+  }
+  .gr-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(174px, 1fr)); gap: 11px;
+  }
+  .gr-tile {
+    background: linear-gradient(180deg, #1c2029 0%, #151820 100%);
+    border: 1px solid #2b303d; border-radius: 11px; padding: 10px;
+    cursor: pointer; display: flex; flex-direction: column; gap: 7px;
+    transition: border-color 0.15s, transform 0.14s, box-shadow 0.15s;
+  }
+  .gr-tile:hover {
+    border-color: #5b6782; transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(0,0,0,0.45);
+  }
+  .gr-tile.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px rgba(138,180,248,0.4), 0 10px 24px rgba(0,0,0,0.5);
+  }
+  .gr-tile-img {
+    height: 118px; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 62%, rgba(255,255,255,0.06) 0%, rgba(0,0,0,0.42) 100%);
+    border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; padding: 8px; overflow: hidden;
+    position: relative;
+  }
+  .gr-tile-img img {
+    max-width: 100%; max-height: 100%; object-fit: contain;
+    filter: drop-shadow(0 6px 10px rgba(0,0,0,0.68));
+  }
+  .gr-tile-name { font-size: 13px; font-weight: 700; color: #f3f6fc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gr-tile-meta { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 10.5px; color: #8c95a6; }
+  .gr-tile-desc {
+    font-size: 11px; color: #a5aebf; line-height: 1.45;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+
+  /* Sliding Detail Inspector (Right Pane inside Gear Browser) */
+  .gr-inspector {
+    width: 340px; flex-shrink: 0; background: #101218; border-left: 1px solid #262b36;
+    display: none; flex-direction: column; overflow-y: auto; padding: 14px;
+  }
+  .gr-inspector.open { display: flex; }
+  .gr-ins-img {
+    height: 168px; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 60%, rgba(255,255,255,0.07), rgba(0,0,0,0.48));
+    border: 1px solid #262b36; border-radius: 10px; padding: 12px; margin-bottom: 11px;
+  }
+  .gr-ins-img img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 8px 14px rgba(0,0,0,0.75)); }
+  .gr-ins-title { font-size: 17px; font-weight: 800; color: #fff; margin: 0 0 4px; }
+  .gr-ins-tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0 10px; }
+  .gr-ins-tag { font-size: 10.5px; padding: 2px 7px; border-radius: 999px; background: #1c202a; border: 1px solid #2d3342; color: #c7d0df; }
+  .gr-ins-desc { font-size: 12.5px; line-height: 1.6; color: #d5dce8; margin-bottom: 10px; }
+  .gr-ins-meta-box {
+    display: flex; flex-direction: column; gap: 7px; margin: 8px 0 10px;
+    padding: 9px 10px; border-radius: 9px; background: #141821; border: 1px solid #252b38;
+  }
+  .gr-ins-lbl {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.4px; color: #8c96aa;
+    text-transform: uppercase; margin-bottom: 3px;
+  }
+  .gr-ins-arch { font-size: 12.5px; font-weight: 600; color: #eef3fc; line-height: 1.45; }
+  .gr-ins-styles { display: flex; flex-wrap: wrap; gap: 4px; }
+  .gr-ins-style-chip {
+    font-size: 10.5px; padding: 2px 7px; border-radius: 6px;
+    background: rgba(138, 180, 248, 0.12); border: 1px solid rgba(138, 180, 248, 0.28);
+    color: #b7d3fc;
+  }
+  .gr-ins-artists {
+    font-size: 11.5px; color: #f6c177; line-height: 1.45;
+    background: rgba(246, 193, 119, 0.08); border: 1px solid rgba(246, 193, 119, 0.22);
+    border-radius: 7px; padding: 5px 8px;
+  }
+  .gr-ins-prose {
+    font-size: 12px; line-height: 1.6; color: #d7e3f4;
+    background: rgba(129, 201, 149, 0.07); border-left: 2.5px solid #81c995;
+    border-radius: 0 7px 7px 0; padding: 6px 9px; margin-bottom: 10px;
+  }
+  .gr-tile-styles {
+    font-size: 10px; color: #8fb4e8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .gr-knob-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .gr-knob-item {
+    background: #161922; border: 1px solid #252a36; border-radius: 8px; padding: 7px 9px;
+  }
+  .gr-knob-top { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; margin-bottom: 3px; }
+  .gr-knob-sym { font-family: ui-monospace, monospace; font-weight: 700; color: var(--accent); }
+  .gr-knob-rng { font-family: ui-monospace, monospace; font-size: 10.5px; color: #8c95a6; }
+  .gr-knob-sum { font-size: 11px; color: #c3cbd8; line-height: 1.45; }
+  .gr-ins-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .gr-ins-actions button { flex: 1; }
+  .gr-raw-card {
+    margin-top: 10px; padding: 8px; border-radius: 8px; background: #0c0e12; border: 1px solid #252a36;
+    font-family: ui-monospace, monospace; font-size: 10.5px; line-height: 1.5; color: #9ea8ba;
+    white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow-y: auto;
+  }
+
+  @media (max-width: 860px) {
+    .gr-cat-col { width: 136px; }
+    .gr-inspector { position: fixed; right: 14px; top: 14px; bottom: 14px; width: calc(100vw - 28px); max-width: 380px; z-index: 90; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.85); }
+  }
   .rack { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin-bottom: 10px; }
   .pedal-card {
     flex: 1 1 190px; max-width: 250px; background: #151618;
@@ -246,6 +705,22 @@
 
   /* Loading pulse */
   .thinking-row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13.5px; padding: 6px 0; }
+  .stream-think {
+    margin-top: 6px; padding: 10px 12px; border-radius: 12px;
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    color: var(--muted); font-size: 13px; line-height: 1.65; white-space: pre-wrap; word-break: break-word;
+  }
+  .stream-dsl {
+    margin-top: 8px; padding: 10px 12px; border-radius: 12px;
+    background: rgba(138,180,248,0.06); border: 1px solid rgba(138,180,248,0.22);
+    color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+  }
+  .stream-cursor {
+    display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px;
+    background: var(--accent); border-radius: 2px; animation: blinkCur 0.9s steps(1) infinite;
+  }
+  @keyframes blinkCur { 50% { opacity: 0; } }
   .spinner {
     width: 15px; height: 15px; border: 2px solid rgba(138,180,248,0.25);
     border-top-color: var(--accent); border-radius: 50%; animation: spin 0.75s linear infinite;
@@ -381,19 +856,10 @@
       <div class="tb-left">
         <button class="icon-btn" onclick="toggleSidebar()" title="展开/收起会话列表">☰</button>
         <span class="brand-title">pedaLM</span>
-        <span class="model-tag">Qwen3-0.6B · LV2</span>
+        <span class="model-tag" id="modelTag">Qwen3-0.6B v13 · Full-121</span>
       </div>
       <div class="tb-right">
-        <select id="diSelect" class="di-select" title="选择当前对话绑定的试听干声 DI" onchange="onDiChange()"></select>
-        <select id="trimSelect" class="di-select" style="max-width:96px;" title="输入电平微调 (Input Trim，消除不同吉他/拾音器电平差异防爆音)" onchange="onTrimChange()">
-          <option value="-9">-9 dB</option>
-          <option value="-6">-6 dB</option>
-          <option value="-3">-3 dB</option>
-          <option value="0" selected>0 dB</option>
-          <option value="3">+3 dB</option>
-          <option value="6">+6 dB</option>
-        </select>
-        <button class="icon-btn" onclick="document.getElementById('fileUpload').click()" title="上传自定义干声 WAV/MP3">📎</button>
+        <button class="gear-lib-btn" onclick="openGearBrowser()" title="浏览全部 121 个真实 LV2 硬件设备与声学卡">🎛️ 设备库 <span class="gear-cnt" id="gearCntBadge">121</span></button>
         <input id="fileUpload" type="file" accept="audio/*" style="display:none" onchange="handleCustomUpload(event)"/>
       </div>
     </header>
@@ -406,12 +872,8 @@
     <div class="composer-wrap">
       <div class="composer-inner">
         <div class="composer">
-          <textarea id="promptInput" rows="1" placeholder="描述你想要的吉他或贝斯音色…" onkeydown="handleKey(event)" oninput="autoGrow(this)"></textarea>
+          <textarea id="promptInput" rows="1" placeholder="描述你想要的吉他或贝斯音色…" onkeydown="handleKey(event)" oninput="autoGrow(this); schedulePrefill()"></textarea>
           <button id="sendBtn" class="send-btn" onclick="sendMessage()" title="发送 (Enter)">↑</button>
-        </div>
-        <div class="composer-hint">
-          <span id="modeHint">首轮 One-Shot 生成，完成后自动进入多轮微调</span>
-          <span id="customDiHint"></span>
         </div>
       </div>
     </div>
@@ -419,6 +881,33 @@
 </div>
 
 <!-- Minimal Settings Modal (Generation Parameters Only, Zero Endpoint Exposure) -->
+<!-- Guitar Rig-Style Full Gear Browser Modal -->
+<div id="gearBrowserModal" class="gr-modal-bg" onclick="if(event.target===this)closeGearBrowser()">
+  <div class="gr-shell">
+    <div class="gr-topbar">
+      <div class="gr-brand">
+        <span>🎸 Hardware Rack</span>
+        <span class="gr-brand-sub" id="grTotalBadge">121 LV2 GEARS</span>
+      </div>
+      <div class="gr-search-wrap">
+        <input id="grSearchInput" class="gr-search" type="text" placeholder="搜索设备名、硬件原型、乐手、适用风格、听感或旋钮…" oninput="renderGearBrowserGrid()"/>
+      </div>
+      <button class="icon-btn" onclick="closeGearBrowser()" title="关闭设备库">✕</button>
+    </div>
+    <div class="gr-body">
+      <aside class="gr-cat-col" id="grCatList"></aside>
+      <main class="gr-stage">
+        <div class="gr-stage-meta">
+          <span id="grStageTitle">全部设备 (121)</span>
+          <span style="font-size:11px;">点击任意设备查看 Card-Psycho v2.5 完整四层硬件声学卡</span>
+        </div>
+        <div class="gr-grid" id="grGearGrid"></div>
+      </main>
+      <aside class="gr-inspector" id="grInspector"></aside>
+    </div>
+  </div>
+</div>
+
 <div id="settingsModal" class="modal-bg" onclick="if(event.target===this)closeSettings()">
   <div class="modal">
     <h3>生成参数设置</h3>
@@ -488,6 +977,7 @@
 </div>
 
 <div id="toast" class="toast"></div>
+<div id="knobHud" class="pb-knob-hud"></div>
 <audio id="globalAudio" preload="auto"></audio>
 
 <script src="demo_presets.js"></script>
@@ -526,11 +1016,238 @@ let bakeEnabled = false;
 let temperature = 0.0;
 let isGenerating = false;
 let allDisList = [...DEFAULT_DIS];
+let GEAR_CATALOG = [];
+let GEAR_BY_NAME = {};
+let GEAR_BY_URI = {};
+const MODGUI_SPEC_CACHE = {};
+const MODGUI_SPEC_INFLIGHT = {};
+let grActiveCat = "all";
+let grSelectedName = null;
 
-// Per-session custom DI audio & runtime caches (not persisted to localStorage to avoid 5MB quota overflow)
-const sessionCustomDi = {}; // sessId -> { b64, name }
+const GR_CATEGORIES = [
+  { key: "all",       en: "All Components", zh: "全部设备",     color: "#8ab4f8" },
+  { key: "amp",       en: "Amps",           zh: "音箱箱头",     color: "#f6a95e" },
+  { key: "cab",       en: "Cabinets",       zh: "箱体模拟",     color: "#d4976c" },
+  { key: "drive",     en: "Drive & Fuzz",   zh: "过载 / 失真",  color: "#f28b82" },
+  { key: "dynamics",  en: "Dynamics & Gate",zh: "压缩 / 噪声门",color: "#5fd3b3" },
+  { key: "eq_filter", en: "EQ & Filters",   zh: "均衡 / 滤波",  color: "#66c2ff" },
+  { key: "mod_pitch", en: "Mod & Pitch",    zh: "调制 / 移调",  color: "#c58af9" },
+  { key: "delay",     en: "Delay",          zh: "延迟 / 回声",  color: "#7aa7ff" },
+  { key: "reverb",    en: "Reverb",         zh: "混响 / 空间",  color: "#8f94fb" },
+];
+
+function gearSlotMatchesCat(g, catKey) {
+  if (catKey === "all") return true;
+  if (catKey === "dynamics") return g.slot === "comp" || g.slot === "gate";
+  return g.slot === catKey;
+}
+
+async function loadGearCatalog() {
+  try {
+    const r = await fetch("/api/gears");
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && Array.isArray(d.gears) && d.gears.length) {
+      GEAR_CATALOG = d.gears;
+      GEAR_BY_NAME = {};
+      GEAR_BY_URI = {};
+      GEAR_CATALOG.forEach(g => {
+        GEAR_BY_NAME[g.name] = g;
+        if (g.base_uri && !GEAR_BY_URI[g.base_uri]) GEAR_BY_URI[g.base_uri] = g;
+      });
+      const b1 = document.getElementById("gearCntBadge");
+      if (b1) b1.textContent = String(GEAR_CATALOG.length);
+      const b2 = document.getElementById("grTotalBadge");
+      if (b2) b2.textContent = `${GEAR_CATALOG.length} LV2 GEARS`;
+      renderChat(true);
+    }
+  } catch {}
+}
+
+function openGearBrowser(focusGearName = null) {
+  const modal = document.getElementById("gearBrowserModal");
+  if (!modal) return;
+  modal.classList.add("open");
+  if (!GEAR_CATALOG.length) {
+    loadGearCatalog().then(() => {
+      if (focusGearName && GEAR_BY_NAME[focusGearName]) {
+        grSelectedName = focusGearName;
+        grActiveCat = "all";
+      }
+      renderGearBrowserCats();
+      renderGearBrowserGrid();
+      renderGearInspector();
+    });
+  } else {
+    if (focusGearName && GEAR_BY_NAME[focusGearName]) {
+      grSelectedName = focusGearName;
+      grActiveCat = "all";
+    }
+    renderGearBrowserCats();
+    renderGearBrowserGrid();
+    renderGearInspector();
+  }
+}
+
+function closeGearBrowser() {
+  const modal = document.getElementById("gearBrowserModal");
+  if (modal) modal.classList.remove("open");
+}
+
+function selectGearCat(key) {
+  grActiveCat = key;
+  renderGearBrowserCats();
+  renderGearBrowserGrid();
+}
+
+function renderGearBrowserCats() {
+  const el = document.getElementById("grCatList");
+  if (!el) return;
+  el.innerHTML = `<div class="gr-cat-section">Catalogue</div>` + GR_CATEGORIES.map(c => {
+    const cnt = GEAR_CATALOG.filter(g => gearSlotMatchesCat(g, c.key)).length;
+    return `<div class="gr-cat-item ${grActiveCat === c.key ? 'active' : ''}" onclick="selectGearCat('${c.key}')">
+      <div class="gr-cat-left">
+        <span class="gr-cat-dot" style="background:${c.color};"></span>
+        <span>${esc(c.zh)}</span>
+      </div>
+      <span class="gr-cat-cnt">${cnt}</span>
+    </div>`;
+  }).join("");
+}
+
+function renderGearBrowserGrid() {
+  const grid = document.getElementById("grGearGrid");
+  const titleEl = document.getElementById("grStageTitle");
+  if (!grid) return;
+  const q = (document.getElementById("grSearchInput")?.value || "").trim().toLowerCase();
+  const list = GEAR_CATALOG.filter(g => {
+    if (!gearSlotMatchesCat(g, grActiveCat)) return false;
+    if (!q) return true;
+    const hay = `${g.name} ${g.slot_zh} ${g.archetype || ""} ${g.styles || ""} ${g.artists || ""} ${g.l0_desc || ""} ${g.l1_audio_prose || g.l1_prose || ""} ${(g.tags || []).join(" ")} ${(g.knobs || []).map(k => k.symbol).join(" ")}`.toLowerCase();
+    return hay.includes(q);
+  });
+  const catObj = GR_CATEGORIES.find(c => c.key === grActiveCat) || GR_CATEGORIES[0];
+  if (titleEl) titleEl.textContent = `${catObj.zh} · ${catObj.en} (${list.length})`;
+  if (!list.length) {
+    grid.innerHTML = `<div style="grid-column:1/-1;padding:36px;text-align:center;color:var(--muted);font-size:13px;">没有匹配的硬件设备</div>`;
+    return;
+  }
+  grid.innerHTML = list.map(g => {
+    const descTxt = g.archetype || g.l0_desc || g.l1_audio_prose || g.l1_prose || "真实 MOD Desktop LV2 DSP 硬件模块";
+    const stylesTxt = (g.styles || "").trim();
+    return `
+    <div class="gr-tile ${grSelectedName === g.name ? 'selected' : ''}" onclick="inspectGear('${esc(g.name)}')">
+      <div class="gr-tile-img">
+        <img src="${esc(g.img)}" alt="${esc(g.name)}" loading="lazy"/>
+      </div>
+      <div class="gr-tile-name" title="${esc(g.name)}">${esc(g.name)}</div>
+      <div class="gr-tile-meta">
+        <span>${esc(g.slot_zh)}</span>
+        <span>${g.stereo ? '立体声' : '单声道'}</span>
+      </div>
+      <div class="gr-tile-desc">${esc(descTxt)}</div>
+      ${stylesTxt ? `<div class="gr-tile-styles" title="${esc(stylesTxt)}">${esc(stylesTxt)}</div>` : ''}
+    </div>`;
+  }).join("");
+}
+
+function inspectGear(name) {
+  grSelectedName = name;
+  renderGearBrowserGrid();
+  renderGearInspector();
+}
+
+function closeGearInspector() {
+  grSelectedName = null;
+  renderGearBrowserGrid();
+  renderGearInspector();
+}
+
+function renderGearInspector() {
+  const ins = document.getElementById("grInspector");
+  if (!ins) return;
+  const g = grSelectedName ? GEAR_BY_NAME[grSelectedName] : null;
+  if (!g) {
+    ins.classList.remove("open");
+    ins.innerHTML = "";
+    return;
+  }
+  ins.classList.add("open");
+  const audKnobs = (g.knobs || []).filter(k => k.audible);
+  const shownKnobs = audKnobs.length ? audKnobs : (g.knobs || []);
+  const knobsHtml = shownKnobs.map(k => `
+    <div class="gr-knob-item">
+      <div class="gr-knob-top">
+        <span class="gr-knob-sym">${esc(k.symbol)}</span>
+        <span class="gr-knob-rng">[${k.min} .. ${k.max}] 默认 ${k.default}</span>
+      </div>
+      ${k.summary ? `<div class="gr-knob-sum">${esc(k.summary)}</div>` : ''}
+    </div>`).join("");
+  const reqHtml = (g.requires_enable && g.requires_enable.length)
+    ? `<div style="font-size:11px;color:#f6c177;margin-bottom:8px;">⚠️ 激活前提：需开启 ${esc(g.requires_enable.join(", "))}</div>` : "";
+  const archTxt = (g.archetype || g.l0_desc || "").trim();
+  const styleList = (g.styles || "").split(/[\/／、,，]/).map(s => s.trim()).filter(Boolean);
+  const artistTxt = (g.artists || "").trim();
+  const proseTxt = (g.l1_audio_prose || g.l1_prose || "").trim();
+  const metaHtml = (archTxt || styleList.length || artistTxt) ? `
+    <div class="gr-ins-meta-box">
+      ${archTxt ? `<div><div class="gr-ins-lbl">硬件原型 · L0 Archetype</div><div class="gr-ins-arch">${esc(archTxt)}</div></div>` : ""}
+      ${styleList.length ? `<div><div class="gr-ins-lbl">适用风格 · Styles</div><div class="gr-ins-styles">${styleList.map(s => `<span class="gr-ins-style-chip">${esc(s)}</span>`).join("")}</div></div>` : ""}
+      ${artistTxt ? `<div class="gr-ins-artists">🎸 <b>标志性乐手 / 路线：</b>${esc(artistTxt)}</div>` : ""}
+    </div>` : "";
+  const proseHtml = proseTxt ? `
+    <div class="gr-ins-prose">
+      <div class="gr-ins-lbl" style="color:#81c995;">🎧 心理声学盲听听感 · L1 Psycho-Prose</div>
+      <div>${esc(proseTxt)}</div>
+    </div>` : "";
+  ins.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+      <span style="font-size:11px;color:var(--accent);font-family:ui-monospace,monospace;">CARD-PSYCHO v2.5 · V13</span>
+      <button class="icon-btn" style="width:26px;height:26px;font-size:12px;" onclick="closeGearInspector()" title="收起详情">✕</button>
+    </div>
+    <div class="gr-ins-img"><img src="${esc(g.img)}" alt="${esc(g.name)}"/></div>
+    <h3 class="gr-ins-title">${esc(g.name)}</h3>
+    <div style="font-size:11.5px;color:var(--muted);">${esc(g.slot_zh)} · ${g.stereo ? '立体声 (Stereo)' : '单声道 (Mono)'} · MOD Desktop 实拍渲染</div>
+    <div class="gr-ins-tags">
+      ${(g.tags || []).map(t => `<span class="gr-ins-tag">${esc(t)}</span>`).join("")}
+    </div>
+    ${metaHtml}
+    ${proseHtml}
+    ${reqHtml}
+    <div class="gr-ins-actions">
+      <button class="btn-primary" style="padding:7px 10px;font-size:12px;" onclick="useGearInPrompt('${esc(g.name)}')">⚡ 用此设备生成</button>
+      <button class="subtle-btn" style="padding:7px 10px;font-size:12px;" onclick="copyGearDsl('${esc(g.name)}')">📋 复制 DSL</button>
+    </div>
+    <div style="font-size:11.5px;font-weight:600;color:#d8dfec;margin-top:14px;">实测旋钮声学响应 (${shownKnobs.length})</div>
+    <div class="gr-knob-list">${knobsHtml || '<div style="font-size:11.5px;color:var(--muted);">无额外旋钮</div>'}</div>
+    <details style="margin-top:10px;">
+      <summary style="font-size:11px;color:var(--muted);cursor:pointer;">查看模型读取的原始 Card-Psycho v2.5 文本</summary>
+      <pre class="gr-raw-card">${esc(g.card_text || "")}</pre>
+    </details>`;
+}
+
+function useGearInPrompt(name) {
+  closeGearBrowser();
+  const inp = document.getElementById("promptInput");
+  if (!inp) return;
+  const cur = inp.value.trim();
+  inp.value = cur ? `${cur}（请使用 ${name}）` : `请使用 ${name} 设计一个音色：`;
+  autoGrow(inp);
+  inp.focus();
+}
+
+function copyGearDsl(name) {
+  const g = GEAR_BY_NAME[name];
+  if (!g) return;
+  navigator.clipboard?.writeText(g.dsl_template || `${name}()`).then(() => toast(`已复制 ${g.dsl_template}`)).catch(() => {});
+}
+
+// Per-message custom DI audio & runtime caches (bound to each reply card, not per-session)
+const msgCustomDi = {};     // msgId -> { b64, name }
 const audioCache = {};      // msgId -> { sig, dry, before, wet }
 const bakedCache = {};      // msgId -> tonepack object
+let uploadTargetMsgId = null;
+let _pendingStarterDi = null;
 let liveModalMsgId = null;
 let vuRafId = null;
 let sessions = [];
@@ -541,11 +1258,10 @@ function getDiLabelByKey(key) {
   return f ? f.label : (key || "rock_strat");
 }
 
-function getSessionAudition(sess) {
-  const s = sess || getActiveSession();
-  const diKey = (s && s.di_key) || "rock_strat";
-  const trimDb = Number((s && s.input_trim_db) || 0);
-  const cust = s ? sessionCustomDi[s.id] : null;
+function getMsgAudition(m) {
+  const diKey = (m && m.di_key) || "rock_strat";
+  const trimDb = Number((m && m.input_trim_db) || 0);
+  const cust = (m && m.id) ? msgCustomDi[m.id] : null;
   const customB64 = cust ? cust.b64 : null;
   const customName = cust ? cust.name : "";
   const trimTag = trimDb !== 0 ? ` (${trimDb > 0 ? "+" : ""}${trimDb}dB)` : "";
@@ -554,8 +1270,36 @@ function getSessionAudition(sess) {
   return { diKey, trimDb, customB64, customName, diLabel, cacheSig };
 }
 
+function getLatestAssistantMsgInSession(sess) {
+  if (!sess) return null;
+  for (let i = sess.messages.length - 1; i >= 0; i--) {
+    const m = sess.messages[i];
+    if (m.role === "assistant" && m.ok && m.dsl) return m;
+  }
+  return null;
+}
+
+function inferDefaultDiKey(promptText, prevMsg) {
+  if (_pendingStarterDi) {
+    const dk = _pendingStarterDi;
+    _pendingStarterDi = null;
+    return dk;
+  }
+  if (prevMsg && prevMsg.di_key) return prevMsg.di_key;
+  const t = String(promptText || "").toLowerCase();
+  if (/贝斯|bass|拍弦|slap/.test(t)) {
+    return /拍弦|slap|放克|funk/.test(t) ? "slap_bass" : "finger_bass";
+  }
+  if (/金属|metal|重型|闷音|djent|核|chug|极重/.test(t)) return "gibson_chug";
+  if (/爵士|jazz/.test(t)) return "gibson_jazz";
+  if (/放克|funk|切音/.test(t)) return "funk_strat";
+  if (/独奏|solo|主音|lead/.test(t)) return "gibson_solo";
+  return "rock_strat";
+}
+
 // Global single-player state
 const gAudio = document.getElementById("globalAudio");
+gAudio.volume = 0.85;
 let playingMsgId = null;
 let playingTrack = "wet"; // 'wet' | 'dry' | 'before'
 
@@ -616,14 +1360,11 @@ function createNewSession(silent = false) {
   const s = {
     id: uid(),
     title: "新音色对话",
-    di_key: document.getElementById("diSelect").value || "rock_strat",
-    input_trim_db: 0,
     updated_at: Date.now(),
     messages: []
   };
   sessions.unshift(s);
   activeSessionId = s.id;
-  syncDiControlsToSession(s);
   saveSessions();
   renderSidebar();
   renderChat();
@@ -632,40 +1373,27 @@ function createNewSession(silent = false) {
   document.getElementById("promptInput").focus();
 }
 
-function syncDiControlsToSession(sess) {
-  if (!sess) return;
-  const sel = document.getElementById("diSelect");
-  const want = sess.di_key || "rock_strat";
-  if ([...sel.options].some(o => o.value === want)) sel.value = want;
-  const tSel = document.getElementById("trimSelect");
-  if (tSel) tSel.value = String(Number(sess.input_trim_db || 0));
-  document.getElementById("fileUpload").value = "";
-}
-
 function selectSession(id) {
   if (id === activeSessionId) { if (window.innerWidth <= 768) toggleSidebar(false); return; }
   stopPlayback();
   activeSessionId = id;
-  const sess = getActiveSession();
-  syncDiControlsToSession(sess);
   saveSessions();
   renderSidebar();
   renderChat();
   updateComposerHint();
   if (window.innerWidth <= 768) toggleSidebar(false);
-  // If switching to a session whose messages don't have audio cached for its bound DI, refresh them cleanly
-  if (sess && backendOnline) {
-    const aud = getSessionAudition(sess);
-    const needRefresh = sess.messages.some(m =>
-      m.role === "assistant" && m.ok && m.dsl && !m.is_offline_demo && (!audioCache[m.id] || audioCache[m.id].sig !== aud.cacheSig)
-    );
-    if (needRefresh) refreshSessionAudioDocks(sess, true);
-  }
 }
 
 function deleteSession(ev, id) {
   ev.stopPropagation();
-  delete sessionCustomDi[id];
+  const doomed = sessions.find(s => s.id === id);
+  if (doomed && Array.isArray(doomed.messages)) {
+    doomed.messages.forEach(m => {
+      delete msgCustomDi[m.id];
+      delete audioCache[m.id];
+      delete bakedCache[m.id];
+    });
+  }
   const wasActive = activeSessionId === id;
   if (wasActive) stopPlayback();
   sessions = sessions.filter(s => s.id !== id);
@@ -674,7 +1402,6 @@ function deleteSession(ev, id) {
     return;
   }
   if (wasActive) activeSessionId = sessions[0].id;
-  syncDiControlsToSession(getActiveSession());
   saveSessions();
   renderSidebar();
   renderChat();
@@ -695,152 +1422,170 @@ function toggleSidebar(force) {
 
 function populateDis(list) {
   allDisList = list && list.length ? list : [...DEFAULT_DIS];
-  const sel = document.getElementById("diSelect");
-  const sess = getActiveSession();
-  const want = (sess && sess.di_key) || sel.value || "rock_strat";
-  sel.innerHTML = allDisList.map(d => `<option value="${esc(d.key)}">${esc(d.label)}</option>`).join("");
-  if (allDisList.some(d => d.key === want)) sel.value = want;
 }
 
-async function onDiChange() {
-  const sess = getActiveSession();
-  if (!sess) return;
-  const newKey = document.getElementById("diSelect").value;
-  sess.di_key = newKey;
-  // Selecting a built-in DI clears any uploaded custom DI bound to this session
-  if (sessionCustomDi[sess.id]) delete sessionCustomDi[sess.id];
-  saveSessions();
-  renderSidebar();
-  updateComposerHint();
-  await refreshSessionAudioDocks(sess, false);
+function formatDbTag(v) {
+  const n = Number(v || 0);
+  return `${n > 0 ? "+" : ""}${n} dB`;
 }
 
-async function onTrimChange() {
-  const sess = getActiveSession();
-  if (!sess) return;
-  sess.input_trim_db = Number(document.getElementById("trimSelect").value || 0);
+async function onMsgDiChange(msgId, newKey) {
+  const m = findMsg(msgId);
+  if (!m) return;
+  m.di_key = newKey;
+  delete msgCustomDi[msgId];
+  m.di_label = getMsgAudition(m).diLabel;
   saveSessions();
-  renderSidebar();
-  updateComposerHint();
-  await refreshSessionAudioDocks(sess, false);
+  await reRenderMsgAudition(msgId, false);
+}
+
+function onMsgFaderInput(msgId, val) {
+  const m = findMsg(msgId);
+  if (!m) return;
+  const db = Number(val || 0);
+  const lbl = document.getElementById("fval_" + msgId);
+  if (lbl) {
+    lbl.textContent = formatDbTag(db);
+    lbl.classList.toggle("modified", db !== 0);
+  }
+}
+
+async function onMsgFaderCommit(msgId, val) {
+  const m = findMsg(msgId);
+  if (!m) return;
+  m.input_trim_db = Number(val || 0);
+  m.di_label = getMsgAudition(m).diLabel;
+  saveSessions();
+  await reRenderMsgAudition(msgId, true);
+}
+
+async function onMsgFaderReset(msgId) {
+  const m = findMsg(msgId);
+  if (!m) return;
+  if (Number(m.input_trim_db || 0) === 0) return;
+  m.input_trim_db = 0;
+  m.di_label = getMsgAudition(m).diLabel;
+  const sl = document.getElementById("fader_" + msgId);
+  if (sl) sl.value = "0";
+  const lbl = document.getElementById("fval_" + msgId);
+  if (lbl) { lbl.textContent = "0 dB"; lbl.classList.remove("modified"); }
+  saveSessions();
+  await reRenderMsgAudition(msgId, true);
+}
+
+function triggerMsgUpload(msgId) {
+  if (!backendOnline) { toast("上传自定义干声需在线推理后端"); return; }
+  uploadTargetMsgId = msgId;
+  const inp = document.getElementById("fileUpload");
+  inp.value = "";
+  inp.click();
 }
 
 function handleCustomUpload(ev) {
   const f = ev.target.files[0];
-  if (!f) return;
+  const msgId = uploadTargetMsgId;
+  uploadTargetMsgId = null;
+  if (!f || !msgId) return;
   if (f.size > 10 * 1024 * 1024) { toast("音频不能超过 10MB"); return; }
-  const sess = getActiveSession();
-  if (!sess) return;
+  const m = findMsg(msgId);
+  if (!m) return;
   const rd = new FileReader();
   rd.onload = async () => {
-    sessionCustomDi[sess.id] = { b64: rd.result, name: f.name };
-    renderSidebar();
-    updateComposerHint();
-    toast("已绑定到当前对话并重渲染：" + f.name);
-    await refreshSessionAudioDocks(sess, false);
+    msgCustomDi[msgId] = { b64: rd.result, name: f.name };
+    m.di_label = getMsgAudition(m).diLabel;
+    toast("已为此条音色绑定自定义干声：" + f.name);
+    await reRenderMsgAudition(msgId, false);
   };
   rd.readAsDataURL(f);
 }
 
-async function clearCustomDi() {
-  const sess = getActiveSession();
-  if (!sess) return;
-  delete sessionCustomDi[sess.id];
-  document.getElementById("fileUpload").value = "";
-  renderSidebar();
-  updateComposerHint();
-  await refreshSessionAudioDocks(sess, false);
+async function clearMsgCustomDi(msgId) {
+  const m = findMsg(msgId);
+  if (!m) return;
+  delete msgCustomDi[msgId];
+  m.di_label = getMsgAudition(m).diLabel;
+  await reRenderMsgAudition(msgId, false);
 }
 
-async function refreshSessionAudioDocks(sess, silentToast = false) {
-  if (!sess) return;
-  const targets = sess.messages.filter(m => m.role === "assistant" && m.ok && m.dsl && !m.is_offline_demo);
-  const aud = getSessionAudition(sess);
-  if (!targets.length) return;
+async function reRenderMsgAudition(msgId, silentToast = false) {
+  const m = findMsg(msgId);
+  if (!m || !m.dsl || m.is_offline_demo) return;
   if (!backendOnline) {
-    if (!silentToast) toast("当前为静态演示模式，实时重渲染需在本地自部署后端");
+    if (!silentToast) toast("当前为静态演示模式，实时重渲染需在线后端");
+    return;
+  }
+  const aud = getMsgAudition(m);
+  if (audioCache[msgId] && audioCache[msgId].sig === aud.cacheSig && audioCache[msgId].wet) {
     return;
   }
 
-  stopPlayback();
-  const epoch = (sess._renderEpoch || 0) + 1;
-  sess._renderEpoch = epoch;
+  const wasPlayingThis = (playingMsgId === msgId && !gAudio.paused);
+  const keepTrack = m.activeTrack || "wet";
+  if (playingMsgId === msgId) stopPlayback();
 
-  // Immediately show refreshing state on every audio dock in this session
-  targets.forEach(m => {
+  const epoch = (m._renderEpoch || 0) + 1;
+  m._renderEpoch = epoch;
+  m.di_key = aud.diKey;
+  m.di_label = aud.diLabel;
+  m.reRendering = true;
+  delete audioCache[msgId];
+  delete bakedCache[msgId];
+  renderChat(true);
+
+  try {
+    const r = await fetch("/api/render_dsl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dsl: m.dsl, di_key: aud.diKey, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 }),
+    });
+    const d = await r.json();
+    if (m._renderEpoch !== epoch) return;
+    if (!d.ok) throw new Error(d.error || "LV2 渲染失败");
+
+    const entry = { sig: aud.cacheSig, dry: d.dry_audio_b64, wet: d.wet_audio_b64 };
+    if (m._renderEpoch !== epoch) return;
+    audioCache[msgId] = entry;
+    m.meters = d.meters;
+    m.render_ms = d.render_ms;
     m.di_key = aud.diKey;
     m.di_label = aud.diLabel;
-    m.reRendering = true;
-    delete audioCache[m.id];
-    delete bakedCache[m.id];
-  });
-  if (activeSessionId === sess.id) renderChat(true);
-
-  let okCount = 0;
-  await Promise.all(targets.map(async (m) => {
-    try {
-      const r = await fetch("/api/render_dsl", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dsl: m.dsl, di_key: aud.diKey, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 }),
-      });
-      const d = await r.json();
-      if (sess._renderEpoch !== epoch) return; // superseded by newer switch
-      if (!d.ok) throw new Error(d.error || "LV2 渲染失败");
-
-      const entry = { sig: aud.cacheSig, dry: d.dry_audio_b64, wet: d.wet_audio_b64, before: null };
-      if (m.is_edit && m.prev_dsl) {
-        try {
-          const rb = await fetch("/api/render_dsl", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ dsl: m.prev_dsl, di_key: aud.diKey, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 }),
-          });
-          const db = await rb.json();
-          if (db.ok) entry.before = db.wet_audio_b64;
-        } catch {}
-      }
-      audioCache[m.id] = entry;
-      m.meters = d.meters;
-      m.render_ms = d.render_ms;
-      m.di_key = aud.diKey;
-      m.di_label = aud.diLabel;
-      okCount++;
-    } catch (e) {
-      console.warn("Re-render failed for", m.id, e);
-    } finally {
-      if (sess._renderEpoch === epoch) m.reRendering = false;
-    }
-  }));
-
-  if (sess._renderEpoch !== epoch) return;
-  saveSessions();
-  if (activeSessionId === sess.id) {
+    m.reRendering = false;
+    saveSessions();
     renderChat(true);
-    if (!silentToast && okCount > 0) toast(`已切换试听干声「${aud.diLabel}」并实时刷新 ${okCount} 个音频框`);
+
+    if (wasPlayingThis && entry[keepTrack]) {
+      playingMsgId = msgId;
+      playingTrack = keepTrack;
+      gAudio.src = entry[keepTrack];
+      gAudio.currentTime = 0;
+      gAudio.play().catch(() => {});
+      updatePlayIcons();
+    }
+    if (d.qc_warning === "output_silent_gated") {
+      toast("提示：当前进链电平偏低或被噪声门截断，输出接近静音（可调高进链电平或降低 Gate 阈值）");
+    } else if (!silentToast) {
+      toast(`已刷新此条音色：${aud.diLabel} (${d.render_ms}ms)`);
+    }
+  } catch (e) {
+    if (m._renderEpoch === epoch) {
+      m.reRendering = false;
+      renderChat(true);
+      toast("重渲染失败：" + e.message);
+    }
   }
 }
 
 function updateComposerHint() {
   const sess = getActiveSession();
-  const aud = getSessionAudition(sess);
   const hasDsl = sess && !!getLatestDslInSession(sess);
   const inp = document.getElementById("promptInput");
-  const hint = document.getElementById("modeHint");
   if (!backendOnline) {
     inp.placeholder = "静态演示模式：点击上方预设直接试听（实时生成需本地部署后端）";
-    hint.textContent = "公开静态演示界面 · 不连接任何外部推理地址";
   } else if (hasDsl) {
     inp.placeholder = "继续微调当前音色，例如：低频收紧一点、混响淡些、加点过载颗粒…";
-    hint.innerHTML = `<span class="iter-badge">● 迭代微调模式</span> · 基于上一轮效果器链持续编辑`;
   } else {
     inp.placeholder = "描述你想要的吉他或贝斯音色…";
-    hint.textContent = "首轮 One-Shot 生成，完成后自动进入多轮微调";
   }
-  const ch = document.getElementById("customDiHint");
-  ch.innerHTML = aud.customName
-    ? `当前会话干声: ${esc(aud.customName)} <a href="#" style="color:var(--err);text-decoration:none;" onclick="event.preventDefault();clearCustomDi()">✕</a>`
-    : `当前会话干声: ${esc(aud.diLabel)}`;
 }
 
 function autoGrow(el) {
@@ -858,14 +1603,7 @@ function handleKey(e) {
 function useStarter(idx) {
   const st = STARTERS[idx];
   if (!st) return;
-  const sess = getActiveSession();
-  const sel = document.getElementById("diSelect");
-  if ([...sel.options].some(o => o.value === st.di)) {
-    sel.value = st.di;
-    if (sess) { sess.di_key = st.di; delete sessionCustomDi[sess.id]; saveSessions(); }
-    renderSidebar();
-    updateComposerHint();
-  }
+  _pendingStarterDi = st.di || "rock_strat";
   const inp = document.getElementById("promptInput");
   inp.value = st.text;
   autoGrow(inp);
@@ -883,7 +1621,6 @@ function useOfflineDemo(idx) {
   if (!sess.messages.length) {
     sess.title = demo.title || (demo.prompt.slice(0, 18) + "…");
   }
-  sess.di_key = diKey;
   sess.updated_at = Date.now();
   const userMsg = { id: uid(), role: "user", text: demo.prompt, is_edit: false, di_key: diKey, di_label: diLabel };
   const asstId = uid();
@@ -907,7 +1644,6 @@ function useOfflineDemo(idx) {
   };
   sess.messages.push(userMsg, asstMsg);
   audioCache[asstId] = { sig: "offline", dry: demo.dry_mp3, wet: demo.wet_mp3, before: null };
-  syncDiControlsToSession(sess);
   saveSessions();
   renderSidebar();
   renderChat();
@@ -938,6 +1674,11 @@ async function checkHealth() {
     bakeEnabled = Boolean(d.bake_enabled);
     dot.className = "dot online";
     lbl.textContent = "在线推理就绪";
+    const mt = document.getElementById("modelTag");
+    if (mt && d.model_version) {
+      mt.textContent = `Qwen3-0.6B ${d.model_version}${d.rag_enabled ? ' · GearRAG' : ' · Full-121'}`;
+    }
+    loadGearCatalog();
     try {
       const rd = await fetch("/api/dis");
       const dd = await rd.json();
@@ -946,10 +1687,6 @@ async function checkHealth() {
     renderSidebar();
     renderChat();
     updateComposerHint();
-    const curSess = getActiveSession();
-    if (curSess && curSess.messages.some(m => m.role === "assistant" && m.ok && m.dsl && !m.is_offline_demo && !audioCache[m.id])) {
-      refreshSessionAudioDocks(curSess, true);
-    }
   } catch {
     backendOnline = false;
     bakeEnabled = false;
@@ -978,16 +1715,13 @@ function saveSettings() {
 
 function renderSidebar() {
   const list = document.getElementById("sessionList");
-  list.innerHTML = sessions.map(s => {
-    const aud = getSessionAudition(s);
-    return `<div class="session-item ${s.id === activeSessionId ? 'active' : ''}" onclick="selectSession('${s.id}')" title="${esc(s.title)} · ${esc(aud.diLabel)}">
+  list.innerHTML = sessions.map(s => `
+    <div class="session-item ${s.id === activeSessionId ? 'active' : ''}" onclick="selectSession('${s.id}')" title="${esc(s.title)}">
       <div style="flex:1;min-width:0;">
         <div class="session-title">${esc(s.title)}</div>
-        <div style="font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🎵 ${esc(aud.diLabel)}</div>
       </div>
       <button class="session-del" onclick="deleteSession(event, '${s.id}')" title="删除对话">✕</button>
-    </div>`;
-  }).join("");
+    </div>`).join("");
 }
 
 function renderChat(preserveScroll = false) {
@@ -1016,28 +1750,737 @@ function renderChat(preserveScroll = false) {
   box.innerHTML = sess.messages.map(renderMessageHtml).join("");
   if (preserveScroll && sc) sc.scrollTop = prevTop;
   else scrollToBottom();
+  hydrateOpenPedalboards();
+}
+
+function resolveGearInfo(b) {
+  if (!b) return null;
+  if (b.dsl_name && GEAR_BY_NAME[b.dsl_name]) return GEAR_BY_NAME[b.dsl_name];
+  if (b.plugin && GEAR_BY_NAME[b.plugin]) return GEAR_BY_NAME[b.plugin];
+  if (b.uri && GEAR_BY_URI[b.uri]) return GEAR_BY_URI[b.uri];
+  // Case/space-insensitive fallback (e.g. "Dragonfly Room Reverb" -> "DragonflyRoom")
+  const norm = String(b.dsl_name || b.plugin || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (norm && GEAR_CATALOG.length) {
+    const hit = GEAR_CATALOG.find(g => g.name.toLowerCase().replace(/[^a-z0-9]/g, "") === norm);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function resolveBlockDslName(b) {
+  const g = resolveGearInfo(b);
+  return (g && g.name) || (b && (b.dsl_name || b.plugin)) || "";
+}
+
+async function fetchModguiSpec(dslName) {
+  if (!dslName) return null;
+  if (MODGUI_SPEC_CACHE[dslName] !== undefined) return MODGUI_SPEC_CACHE[dslName];
+  if (MODGUI_SPEC_INFLIGHT[dslName]) return MODGUI_SPEC_INFLIGHT[dslName];
+  const prom = fetch(`/modgui_specs/${encodeURIComponent(dslName)}.json`)
+    .then(r => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .then(spec => {
+      MODGUI_SPEC_CACHE[dslName] = spec || null;
+      delete MODGUI_SPEC_INFLIGHT[dslName];
+      return spec || null;
+    });
+  MODGUI_SPEC_INFLIGHT[dslName] = prom;
+  return prom;
+}
+
+const MODGUI_SHADOW_BASE_CSS = `
+:host { display: block; line-height: 1; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+*, *::before, *::after { box-sizing: border-box; }
+.clearfix::after { content: ""; display: table; clear: both; }
+.mod-pedal { position: relative; display: inline-block; user-select: none; margin: 0; }
+.mod-pedal .mod-drag-handle { pointer-events: none !important; z-index: 1 !important; }
+.mod-pedal .mod-pedal-input,
+.mod-pedal .mod-pedal-output,
+.mod-pedal .mod-actions { display: none !important; }
+.mod-pedal .mod-light { border-radius: 50%; background-image: none !important; }
+.mod-pedal .mod-light.on {
+  background: radial-gradient(circle at 35% 30%, #ff9b9b 0%, #ff2b2b 45%, #8c0606 100%) !important;
+  box-shadow: 0 0 8px 2px rgba(255, 45, 45, 0.85), inset 0 0 2px rgba(255,255,255,0.6);
+}
+.mod-pedal .mod-light.off {
+  background: radial-gradient(circle at 35% 30%, #552222 0%, #2a0a0a 70%, #140505 100%) !important;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.8);
+}
+[mod-role="input-control-port"] {
+  cursor: ns-resize; touch-action: none; transition: filter 0.12s ease;
+}
+[mod-role="input-control-port"]:hover,
+[mod-role="input-control-port"].pb-active-ctrl {
+  filter: drop-shadow(0 0 6px rgba(138, 180, 248, 0.95)) brightness(1.08);
+}
+[mod-role="input-control-port"][mod-widget="switch"],
+[mod-role="input-control-port"][mod-widget="custom-select"],
+[mod-role="bypass"] { cursor: pointer; }
+.mod-enumerated-list {
+  display: none; position: absolute; z-index: 9999 !important;
+  min-width: 118px; max-height: 190px; overflow-y: auto;
+  font-size: 13px; line-height: 1.4; padding: 3px 0;
+}
+.mod-enumerated-list.pb-open { display: block !important; }
+`;
+
+const MODGUI_SHADOW_OVERRIDE_CSS = `
+.mod-pedal .mod-enumerated .mod-enumerated-list,
+.mod-enumerated-list {
+  background: #141720 !important;
+  background-color: #141720 !important;
+  color: #eef2fb !important;
+  border: 1px solid #495368 !important;
+  border-radius: 6px !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.88) !important;
+  z-index: 9999 !important;
+  color-scheme: dark;
+  scrollbar-color: #4a5368 #141720;
+  scrollbar-width: thin;
+}
+.mod-pedal .mod-enumerated .mod-enumerated-list > div,
+.mod-enumerated-list [mod-role="enumeration-option"] {
+  background: transparent !important;
+  color: #e6ecf8 !important;
+  padding: 5px 10px !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  text-shadow: none !important;
+}
+.mod-pedal .mod-enumerated .mod-enumerated-list > div:hover,
+.mod-enumerated-list [mod-role="enumeration-option"]:hover {
+  background: rgba(138, 180, 248, 0.24) !important;
+  color: #ffffff !important;
+}
+.mod-pedal .mod-enumerated .mod-enumerated-list > div.selected,
+.mod-enumerated-list [mod-role="enumeration-option"].selected {
+  background: rgba(138, 180, 248, 0.36) !important;
+  color: #8ab4f8 !important;
+  font-weight: 700 !important;
+}
+.mod-pedal select {
+  background-color: #161a24 !important;
+  color: #eef2fb !important;
+  border: 1px solid #495368 !important;
+  border-radius: 4px !important;
+  color-scheme: dark;
+}
+.mod-pedal select option {
+  background-color: #161a24 !important;
+  color: #eef2fb !important;
+}
+`;
+
+function computePedalDisplayScale(w, h) {
+  const targetH = 212;
+  const maxW = 350;
+  const minH = 112;
+  let s = targetH / Math.max(1, h);
+  if (w * s > maxW) s = maxW / Math.max(1, w);
+  if (h * s < minH) s = Math.min(minH / Math.max(1, h), 440 / Math.max(1, w));
+  s = Math.min(s, 0.85);
+  return {
+    scale: s,
+    dispW: Math.max(82, Math.round(w * s)),
+    dispH: Math.max(88, Math.round(h * s)),
+  };
+}
+
+function getNormalizedGraph(m) {
+  const blocks = m.ui_blocks || [];
+  if (m.graph && Array.isArray(m.graph.nodes) && m.graph.nodes.length && Array.isArray(m.graph.edges)) {
+    const edges = m.graph.edges.map(e => Array.isArray(e) ? [e[0], e[1]] : [e.from, e.to]).filter(e => e[0] && e[1]);
+    return {
+      topology: m.graph.topology || m.topology || "serial",
+      input: m.graph.input || "in",
+      output: m.graph.output || (m.graph.nodes[m.graph.nodes.length - 1]?.id || ""),
+      nodes: m.graph.nodes,
+      edges,
+    };
+  }
+  // Synthesize linear serial graph for legacy sessions / offline demos
+  const nodes = blocks.map((b, i) => ({ id: b.node_id || `n${i}`, kind: "fx", block_idx: i }));
+  const edges = [];
+  if (nodes.length) {
+    edges.push(["in", nodes[0].id]);
+    for (let i = 0; i < nodes.length - 1; i++) edges.push([nodes[i].id, nodes[i + 1].id]);
+  }
+  return {
+    topology: m.topology || "serial",
+    input: "in",
+    output: nodes.length ? nodes[nodes.length - 1].id : "",
+    nodes,
+    edges,
+  };
+}
+
+function computeGraphColumns(graph) {
+  const col = {};
+  const inDeg = {};
+  const adj = {};
+  const nodeIds = graph.nodes.map(n => n.id);
+  nodeIds.forEach(id => { col[id] = 0; inDeg[id] = 0; adj[id] = []; });
+  graph.edges.forEach(([u, v]) => {
+    if (u === graph.input) {
+      if (v in col) col[v] = Math.max(col[v], 0);
+    } else if (u in adj && v in col) {
+      adj[u].push(v);
+      inDeg[v] = (inDeg[v] || 0) + 1;
+    }
+  });
+  const q = nodeIds.filter(id => (inDeg[id] || 0) === 0);
+  const seen = new Set();
+  while (q.length) {
+    const u = q.shift();
+    seen.add(u);
+    for (const v of (adj[u] || [])) {
+      col[v] = Math.max(col[v], col[u] + 1);
+      inDeg[v] -= 1;
+      if (inDeg[v] <= 0) q.push(v);
+    }
+  }
+  nodeIds.forEach((id, idx) => { if (!seen.has(id)) col[id] = idx; });
+  const maxCol = Math.max(0, ...Object.values(col));
+  const cols = Array.from({ length: maxCol + 1 }, () => []);
+  const byId = {};
+  graph.nodes.forEach(n => { byId[n.id] = n; });
+  nodeIds.forEach(id => cols[col[id]].push(byId[id]));
+  return cols;
+}
+
+function showKnobHud(x, y, title, valStr, rngStr) {
+  const hud = document.getElementById("knobHud");
+  if (!hud) return;
+  hud.innerHTML = `${esc(title)} <b>${esc(valStr)}</b>${rngStr ? `<span>${esc(rngStr)}</span>` : ""}`;
+  hud.style.display = "block";
+  const pad = 14;
+  const hw = hud.offsetWidth || 160;
+  const hh = hud.offsetHeight || 30;
+  const left = Math.min(window.innerWidth - hw - pad, Math.max(pad, x - hw / 2));
+  const top = Math.max(pad, y - hh - 18);
+  hud.style.left = left + "px";
+  hud.style.top = top + "px";
+}
+
+function hideKnobHud() {
+  const hud = document.getElementById("knobHud");
+  if (hud) hud.style.display = "none";
+}
+
+function paramToNorm(p, val) {
+  const mn = Number(p.min), mx = Number(p.max);
+  if (!(mx > mn)) return 0;
+  const v = Math.min(mx, Math.max(mn, Number(val)));
+  if (p.is_log && mn > 0 && mx > mn) {
+    return Math.min(1, Math.max(0, Math.log(v / mn) / Math.log(mx / mn)));
+  }
+  return Math.min(1, Math.max(0, (v - mn) / (mx - mn)));
+}
+
+function normToParam(p, t) {
+  const mn = Number(p.min), mx = Number(p.max);
+  const clamped = Math.min(1, Math.max(0, t));
+  let v;
+  if (p.is_toggled) {
+    v = clamped >= 0.5 ? mx : mn;
+  } else if (p.is_log && mn > 0 && mx > mn) {
+    v = mn * Math.pow(mx / mn, clamped);
+  } else {
+    v = mn + clamped * (mx - mn);
+  }
+  if (p.is_integer || p.is_toggled) return Math.round(v);
+  const span = Math.abs(mx - mn);
+  const dec = span <= 2 ? 3 : (span <= 25 ? 2 : (span <= 200 ? 1 : 0));
+  return Number(v.toFixed(dec));
+}
+
+function formatParamVal(p, v) {
+  if (p.is_toggled) return v > (p.min + p.max) / 2 ? "ON" : "OFF";
+  if (p.is_integer) return String(Math.round(v));
+  const span = Math.abs(p.max - p.min);
+  if (span <= 2) return Number(v).toFixed(2);
+  if (span <= 30) return Number(v).toFixed(2).replace(/\.?0+$/, "");
+  return Number(v).toFixed(1).replace(/\.0$/, "");
+}
+
+function updateBlockParamsInDsl(dsl, blockIdx, blk) {
+  const args = (blk.params || [])
+    .filter(x => x.is_set || Math.abs(x.value - x.default) > 1e-4)
+    .map(x => `${x.symbol}=${Number(Number(x.value).toFixed(4))}`)
+    .join(", ");
+  const canonicalName = resolveBlockDslName(blk) || blk.plugin;
+  const rawDsl = String(dsl || "");
+  if (!rawDsl.trim()) return `${canonicalName}(${args})`;
+  // Locate the blockIdx-th plugin call `Name(args)` across both serial & parallel split: DSL!
+  const lines = rawDsl.split(/\r?\n/);
+  let seen = 0;
+  const out = lines.map(line => {
+    const trimmed = line.trim();
+    if (!trimmed || /^split(?:\([^)]*\))?\s*:$/i.test(trimmed)) return line;
+    // Handle optional branch prefix like `A(w=0.6): ` and optional inline `->`
+    const bMatch = line.match(/^(\s*[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?\s*:\s*)(.*)$/);
+    const prefix = bMatch ? bMatch[1] : (line.match(/^\s*/)[0] || "");
+    const body = bMatch ? bMatch[2].trim() : trimmed;
+    if (!body) return line;
+    const segs = body.split(/\s*->\s*/);
+    const newSegs = segs.map(seg => {
+      const m = seg.match(/^(.+?)\(([^()]*)\)$/);
+      if (!m) return seg;
+      const curIdx = seen++;
+      if (curIdx === blockIdx) {
+        return `${m[1].trim()}(${args})`;
+      }
+      return seg;
+    });
+    return prefix + newSegs.join(" -> ");
+  });
+  return out.join("\n");
+}
+
+function computeFilmGeom(el, spec) {
+  const cs = getComputedStyle(el);
+  const bgImg = cs.backgroundImage || "";
+  const m = bgImg.match(/url\(["']?([^"')]+)["']?\)/i);
+  if (!m) return null;
+  let path = m[1];
+  try { path = new URL(path, window.location.origin).pathname; } catch {}
+  const dims = (spec.asset_dims && spec.asset_dims[path]) || null;
+  if (!dims || !dims[0] || !dims[1]) return null;
+  const [natW, natH] = dims;
+  const elW = parseFloat(cs.width) || el.offsetWidth || 60;
+  const elH = parseFloat(cs.height) || el.offsetHeight || 60;
+  const bs = (cs.backgroundSize || "auto").trim().split(/\s+/);
+  const parseDim = (tok, ref) => {
+    if (!tok || tok === "auto") return 0;
+    if (tok.endsWith("px")) return parseFloat(tok) || 0;
+    if (tok.endsWith("%")) return ((parseFloat(tok) || 0) / 100) * ref;
+    return 0;
+  };
+  const pxW = parseDim(bs[0], elW);
+  const pxH = parseDim(bs[1] || "auto", elH);
+  let dispW, dispH;
+  if (pxW && pxH) { dispW = pxW; dispH = pxH; }
+  else if (pxH) { dispH = pxH; dispW = natW * (pxH / natH); }
+  else if (pxW) { dispW = pxW; dispH = natH * (pxW / natW); }
+  else { dispW = natW; dispH = natH; }
+
+  if (natW >= natH * 1.5 || dispW >= dispH * 1.5) {
+    const steps = Math.max(1, Math.round(dispW / Math.max(1, elW)) - 1);
+    return { axis: "x", steps, stride: elW };
+  }
+  if (natH >= natW * 1.5 || dispH >= dispW * 1.5) {
+    const steps = Math.max(1, Math.round(dispH / Math.max(1, elH)) - 1);
+    return { axis: "y", steps, stride: elH };
+  }
+  return null;
+}
+
+function mountPedalShadow(hostEl, spec, msgId, bi, blk) {
+  const dslName = resolveBlockDslName(blk);
+  const { scale, dispW, dispH } = computePedalDisplayScale(spec.width, spec.height);
+  hostEl.style.width = dispW + "px";
+  hostEl.style.height = dispH + "px";
+
+  const shadow = hostEl.shadowRoot || hostEl.attachShadow({ mode: "open" });
+  shadow.innerHTML = `<style>${MODGUI_SHADOW_BASE_CSS}\n${spec.css}\n${MODGUI_SHADOW_OVERRIDE_CSS}</style>
+    <div class="pb-scale-wrap" style="width:${spec.width}px;height:${spec.height}px;transform:scale(${scale});transform-origin:top left;position:relative;">${spec.html}</div>`;
+
+  const paramsBySym = {};
+  (blk.params || []).forEach(p => {
+    paramsBySym[p.symbol] = p;
+    paramsBySym[p.symbol.toLowerCase()] = p;
+  });
+
+  // Ensure power LED defaults to lit ON unless BYPASS param is explicitly 0
+  const bypassParam = paramsBySym["BYPASS"] || paramsBySym["bypass"];
+  const lightEl = shadow.querySelector('[mod-role="bypass-light"], .mod-light');
+  const footswitchEl = shadow.querySelector('[mod-role="bypass"]');
+  const syncBypassVisual = () => {
+    const isOn = bypassParam ? (bypassParam.value > (bypassParam.min + bypassParam.max) / 2) : true;
+    if (lightEl) {
+      lightEl.classList.toggle("on", isOn);
+      lightEl.classList.toggle("off", !isOn);
+    }
+    if (footswitchEl) {
+      footswitchEl.classList.toggle("on", isOn);
+      footswitchEl.classList.toggle("off", !isOn);
+    }
+  };
+  syncBypassVisual();
+
+  const applyParamUpdate = (p, newVal, clientX, clientY) => {
+    p.value = newVal;
+    p.is_set = true;
+    onKnobChange(msgId, bi, p.symbol, newVal, null);
+    const unitEl = hostEl.closest(".pb-unit");
+    if (unitEl) unitEl.classList.add("modified");
+    const rbtn = document.getElementById("rbtn_" + msgId);
+    if (rbtn) rbtn.classList.add("dirty");
+    if (clientX != null && clientY != null) {
+      showKnobHud(clientX, clientY, `${dslName} · ${p.name || p.symbol}`, formatParamVal(p, newVal), `[${p.min}..${p.max}]`);
+    }
+  };
+
+  if (footswitchEl && bypassParam) {
+    footswitchEl.title = `点击切换 ${bypassParam.symbol}`;
+    footswitchEl.addEventListener("click", ev => {
+      ev.stopPropagation();
+      const next = bypassParam.value > (bypassParam.min + bypassParam.max) / 2 ? bypassParam.min : bypassParam.max;
+      applyParamUpdate(bypassParam, next, ev.clientX, ev.clientY);
+      syncBypassVisual();
+      setTimeout(hideKnobHud, 900);
+    });
+  }
+
+  // Bind every MOD control port on the hardware faceplate
+  const valReadouts = {};
+  shadow.querySelectorAll('[mod-role="input-control-value"]').forEach(el => {
+    const s = el.getAttribute("mod-port-symbol");
+    if (s) valReadouts[s.toLowerCase()] = el;
+  });
+
+  shadow.querySelectorAll('[mod-role="input-control-port"]').forEach(ctrlEl => {
+    const sym = ctrlEl.getAttribute("mod-port-symbol");
+    if (!sym) return;
+    const p = paramsBySym[sym] || paramsBySym[sym.toLowerCase()];
+    if (!p) return;
+
+    const widgetAttr = (ctrlEl.getAttribute("mod-widget") || "").toLowerCase();
+    const rotDeg = parseFloat(ctrlEl.getAttribute("mod-widget-rotation") || "0");
+    const isSelectTag = ctrlEl.tagName.toLowerCase() === "select";
+
+    const updateReadout = (val) => {
+      const ro = valReadouts[sym.toLowerCase()];
+      if (ro && widgetAttr !== "custom-select") ro.textContent = formatParamVal(p, val);
+    };
+
+    // 1) Native <select>
+    if (isSelectTag) {
+      ctrlEl.value = String(p.value);
+      ctrlEl.addEventListener("change", ev => {
+        applyParamUpdate(p, parseFloat(ctrlEl.value), ev.clientX, ev.clientY);
+        setTimeout(hideKnobHud, 900);
+      });
+      return;
+    }
+
+    // 2) Custom enumerated select (MOD dropdown on hardware faceplate)
+    if (widgetAttr === "custom-select") {
+      const opts = Array.from(ctrlEl.querySelectorAll('[mod-role="enumeration-option"]'));
+      const listEl = ctrlEl.querySelector(".mod-enumerated-list");
+      const valEl = ctrlEl.querySelector('[mod-role="input-control-value"]');
+      const syncSel = (v) => {
+        let best = opts[0], bestD = Infinity;
+        opts.forEach(o => {
+          const ov = parseFloat(o.getAttribute("mod-port-value"));
+          const diff = Math.abs(ov - v);
+          if (diff < bestD) { bestD = diff; best = o; }
+          o.classList.remove("selected");
+        });
+        if (best) {
+          best.classList.add("selected");
+          if (valEl) valEl.textContent = best.textContent.trim();
+        }
+      };
+      syncSel(p.value);
+      ctrlEl.addEventListener("click", ev => {
+        ev.stopPropagation();
+        if (listEl) listEl.classList.toggle("pb-open");
+      });
+      opts.forEach(o => {
+        o.addEventListener("click", ev => {
+          ev.stopPropagation();
+          const nv = parseFloat(o.getAttribute("mod-port-value"));
+          if (Number.isFinite(nv)) {
+            syncSel(nv);
+            applyParamUpdate(p, nv, ev.clientX, ev.clientY);
+            setTimeout(hideKnobHud, 900);
+          }
+          if (listEl) listEl.classList.remove("pb-open");
+        });
+      });
+      return;
+    }
+
+    // 3) Hardware toggle switch
+    if (widgetAttr === "switch") {
+      const syncSw = (v) => {
+        const on = v > (p.min + p.max) / 2;
+        ctrlEl.classList.toggle("on", on);
+        ctrlEl.classList.toggle("off", !on);
+        updateReadout(v);
+      };
+      syncSw(p.value);
+      ctrlEl.addEventListener("click", ev => {
+        ev.stopPropagation();
+        const next = p.value > (p.min + p.max) / 2 ? p.min : p.max;
+        syncSw(next);
+        applyParamUpdate(p, next, ev.clientX, ev.clientY);
+        setTimeout(hideKnobHud, 900);
+      });
+      ctrlEl.addEventListener("mouseenter", ev => {
+        showKnobHud(ev.clientX, ev.clientY, `${dslName} · ${p.name || p.symbol}`, formatParamVal(p, p.value), "点击切换");
+      });
+      ctrlEl.addEventListener("mouseleave", hideKnobHud);
+      return;
+    }
+
+    // 4) Filmstrip / Rotated Hardware Knob or Fader
+    let geom = rotDeg > 0 ? { rotDeg } : null;
+    const ensureGeom = () => {
+      if (!geom) geom = computeFilmGeom(ctrlEl, spec);
+      return geom;
+    };
+
+    const syncKnobVisual = (v) => {
+      const t = paramToNorm(p, v);
+      const g = ensureGeom();
+      if (g && g.rotDeg) {
+        const deg = (t - 0.5) * g.rotDeg;
+        ctrlEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+      } else if (g && g.steps) {
+        const idx = Math.min(g.steps, Math.max(0, Math.round(t * g.steps)));
+        ctrlEl.style.backgroundPosition = g.axis === "x" ? `${-idx * g.stride}px 0px` : `0px ${-idx * g.stride}px`;
+      } else {
+        // Fallback smooth CSS rotation if sprite metadata absent
+        const deg = (t - 0.5) * 270;
+        ctrlEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+      }
+      updateReadout(v);
+    };
+
+    // Defer 1 frame so computedStyle inside newly attached Shadow DOM has settled
+    requestAnimationFrame(() => syncKnobVisual(p.value));
+
+    let dragging = false;
+    let startY = 0;
+    let startT = 0;
+
+    ctrlEl.addEventListener("pointerdown", ev => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      dragging = true;
+      startY = ev.clientY;
+      startT = paramToNorm(p, p.value);
+      ctrlEl.classList.add("pb-active-ctrl");
+      try { ctrlEl.setPointerCapture(ev.pointerId); } catch {}
+      showKnobHud(ev.clientX, ev.clientY, `${dslName} · ${p.name || p.symbol}`, formatParamVal(p, p.value), `[${p.min}..${p.max}]`);
+    });
+
+    ctrlEl.addEventListener("pointermove", ev => {
+      if (!dragging) return;
+      ev.preventDefault();
+      const sens = ev.shiftKey ? 480 : 155;
+      const dt = (startY - ev.clientY) / sens;
+      const nv = normToParam(p, startT + dt);
+      if (nv !== p.value) {
+        syncKnobVisual(nv);
+        applyParamUpdate(p, nv, ev.clientX, ev.clientY);
+      } else {
+        showKnobHud(ev.clientX, ev.clientY, `${dslName} · ${p.name || p.symbol}`, formatParamVal(p, p.value), `[${p.min}..${p.max}]`);
+      }
+    });
+
+    const endDrag = (ev) => {
+      if (!dragging) return;
+      dragging = false;
+      ctrlEl.classList.remove("pb-active-ctrl");
+      try { ctrlEl.releasePointerCapture(ev.pointerId); } catch {}
+      const g = ensureGeom();
+      if (Math.abs(ev.clientY - startY) < 4 && (p.is_toggled || (g && g.steps === 1))) {
+        const next = p.value > (p.min + p.max) / 2 ? p.min : p.max;
+        syncKnobVisual(next);
+        applyParamUpdate(p, next, ev.clientX, ev.clientY);
+        setTimeout(hideKnobHud, 800);
+        return;
+      }
+      hideKnobHud();
+    };
+    ctrlEl.addEventListener("pointerup", endDrag);
+    ctrlEl.addEventListener("pointercancel", endDrag);
+
+    ctrlEl.addEventListener("wheel", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const stepT = ev.shiftKey ? 0.008 : 0.03;
+      const dir = ev.deltaY < 0 ? 1 : -1;
+      const curT = paramToNorm(p, p.value);
+      const nv = normToParam(p, curT + dir * stepT);
+      syncKnobVisual(nv);
+      applyParamUpdate(p, nv, ev.clientX, ev.clientY);
+      clearTimeout(ctrlEl._hudT);
+      ctrlEl._hudT = setTimeout(hideKnobHud, 900);
+    }, { passive: false });
+
+    ctrlEl.addEventListener("dblclick", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      syncKnobVisual(p.default);
+      applyParamUpdate(p, p.default, ev.clientX, ev.clientY);
+      setTimeout(hideKnobHud, 900);
+    });
+
+    ctrlEl.addEventListener("mouseenter", ev => {
+      if (!dragging) {
+        showKnobHud(ev.clientX, ev.clientY, `${dslName} · ${p.name || p.symbol}`, formatParamVal(p, p.value), `[${p.min}..${p.max}]`);
+      }
+    });
+    ctrlEl.addEventListener("mouseleave", () => {
+      if (!dragging) hideKnobHud();
+    });
+  });
+}
+
+function drawPedalboardCables(boardEl, graph) {
+  const inner = boardEl.querySelector(".pb-stage-inner");
+  const svg = boardEl.querySelector(".pb-cables-svg");
+  if (!inner || !svg) return;
+
+  const baseRect = inner.getBoundingClientRect();
+  if (baseRect.width < 10) return;
+
+  const getAnchor = (nodeId, side) => {
+    let el = null;
+    if (nodeId === graph.input || nodeId === "in") {
+      el = inner.querySelector('.pb-io-jack[data-io="in"] .pb-jack-socket.out');
+    } else if (nodeId === "__out__") {
+      el = inner.querySelector('.pb-io-jack[data-io="out"] .pb-jack-socket.in');
+    } else {
+      const safeId = CSS.escape(String(nodeId));
+      el = inner.querySelector(`[data-node-id="${safeId}"] .pb-jack-socket.${side}`);
+    }
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return {
+      x: (r.left + r.right) / 2 - baseRect.left,
+      y: (r.top + r.bottom) / 2 - baseRect.top,
+    };
+  };
+
+  const allEdges = [...graph.edges];
+  if (graph.output) allEdges.push([graph.output, "__out__"]);
+
+  // Count outgoing edges per source to color-code parallel branches subtly
+  const outCount = {};
+  const outIdx = {};
+  allEdges.forEach(([u]) => { outCount[u] = (outCount[u] || 0) + 1; });
+
+  const cableColors = ["#5b8dee", "#e8a156", "#64c99b", "#c58af9"];
+  const parts = [];
+
+  allEdges.forEach(([u, v]) => {
+    const p1 = getAnchor(u, "out");
+    const p2 = getAnchor(v, "in");
+    if (!p1 || !p2) return;
+    const idx = outIdx[u] || 0;
+    outIdx[u] = idx + 1;
+    const isParallelSplit = (outCount[u] || 0) > 1;
+    const strokeCol = isParallelSplit ? cableColors[idx % cableColors.length] : "#5e92f3";
+
+    const dx = Math.max(28, Math.abs(p2.x - p1.x) * 0.45);
+    const dy = p2.y - p1.y;
+    const droop = Math.abs(dy) < 18 ? Math.min(26, Math.max(12, Math.abs(p2.x - p1.x) * 0.28)) : 6;
+    const c1x = p1.x + dx;
+    const c1y = p1.y + droop;
+    const c2x = p2.x - dx;
+    const c2y = p2.y + droop;
+    const d = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    const dShadow = `M ${(p1.x + 2).toFixed(1)} ${(p1.y + 5).toFixed(1)} C ${(c1x + 2).toFixed(1)} ${(c1y + 6).toFixed(1)}, ${(c2x + 2).toFixed(1)} ${(c2y + 6).toFixed(1)}, ${(p2.x + 2).toFixed(1)} ${(p2.y + 5).toFixed(1)}`;
+
+    parts.push(`
+      <path d="${dShadow}" fill="none" stroke="rgba(0,0,0,0.68)" stroke-width="7.5" stroke-linecap="round"/>
+      <path d="${d}" fill="none" stroke="#1b202b" stroke-width="6.5" stroke-linecap="round"/>
+      <path d="${d}" fill="none" stroke="${strokeCol}" stroke-width="3.6" stroke-linecap="round" opacity="0.92"/>
+      <path d="${d}" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="1.1" stroke-linecap="round"/>
+      <circle cx="${p1.x.toFixed(1)}" cy="${p1.y.toFixed(1)}" r="4.2" fill="#d0d8e8" stroke="#181c24" stroke-width="1.5"/>
+      <circle cx="${p2.x.toFixed(1)}" cy="${p2.y.toFixed(1)}" r="4.2" fill="#d0d8e8" stroke="#181c24" stroke-width="1.5"/>
+    `);
+  });
+
+  svg.setAttribute("width", String(Math.ceil(inner.scrollWidth)));
+  svg.setAttribute("height", String(Math.ceil(inner.scrollHeight)));
+  svg.innerHTML = parts.join("");
+}
+
+async function hydrateOpenPedalboards() {
+  const boards = document.querySelectorAll(".pb-board[data-msgid]");
+  for (const boardEl of boards) {
+    const msgId = boardEl.getAttribute("data-msgid");
+    const m = findMsg(msgId);
+    if (!m || !m.detailsOpen || m.chainView === "sliders") continue;
+    const graph = getNormalizedGraph(m);
+    const units = Array.from(boardEl.querySelectorAll(".pb-unit[data-block-idx]"));
+
+    await Promise.all(units.map(async unitEl => {
+      const bi = Number(unitEl.getAttribute("data-block-idx"));
+      const blk = (m.ui_blocks || [])[bi];
+      const stageEl = unitEl.querySelector(".pb-pedal-stage");
+      if (!blk || !stageEl) return;
+      const dslName = resolveBlockDslName(blk);
+      const spec = await fetchModguiSpec(dslName);
+      if (!document.body.contains(stageEl)) return;
+      if (spec && spec.html && spec.css) {
+        mountPedalShadow(stageEl, spec, msgId, bi, blk);
+      } else {
+        // Graceful fallback to MOD real WebP image
+        const g = resolveGearInfo(blk);
+        stageEl.style.width = "140px";
+        stageEl.style.height = "185px";
+        stageEl.innerHTML = g && g.img
+          ? `<img class="pb-fallback-img" src="${esc(g.img)}" alt="${esc(dslName)}"/>`
+          : `<div class="pb-loading-card">${esc(dslName)}</div>`;
+      }
+    }));
+
+    if (!document.body.contains(boardEl)) continue;
+    requestAnimationFrame(() => drawPedalboardCables(boardEl, graph));
+    setTimeout(() => { if (document.body.contains(boardEl)) drawPedalboardCables(boardEl, graph); }, 180);
+  }
+}
+
+window.addEventListener("resize", () => {
+  document.querySelectorAll(".pb-board[data-msgid]").forEach(boardEl => {
+    const m = findMsg(boardEl.getAttribute("data-msgid"));
+    if (m && m.detailsOpen && m.chainView !== "sliders") {
+      drawPedalboardCables(boardEl, getNormalizedGraph(m));
+    }
+  });
+});
+
+function setChainView(msgId, mode) {
+  const m = findMsg(msgId);
+  if (!m) return;
+  m.chainView = mode;
+  renderChat(true);
 }
 
 function renderMessageHtml(m) {
   if (m.role === "user") {
     return `<div class="msg user">
       <div class="user-bubble">${esc(m.text)}</div>
-      <div class="user-meta">${m.is_edit ? '多轮微调' : 'One-Shot 生成'} · ${esc(m.di_label || m.di_key || '')}</div>
     </div>`;
   }
   if (m.loading) {
+    const stText = m.streamStatus || "正在结合全量 121 硬件声学卡思考信号流…";
+    const thVis = m.streamThink ? "" : "display:none;";
+    const dslVis = m.streamDsl ? "" : "display:none;";
+    const inDsl = !!m.streamInDsl;
     return `<div class="msg assistant" id="msg_${m.id}">
       <div class="asst-wrap">
         <div class="asst-avatar">🎸</div>
         <div class="asst-body">
-          <div class="thinking-row"><span class="spinner"></span><span>正在思考信号流并渲染真实 LV2 音频…</span></div>
+          <div class="thinking-row"><span class="spinner"></span><span id="stream_status_${m.id}">${esc(stText)}</span></div>
+          <div class="stream-think" id="stream_think_${m.id}" style="${thVis}">${esc(m.streamThink || "")}${inDsl ? "" : '<span class="stream-cursor"></span>'}</div>
+          <pre class="stream-dsl" id="stream_dsl_${m.id}" style="${dslVis}">${esc(m.streamDsl || "")}${inDsl ? '<span class="stream-cursor"></span>' : ""}</pre>
         </div>
       </div>
     </div>`;
   }
 
   const isPlayingThis = playingMsgId === m.id && !gAudio.paused;
-  const activeTr = playingMsgId === m.id ? playingTrack : (m.activeTrack || "wet");
+  const rawTr = playingMsgId === m.id ? playingTrack : (m.activeTrack || "wet");
+  const activeTr = rawTr === "dry" ? "dry" : "wet";
   const chainStr = (m.ui_blocks || []).map(b => b.plugin).join(" → ") || "LV2 效果器链";
   const drawerOpen = !!m.detailsOpen;
   const grpMap = { amp_cab_sim: "amp_cab_sim", stompbox_drive: "stompbox_drive", dynamics_eq_filter: "dynamics_eq_filter", ambient_mod_fx: "ambient_mod_fx" };
@@ -1045,7 +2488,7 @@ function renderMessageHtml(m) {
   const rackHtml = (m.ui_blocks || []).map((b, bi) => {
     const setP = (b.params || []).filter(p => p.is_set);
     const restP = (b.params || []).filter(p => !p.is_set);
-    const shown = [...setP, ...restP.slice(0, Math.max(0, 5 - setP.length))];
+    const shown = [...setP, ...restP.slice(0, Math.max(0, 6 - setP.length))];
     const knobs = shown.map((p, pi) => {
       const span = Math.max(1e-4, p.max - p.min);
       const step = span <= 2 ? 0.01 : (span <= 30 ? 0.1 : 1);
@@ -1055,11 +2498,96 @@ function renderMessageHtml(m) {
           oninput="onKnobChange('${m.id}', ${bi}, '${esc(p.symbol)}', this.value, 'kv_${m.id}_${bi}_${pi}')"/>
       </div>`;
     }).join("");
+    const gInfo = resolveGearInfo(b);
+    const dslNm = resolveBlockDslName(b) || b.plugin;
+    const miniImg = (gInfo && gInfo.img) ? `<img class="pedal-mini-img" src="${esc(gInfo.img)}" alt="${esc(dslNm)}" loading="lazy"/>` : "";
     return `<div class="pedal-card grp-${grpMap[b.group] || ''}">
-      <div class="pedal-title">${esc(b.plugin)}</div>
+      <div class="pedal-head-row" onclick="openGearBrowser('${esc(dslNm)}')" title="点击查看 ${esc(dslNm)} 硬件声学卡">
+        ${miniImg}
+        <div class="pedal-title" style="margin:0;">${esc(b.plugin)}</div>
+      </div>
       ${knobs || `<div style="font-size:11px;color:var(--muted);">(无旋钮参数)</div>`}
     </div>`;
   }).join("");
+
+  const chainView = m.chainView === "sliders" ? "sliders" : "board";
+  const pbGraph = getNormalizedGraph(m);
+  const pbCols = computeGraphColumns(pbGraph);
+  const isParTopo = pbGraph.topology && pbGraph.topology !== "serial";
+  const pbColsHtml = pbCols.map(colNodes => {
+    const itemsHtml = colNodes.map(node => {
+      if (node.kind === "mix") {
+        const wts = Array.isArray(node.weights) ? node.weights.map(w => `${Math.round(w * 100)}%`).join(" / ") : "MIX";
+        return `<div class="pb-mix-box" data-node-id="${esc(node.id)}" title="并联混音合流节点 (Parallel Mix)">
+          <span class="pb-jack-socket in"></span>
+          <span class="pb-mix-title">MIX</span>
+          <span class="pb-mix-wts">${esc(wts)}</span>
+          <span class="pb-jack-socket out"></span>
+        </div>`;
+      }
+      const bi = node.block_idx;
+      const b = (m.ui_blocks || [])[bi];
+      if (!b) return "";
+      const dslNm = resolveBlockDslName(b) || b.plugin;
+      const gInfo = resolveGearInfo(b);
+      const cachedSpec = MODGUI_SPEC_CACHE[dslNm];
+      const initBox = cachedSpec
+        ? computePedalDisplayScale(cachedSpec.width, cachedSpec.height)
+        : { dispW: 150, dispH: 195 };
+      return `<div class="pb-unit" data-node-id="${esc(node.id)}" data-block-idx="${bi}">
+        <div class="pb-pedal-frame">
+          <span class="pb-jack-socket in" title="Audio Input"></span>
+          <div class="pb-pedal-stage" style="width:${initBox.dispW}px;height:${initBox.dispH}px;">
+            ${gInfo && gInfo.img ? `<img class="pb-fallback-img" src="${esc(gInfo.img)}" alt="${esc(dslNm)}"/>` : `<div class="pb-loading-card">加载 ${esc(dslNm)}…</div>`}
+          </div>
+          <span class="pb-jack-socket out" title="Audio Output"></span>
+        </div>
+        <div class="pb-unit-foot" onclick="openGearBrowser('${esc(dslNm)}')" title="点击查看 ${esc(dslNm)} Card-Psycho v2 声学卡">
+          <span class="pb-unit-foot-dot"></span>
+          <span class="pb-unit-foot-name">${esc(b.plugin)}</span>
+          <span style="font-size:10px;color:var(--muted);">ⓘ</span>
+        </div>
+      </div>`;
+    }).join("");
+    return `<div class="pb-col">${itemsHtml}</div>`;
+  }).join("");
+
+  const pedalboardHtml = `
+    <div class="pb-wrap">
+      <div class="pb-toolbar">
+        <div class="pb-hint">
+          <span class="pb-topo-badge ${isParTopo ? 'par' : ''}">${isParTopo ? '⑂ 串并联 SP-Tree' : '⟶ 串联硬件链'}</span>
+          <span>直接上下拖动硬件旋钮或滚轮调节 · 双击旋钮归零</span>
+        </div>
+        <div class="pb-view-seg">
+          <button class="pb-view-btn ${chainView === 'board' ? 'active' : ''}" onclick="setChainView('${m.id}', 'board')">🎛️ 硬件连线</button>
+          <button class="pb-view-btn ${chainView === 'sliders' ? 'active' : ''}" onclick="setChainView('${m.id}', 'sliders')">🎚️ 滑条参数</button>
+        </div>
+      </div>
+      ${chainView === "board" ? `
+        <div class="pb-board" data-msgid="${m.id}">
+          <div class="pb-stage-inner">
+            <svg class="pb-cables-svg"></svg>
+            <div class="pb-io-jack" data-io="in">
+              <div class="pb-io-box in">
+                <span class="pb-io-led"></span>
+                <span class="pb-io-ring"></span>
+                <span class="pb-jack-socket out"></span>
+              </div>
+              <span class="pb-io-lbl">GUITAR IN</span>
+            </div>
+            ${pbColsHtml}
+            <div class="pb-io-jack" data-io="out">
+              <div class="pb-io-box out">
+                <span class="pb-jack-socket in"></span>
+                <span class="pb-io-led"></span>
+                <span class="pb-io-ring"></span>
+              </div>
+              <span class="pb-io-lbl">AUDIO OUT</span>
+            </div>
+          </div>
+        </div>` : `<div class="rack">${rackHtml}</div>`}
+    </div>`;
 
   const metersHtml = m.meters ? `
     <div class="meter-strip">
@@ -1067,11 +2595,33 @@ function renderMessageHtml(m) {
       <span>Crest <b>${m.meters.crest_db}dB</b></span>
       <span>尾音比 <b>${m.meters.tail_vs_body_db}dB</b></span>
       <span>宽度 <b>${m.meters.stereo_width}</b></span>
+      ${m.ttft_ms != null ? `<span>首字 <b>${m.ttft_ms < 1000 ? Math.round(m.ttft_ms) + 'ms' : (m.ttft_ms/1000).toFixed(2) + 's'}</b></span>` : ''}
       ${m.gen_ms != null ? `<span>耗时 <b>${(m.gen_ms/1000).toFixed(1)}s + ${m.render_ms}ms</b></span>` : ''}
     </div>` : "";
 
-  const sessAud = getSessionAudition(getActiveSession());
-  const dockDiLabel = m.di_label || sessAud.diLabel;
+  const msgAud = getMsgAudition(m);
+  const dockDiLabel = msgAud.diLabel;
+  const diOptsHtml = allDisList.map(d =>
+    `<option value="${esc(d.key)}" ${d.key === msgAud.diKey ? 'selected' : ''}>${esc(d.label)}</option>`
+  ).join("");
+  const auditionRowHtml = !m.is_offline_demo ? `
+      <div class="dock-audition">
+        <div class="aud-sample">
+          <select class="card-di-select" id="di_sel_${m.id}" ${m.reRendering || !backendOnline ? 'disabled' : ''} onchange="onMsgDiChange('${m.id}', this.value)" title="为此条音色选择试听干声采样">
+            ${diOptsHtml}
+          </select>
+          <button class="card-icon-btn" ${m.reRendering || !backendOnline ? 'disabled' : ''} onclick="triggerMsgUpload('${m.id}')" title="为此条音色上传自定义干声 WAV/MP3">📎</button>
+          ${msgAud.customName ? `<span class="custom-di-chip" title="${esc(msgAud.customName)}">${esc(msgAud.customName)} <a href="#" onclick="event.preventDefault();clearMsgCustomDi('${m.id}')">✕</a></span>` : ''}
+        </div>
+        <div class="aud-fader" title="进链前输入推子 (Input Fader)：调低可降低箱头/失真推力变清，调高增加推力；双击数值归零">
+          <span class="fader-lbl">进链电平</span>
+          <input type="range" class="fader-slider" id="fader_${m.id}" min="-24" max="12" step="1" value="${msgAud.trimDb}"
+            ${!backendOnline ? 'disabled' : ''}
+            oninput="onMsgFaderInput('${m.id}', this.value)"
+            onchange="onMsgFaderCommit('${m.id}', this.value)"/>
+          <span class="fader-val ${msgAud.trimDb !== 0 ? 'modified' : ''}" id="fval_${m.id}" ondblclick="onMsgFaderReset('${m.id}')" title="双击归零 (0 dB)">${formatDbTag(msgAud.trimDb)}</span>
+        </div>
+      </div>` : "";
   const audioDock = m.ok ? `
     <div class="audio-dock">
       <div class="dock-top">
@@ -1081,15 +2631,16 @@ function renderMessageHtml(m) {
             ${m.reRendering
               ? `<div style="font-size:12px;color:var(--accent);display:flex;align-items:center;gap:6px;"><span class="spinner" style="width:12px;height:12px;"></span>正在用「${esc(dockDiLabel)}」实时重渲染 LV2…</div>`
               : `<div class="prog-bar" onclick="seekAudio(event, '${m.id}')"><div class="prog-fill" id="pfill_${m.id}"></div></div>
-                 <div class="time-row"><span id="tcur_${m.id}">0:00</span><span style="color:var(--muted);font-family:inherit;">🎵 ${esc(dockDiLabel)}</span><span id="tdur_${m.id}">--:--</span></div>`}
+                 <div class="time-row"><span id="tcur_${m.id}">0:00</span><span id="tdur_${m.id}">--:--</span></div>`}
           </div>
         </div>
-        <div class="ab-pills">
-          <button class="${activeTr==='dry'?'active':''}" ${m.reRendering?'disabled':''} onclick="switchTrack('${m.id}','dry')">Dry</button>
-          ${m.is_edit ? `<button class="${activeTr==='before'?'active':''}" ${m.reRendering?'disabled':''} onclick="switchTrack('${m.id}','before')">Before</button>` : ''}
-          <button class="${activeTr==='wet'?'active':''}" ${m.reRendering?'disabled':''} onclick="switchTrack('${m.id}','wet')">Wet</button>
+        <div class="dw-toggle ${activeTr === 'wet' ? 'is-wet' : 'is-dry'} ${m.reRendering ? 'disabled' : ''}" id="dwtog_${m.id}" role="switch" aria-checked="${activeTr === 'wet'}" onclick="toggleDryWet('${m.id}')" title="拨动切换 干声(Dry) / 湿声(Wet)">
+          <span class="dw-lbl dw-dry">Dry</span>
+          <span class="dw-track"><span class="dw-thumb"></span></span>
+          <span class="dw-lbl dw-wet">Wet</span>
         </div>
       </div>
+      ${auditionRowHtml}
 
       <div class="dock-actions">
         <div class="chain-summary" title="${esc(chainStr)}">🎛️ ${esc(chainStr)}</div>
@@ -1101,8 +2652,8 @@ function renderMessageHtml(m) {
       </div>
 
       <div class="details-drawer ${drawerOpen?'open':''}" id="det_${m.id}">
-        <div class="rack">${rackHtml}</div>
-        <textarea class="dsl-box" id="dsl_${m.id}" spellcheck="false" ${backendOnline ? '' : 'readonly'}>${esc(m.dsl)}</textarea>
+        ${pedalboardHtml}
+        <textarea class="dsl-box" id="dsl_${m.id}" spellcheck="false" oninput="onDslTextEdit('${m.id}', this.value)" ${backendOnline ? '' : 'readonly'}>${esc(m.dsl)}</textarea>
         <div class="detail-foot">
           ${metersHtml}
           ${backendOnline ? `<button class="subtle-btn" id="rbtn_${m.id}" onclick="reRenderMsg('${m.id}')">⚡ 应用旋钮/代码并重渲染</button>` : `<span style="font-size:11.5px;color:var(--muted);">离线展示模式（只读）</span>`}
@@ -1126,6 +2677,56 @@ function scrollToBottom() {
   requestAnimationFrame(() => { sc.scrollTop = sc.scrollHeight; });
 }
 
+function buildSessionHistory(sess) {
+  // Strictly pair each completed assistant (ok && dsl) with its immediately preceding user turn
+  // so failed turns never leave orphan user messages in V8.1's native multi-turn history!
+  if (!sess || !Array.isArray(sess.messages)) return [];
+  const hist = [];
+  let pendingUser = null;
+  for (const m of sess.messages) {
+    if (m.role === "user" && m.text) {
+      pendingUser = m.text;
+    } else if (m.role === "assistant" && m.ok && m.dsl && pendingUser !== null) {
+      hist.push({ role: "user", content: pendingUser });
+      hist.push({ role: "assistant", content: m.dsl });
+      pendingUser = null;
+    }
+  }
+  return hist.slice(-16);
+}
+
+let _prefillTimer = null;
+let _lastPrefillSig = "";
+
+function triggerPrefill(prevDsl, draftText, history) {
+  if (!backendOnline || isGenerating) return;
+  const p = (prevDsl || "").trim();
+  const dr = (draftText || "").trim();
+  const h = Array.isArray(history) ? history : [];
+  if (!p && dr.length < 6) return;
+  const sig = p + "||" + dr + "||" + h.length;
+  if (sig === _lastPrefillSig) return;
+  _lastPrefillSig = sig;
+  fetch("/api/prefill", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prev_dsl: p, draft_text: dr, history: h.length >= 2 ? h : null }),
+  }).catch(() => {});
+}
+
+function schedulePrefill() {
+  if (!backendOnline || isGenerating) return;
+  clearTimeout(_prefillTimer);
+  _prefillTimer = setTimeout(() => {
+    const inp = document.getElementById("promptInput");
+    const sess = getActiveSession();
+    const prevDsl = sess ? getLatestDslInSession(sess) : "";
+    const hist = sess ? buildSessionHistory(sess) : [];
+    const dr = inp ? inp.value.trim() : "";
+    if (prevDsl || dr.length >= 6) triggerPrefill(prevDsl, dr, hist);
+  }, 900);
+}
+
 async function sendMessage() {
   if (isGenerating) return;
   const inp = document.getElementById("promptInput");
@@ -1137,21 +2738,27 @@ async function sendMessage() {
   }
 
   const sess = getActiveSession();
-  const prevDsl = getLatestDslInSession(sess);
+  const prevMsg = getLatestAssistantMsgInSession(sess);
+  const prevDsl = prevMsg ? prevMsg.dsl : "";
   const isEdit = !!prevDsl;
-  const aud = getSessionAudition(sess);
-  const diKey = aud.diKey;
-  const diLabel = aud.diLabel;
+  const priorHistory = isEdit ? buildSessionHistory(sess) : [];
+  const asstId = uid();
+  const diKey = inferDefaultDiKey(text, isEdit ? prevMsg : null);
+  const initTrim = (isEdit && prevMsg) ? Number(prevMsg.input_trim_db || 0) : 0;
+  if (isEdit && prevMsg && msgCustomDi[prevMsg.id]) {
+    msgCustomDi[asstId] = { ...msgCustomDi[prevMsg.id] };
+  }
 
   if (!sess.messages.length) {
     sess.title = text.length > 18 ? text.slice(0, 18) + "…" : text;
   }
-  sess.di_key = diKey;
   sess.updated_at = Date.now();
 
-  const userMsg = { id: uid(), role: "user", text, is_edit: isEdit, di_key: diKey, di_label: diLabel };
-  const asstId = uid();
-  const pendingMsg = { id: asstId, role: "assistant", loading: true, is_edit: isEdit, di_key: diKey, di_label: diLabel };
+  const userMsg = { id: uid(), role: "user", text, is_edit: isEdit };
+  const pendingMsg = { id: asstId, role: "assistant", loading: true, is_edit: isEdit, di_key: diKey, input_trim_db: initTrim };
+  const aud = getMsgAudition(pendingMsg);
+  const diLabel = aud.diLabel;
+  pendingMsg.di_label = diLabel;
   sess.messages.push(userMsg, pendingMsg);
 
   inp.value = "";
@@ -1162,18 +2769,113 @@ async function sendMessage() {
   renderChat();
 
   try {
-    const endpoint = isEdit ? "/api/edit" : "/api/generate";
+    const streamEndpoint = isEdit ? "/api/edit_stream" : "/api/generate_stream";
+    const fallbackEndpoint = isEdit ? "/api/edit" : "/api/generate";
     const payload = isEdit
-      ? { prev_dsl: prevDsl, followup: text, di_key: diKey, temperature, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 }
+      ? { prev_dsl: prevDsl, followup: text, history: priorHistory.length >= 2 ? priorHistory : null, di_key: diKey, temperature, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 }
       : { prompt: text, di_key: diKey, temperature, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 };
 
-    const r = await fetch(endpoint, {
+    let d = null;
+    const r = await fetch(streamEndpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Accept": "text/event-stream" },
       body: JSON.stringify(payload),
     });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.detail || "HTTP " + r.status);
+
+    if (r.status === 404) {
+      const rf = await fetch(fallbackEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      d = await rf.json();
+      if (!rf.ok) throw new Error(d.detail || "HTTP " + rf.status);
+    } else if (!r.ok) {
+      let errText = "HTTP " + r.status;
+      try { const ej = await r.json(); errText = ej.detail || errText; } catch {}
+      throw new Error(errText);
+    } else if (!r.body) {
+      d = await r.json();
+    } else {
+      const reader = r.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let sseBuf = "";
+      let rawAcc = "";
+      let firstTtft = null;
+      let lastScroll = 0;
+
+      const updateStreamDom = (statusOverride) => {
+        const stEl = document.getElementById("stream_status_" + asstId);
+        const thEl = document.getElementById("stream_think_" + asstId);
+        const dslEl = document.getElementById("stream_dsl_" + asstId);
+        let thinkTxt = "";
+        let dslTxt = "";
+        const ttftTag = firstTtft != null
+          ? (" · 首字 " + (firstTtft < 1000 ? Math.round(firstTtft) + "ms" : (firstTtft / 1000).toFixed(2) + "s"))
+          : "";
+        const closeIdx = rawAcc.indexOf("</think>");
+        pendingMsg.streamInDsl = closeIdx >= 0;
+        if (closeIdx >= 0) {
+          thinkTxt = rawAcc.slice(0, closeIdx).replace(/^\s*<think>\s*/, "").trim();
+          const rest = rawAcc.slice(closeIdx + 8);
+          dslTxt = rest.replace(/^\s*```(?:dsl|sp_dsl|text)?\s*/i, "").replace(/```\s*$/, "").trim();
+          pendingMsg.streamStatus = statusOverride || ("正在生成 LV2 效果器信号链…" + ttftTag);
+        } else {
+          thinkTxt = rawAcc.replace(/^\s*<think>\s*/, "");
+          pendingMsg.streamStatus = statusOverride || ("音色师正在思考信号流…" + ttftTag);
+        }
+        pendingMsg.streamThink = thinkTxt;
+        pendingMsg.streamDsl = dslTxt;
+        if (stEl) stEl.textContent = pendingMsg.streamStatus;
+        if (thEl && thinkTxt) {
+          thEl.style.display = "block";
+          thEl.innerHTML = esc(thinkTxt) + (closeIdx < 0 ? '<span class="stream-cursor"></span>' : "");
+        }
+        if (dslEl && dslTxt) {
+          dslEl.style.display = "block";
+          dslEl.innerHTML = esc(dslTxt) + (statusOverride ? "" : '<span class="stream-cursor"></span>');
+        }
+        const now = performance.now();
+        if (now - lastScroll > 120) {
+          scrollToBottom();
+          lastScroll = now;
+        }
+      };
+
+      const handleSseEvent = (evStr) => {
+        const line = evStr.split(/\r?\n/).find(l => l.startsWith("data:"));
+        if (!line) return;
+        let evt = null;
+        try { evt = JSON.parse(line.slice(5).trim()); } catch { return; }
+        if (evt.type === "token" && evt.delta) {
+          if (firstTtft == null && evt.ttft_ms != null) firstTtft = evt.ttft_ms;
+          rawAcc += evt.delta;
+          updateStreamDom();
+        } else if (evt.type === "status" && evt.text) {
+          updateStreamDom(evt.text);
+        } else if (evt.type === "error") {
+          throw new Error(evt.detail || "生成失败");
+        } else if (evt.type === "done") {
+          d = evt.data;
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) {
+          sseBuf += decoder.decode();
+          if (sseBuf.trim()) {
+            for (const evStr of sseBuf.split(/\r?\n\r?\n/)) handleSseEvent(evStr);
+          }
+          break;
+        }
+        sseBuf += decoder.decode(value, { stream: true });
+        const events = sseBuf.split(/\r?\n\r?\n/);
+        sseBuf = events.pop() || "";
+        for (const evStr of events) handleSseEvent(evStr);
+      }
+      if (!d) throw new Error("流式响应意外中断");
+    }
 
     Object.assign(pendingMsg, {
       loading: false,
@@ -1181,11 +2883,15 @@ async function sendMessage() {
       error: d.error || null,
       think: d.think || "",
       dsl: d.dsl || "",
+      topology: d.topology || "serial",
+      graph: d.graph || null,
       ui_blocks: d.ui_blocks || [],
       meters: d.meters || null,
+      ttft_ms: d.ttft_ms,
       gen_ms: d.gen_ms,
       render_ms: d.render_ms,
       di_key: diKey,
+      input_trim_db: initTrim,
       di_label: diLabel,
       prev_dsl: isEdit ? prevDsl : "",
       activeTrack: "wet",
@@ -1200,6 +2906,10 @@ async function sendMessage() {
     saveSessions();
     renderChat();
     updateComposerHint();
+    if (d.ok && d.qc_warning === "output_silent_gated") {
+      toast("提示：当前进链电平偏低或被噪声门截断，输出接近静音（可调高进链电平或降低 Gate 阈值）");
+    }
+    if (d.ok && d.dsl) triggerPrefill(d.dsl, "", buildSessionHistory(sess));
   } catch (e) {
     Object.assign(pendingMsg, { loading: false, ok: false, error: e.message });
     saveSessions();
@@ -1227,29 +2937,35 @@ function onKnobChange(msgId, bi, sym, val, lblId) {
   const m = findMsg(msgId);
   if (!m) return;
   const v = Number(val);
-  const el = document.getElementById(lblId);
-  if (el) el.textContent = v;
+  if (lblId) {
+    const el = document.getElementById(lblId);
+    if (el) el.textContent = v;
+  }
   const blk = (m.ui_blocks || [])[bi];
   if (!blk) return;
   const p = blk.params.find(x => x.symbol === sym);
   if (p) { p.value = v; p.is_set = true; }
-  if (!String(m.dsl || "").includes("split:")) {
-    m.dsl = m.ui_blocks.map(b => {
-      const args = b.params
-        .filter(x => x.is_set || Math.abs(x.value - x.default) > 1e-4)
-        .map(x => `${x.symbol}=${Number(x.value.toFixed(4))}`)
-        .join(", ");
-      return `${b.plugin}(${args})`;
-    }).join("\n");
-    const ta = document.getElementById("dsl_" + msgId);
-    if (ta) ta.value = m.dsl;
-  }
+  m.dsl = updateBlockParamsInDsl(m.dsl, bi, blk);
+  const ta = document.getElementById("dsl_" + msgId);
+  if (ta) ta.value = m.dsl;
+  const rbtn = document.getElementById("rbtn_" + msgId);
+  if (rbtn) rbtn.classList.add("dirty");
+  saveSessions();
+}
+
+function onDslTextEdit(msgId, val) {
+  const m = findMsg(msgId);
+  if (!m) return;
+  m.dsl = String(val || "").trim();
+  const rbtn = document.getElementById("rbtn_" + msgId);
+  if (rbtn) rbtn.classList.add("dirty");
+  saveSessions();
 }
 
 async function reRenderMsg(msgId) {
   const m = findMsg(msgId);
   if (!m || !backendOnline) { toast("实时重渲染仅在本地/自部署后端模式下可用"); return; }
-  const aud = getSessionAudition(getActiveSession());
+  const aud = getMsgAudition(m);
   const ta = document.getElementById("dsl_" + msgId);
   const dsl = (ta ? ta.value : m.dsl).trim();
   const btn = document.getElementById("rbtn_" + msgId);
@@ -1263,6 +2979,8 @@ async function reRenderMsg(msgId) {
     const d = await r.json();
     if (!d.ok) throw new Error(d.error || "LV2 渲染失败");
     m.dsl = d.dsl;
+    m.topology = d.topology || m.topology || "serial";
+    m.graph = d.graph || m.graph || null;
     m.ui_blocks = d.ui_blocks || m.ui_blocks;
     m.meters = d.meters;
     m.render_ms = d.render_ms;
@@ -1273,7 +2991,11 @@ async function reRenderMsg(msgId) {
     audioCache[msgId] = { ...(audioCache[msgId] || {}), sig: aud.cacheSig, dry: d.dry_audio_b64, wet: d.wet_audio_b64 };
     saveSessions();
     renderChat(true);
-    toast(`已重渲染 (${d.render_ms}ms)`);
+    if (d.qc_warning === "output_silent_gated") {
+      toast("提示：当前进链电平偏低或被噪声门截断，输出接近静音（可调高进链电平或降低 Gate 阈值）");
+    } else {
+      toast(`已重渲染 (${d.render_ms}ms)`);
+    }
   } catch (e) {
     toast("重渲染失败：" + e.message);
   } finally {
@@ -1285,7 +3007,7 @@ async function ensureAudioCached(msgId) {
   const sess = getActiveSession();
   const m = findMsg(msgId);
   if (!m) return null;
-  const aud = getSessionAudition(sess);
+  const aud = getMsgAudition(m);
   if (m.is_offline_demo && m.offline_wet) {
     const entry = { sig: "offline", dry: m.offline_dry || null, wet: m.offline_wet, before: null };
     audioCache[msgId] = entry;
@@ -1307,18 +3029,7 @@ async function ensureAudioCached(msgId) {
     });
     const d = await r.json();
     if (!d.ok) { toast("音频渲染失败"); return null; }
-    const entry = { sig: aud.cacheSig, dry: d.dry_audio_b64, wet: d.wet_audio_b64, before: null };
-    if (m.is_edit && m.prev_dsl) {
-      try {
-        const rb = await fetch("/api/render_dsl", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ dsl: m.prev_dsl, di_key: aud.diKey, input_trim_db: aud.trimDb, custom_di_b64: aud.customB64 }),
-        });
-        const db = await rb.json();
-        if (db.ok) entry.before = db.wet_audio_b64;
-      } catch {}
-    }
+    const entry = { sig: aud.cacheSig, dry: d.dry_audio_b64, wet: d.wet_audio_b64 };
     audioCache[msgId] = entry;
     m.meters = d.meters;
     m.render_ms = d.render_ms;
@@ -1343,12 +3054,14 @@ function updatePlayIcons() {
   });
 }
 
+let _trackSwapSeq = 0;
+
 async function togglePlay(msgId) {
   const m = findMsg(msgId);
   if (!m) return;
-  const track = m.activeTrack || "wet";
+  const track = m.activeTrack === "dry" ? "dry" : "wet";
   if (playingMsgId === msgId && playingTrack === track && gAudio.src) {
-    if (gAudio.paused) gAudio.play(); else gAudio.pause();
+    if (gAudio.paused) gAudio.play().catch(() => {}); else gAudio.pause();
     updatePlayIcons();
     return;
   }
@@ -1356,33 +3069,51 @@ async function togglePlay(msgId) {
   if (!entry) return;
   const src = entry[track] || entry.wet;
   if (!src) { toast("该轨道暂不可用"); return; }
+  _trackSwapSeq++;
   playingMsgId = msgId;
   playingTrack = track;
   gAudio.src = src;
   gAudio.currentTime = 0;
-  gAudio.play();
+  gAudio.play().catch(() => {});
   updatePlayIcons();
 }
 
-async function switchTrack(msgId, track) {
+async function toggleDryWet(msgId) {
   const m = findMsg(msgId);
-  if (!m) return;
-  const wasPlayingThis = (playingMsgId === msgId && !gAudio.paused);
-  const keepTime = playingMsgId === msgId ? gAudio.currentTime : 0;
-  m.activeTrack = track;
-  renderChat(true);
-  const entry = await ensureAudioCached(msgId);
-  if (!entry || !entry[track]) return;
-  if (wasPlayingThis || playingMsgId === msgId) {
-    playingMsgId = msgId;
-    playingTrack = track;
-    gAudio.src = entry[track];
-    gAudio.onloadedmetadata = () => {
-      gAudio.currentTime = Math.min(keepTime, gAudio.duration || keepTime);
-      if (wasPlayingThis) gAudio.play();
-      updatePlayIcons();
-    };
+  if (!m || m.reRendering) return;
+  const nextTrack = (m.activeTrack === "dry") ? "wet" : "dry";
+  m.activeTrack = nextTrack;
+  // Instant in-place lever flip (zero DOM rebuild -> responsive single click!)
+  const tog = document.getElementById("dwtog_" + msgId);
+  if (tog) {
+    tog.classList.toggle("is-wet", nextTrack === "wet");
+    tog.classList.toggle("is-dry", nextTrack === "dry");
+    tog.setAttribute("aria-checked", nextTrack === "wet" ? "true" : "false");
   }
+  const wasThisMsg = (playingMsgId === msgId);
+  const wasPlayingThis = (wasThisMsg && !gAudio.paused);
+  const keepTime = wasThisMsg ? gAudio.currentTime : 0;
+  if (!wasThisMsg) return;
+
+  const seq = ++_trackSwapSeq;
+  const entry = await ensureAudioCached(msgId);
+  if (seq !== _trackSwapSeq || !entry || !entry[nextTrack]) return;
+
+  playingMsgId = msgId;
+  playingTrack = nextTrack;
+  gAudio.src = entry[nextTrack];
+  const applySeekAndPlay = () => {
+    if (seq !== _trackSwapSeq) return;
+    try {
+      if (isFinite(gAudio.duration) && gAudio.duration > 0) {
+        gAudio.currentTime = Math.min(keepTime, gAudio.duration - 0.05);
+      }
+    } catch {}
+    if (wasPlayingThis) gAudio.play().catch(() => {});
+    updatePlayIcons();
+  };
+  if (gAudio.readyState >= 1) applySeekAndPlay();
+  else gAudio.addEventListener("loadedmetadata", applySeekAndPlay, { once: true });
 }
 
 function seekAudio(ev, msgId) {
@@ -1420,7 +3151,7 @@ gAudio.addEventListener("play", updatePlayIcons);
 async function bakeAndOpenLive(msgId) {
   const m = findMsg(msgId);
   if (!m || !m.dsl) return;
-  const aud = getSessionAudition(getActiveSession());
+  const aud = getMsgAudition(m);
   if (!bakedCache[msgId]) {
     if (!backendOnline) { toast("实时音色烘培仅在本地/自部署后端模式下可用"); return; }
     const btn = document.getElementById("bakebtn_" + msgId);

@@ -62,7 +62,8 @@ DI_FILES = [
 ]
 
 MODEL_CARD = """---
-license: apache-2.0
+license: other
+license_name: pedalm-academic-noncommercial-1.0
 base_model: Qwen/Qwen3-0.6B
 tags:
   - audio

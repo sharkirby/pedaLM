@@ -161,17 +161,22 @@ STATE: Dict[str, Any] = {
 
 
 def loudness_norm_body(audio_lr: np.ndarray, sr: int = 48000, act_sec: float = 4.0, target_rms_db: float = -17.5) -> np.ndarray:
-    arr = np.asarray(audio_lr, dtype=np.float32)
+    arr = np.nan_to_num(np.asarray(audio_lr, dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
     if arr.ndim == 1:
         arr = np.stack([arr, arr], axis=0)
     act_n = min(arr.shape[1], int(max(act_sec, 0.5) * sr))
     mono = 0.5 * (arr[0, :act_n] + arr[1, :act_n]).astype(np.float64)
     rms = float(np.sqrt(np.mean(mono ** 2)) + 1e-12)
-    gain = min((10.0 ** (target_rms_db / 20.0)) / rms, 12.0)
+    peak_in = float(np.max(np.abs(arr)) + 1e-12)
+    if peak_in < 1e-6 or rms < 1e-6:
+        return np.zeros_like(arr, dtype=np.float32)
+    gain = min((10.0 ** (target_rms_db / 20.0)) / rms, 128.0)
     y = arr * float(gain)
     pk = float(np.max(np.abs(y)) + 1e-12)
     max_pk = 10.0 ** (-1.0 / 20.0)
-    if pk > max_pk:
+    if pk > 2.5:
+        y = max_pk * np.tanh(y / max_pk)
+    elif pk > max_pk:
         y = y * (max_pk / pk)
     return np.clip(y, -1.0, 1.0).astype(np.float32)
 
@@ -242,7 +247,7 @@ def get_di_audio(di_key: str, custom_di_b64: Optional[str], input_trim_db: float
             di_key = "rock_strat" if "rock_strat" in STATE["dis"] else next(iter(STATE["dis"].keys()))
         y, sr, act_sec = STATE["dis"][di_key]
         dk = di_key
-    trim = max(-15.0, min(15.0, float(input_trim_db or 0.0)))
+    trim = max(-30.0, min(18.0, float(input_trim_db or 0.0)))
     if abs(trim) > 1e-3:
         y = np.clip(y * float(10.0 ** (trim / 20.0)), -0.99, 0.99).astype(np.float32)
     return y, sr, act_sec, dk
@@ -344,24 +349,52 @@ def resolve_and_render_board(board: Dict[str, Any], di_lr: np.ndarray, sr: int, 
     try:
         with LV2_LOCK:
             y_raw = host.run_dag(resolved_dag, di_lr) if resolved_dag is not None else host.run_serial_chain(resolved_blocks, di_lr)
+        y_raw = np.asarray(y_raw, dtype=np.float32)
+        if y_raw.size == 0:
+            return {"ok": False, "error": "lv2_empty_audio", "render_ms": round((time.time() - t0) * 1000, 1), "ui_blocks": ui_blocks}
+        non_finite_ratio = float(np.mean(~np.isfinite(y_raw)))
+        if non_finite_ratio > 0.5:
+            return {"ok": False, "error": "lv2_dsp_nan_unstable", "render_ms": round((time.time() - t0) * 1000, 1), "ui_blocks": ui_blocks}
+        if non_finite_ratio > 0.0:
+            y_raw = np.nan_to_num(y_raw, nan=0.0, posinf=0.0, neginf=0.0)
         metrics = eng.compute_guitar_psychoacoustics(y_raw, sr, act_sec)
     except Exception as e:
         return {"ok": False, "error": f"lv2_runtime_error:{e}"}
     render_ms = round((time.time() - t0) * 1000, 1)
 
-    if not metrics.get("valid"):
-        return {"ok": False, "error": "audio_qc_fail_silent_or_clip", "render_ms": render_ms, "ui_blocks": ui_blocks}
+    arr64 = np.asarray(y_raw, dtype=np.float64)
+    rms_lin = float(np.sqrt(np.mean(arr64 ** 2)) + 1e-12)
+    peak_lin = float(np.max(np.abs(arr64)) + 1e-12)
+    rms_db = round(20.0 * math.log10(rms_lin), 1)
+    peak_db = round(20.0 * math.log10(peak_lin), 1)
+
+    qc_warning: Optional[str] = None
+    if non_finite_ratio > 0.0:
+        qc_warning = "non_finite_sanitized"
+    elif peak_lin < 1e-6 or rms_lin < 1e-6:
+        qc_warning = "output_silent_gated"
+    elif not metrics.get("valid"):
+        if float(metrics.get("rms_db", 0.0)) < -65.0:
+            qc_warning = "quiet_input_auto_leveled"
+        elif float(metrics.get("peak_db", 0.0)) > 15.0:
+            qc_warning = "hot_float32_auto_leveled"
+        else:
+            qc_warning = "long_tail_or_resonance"
 
     y_norm = loudness_norm_body(y_raw, sr=sr, act_sec=act_sec)
     wet_mp3 = encode_mp3_bytes(y_norm, sr=sr)
 
-    arr64 = np.asarray(y_raw, dtype=np.float64)
-    rms_db = round(20.0 * math.log10(float(np.sqrt(np.mean(arr64 ** 2)) + 1e-12)), 1)
-    peak_db = round(20.0 * math.log10(float(np.max(np.abs(arr64)) + 1e-12)), 1)
+    def _safe_f(val: Any, nd: int = 1, scale: float = 1.0) -> float:
+        try:
+            f = float(val) * scale
+            return round(f, nd) if math.isfinite(f) else 0.0
+        except Exception:
+            return 0.0
 
     return {
         "ok": True,
         "error": None,
+        "qc_warning": qc_warning,
         "render_ms": render_ms,
         "topology": board.get("topology", "serial"),
         "ui_blocks": ui_blocks,
@@ -369,11 +402,11 @@ def resolve_and_render_board(board: Dict[str, Any], di_lr: np.ndarray, sr: int, 
         "meters": {
             "rms_db": rms_db,
             "peak_db": peak_db,
-            "crest_db": round(float(metrics["crest_db"]), 1),
-            "centroid_hz": round(float(metrics["centroid_hz"]), 0),
-            "tail_vs_body_db": round(float(metrics["tail_vs_body_db"]), 1),
-            "stereo_width": round(float(metrics["stereo_width"]), 2),
-            "bands_6": [round(float(x) * 100.0, 1) for x in metrics["bands_6"]],
+            "crest_db": _safe_f(metrics.get("crest_db", 0.0), 1),
+            "centroid_hz": _safe_f(metrics.get("centroid_hz", 0.0), 0),
+            "tail_vs_body_db": _safe_f(metrics.get("tail_vs_body_db", 0.0), 1),
+            "stereo_width": _safe_f(metrics.get("stereo_width", 0.0), 2),
+            "bands_6": [_safe_f(x, 1, 100.0) for x in (metrics.get("bands_6") or [0.0] * 6)],
         },
     }
 
@@ -659,6 +692,7 @@ def api_generate(req: GenerateReq):
     return {
         "ok": rend["ok"],
         "error": rend.get("error"),
+        "qc_warning": rend.get("qc_warning"),
         "gen_ms": gen_ms,
         "render_ms": rend.get("render_ms"),
         "di_key": resolved_dk,
@@ -710,6 +744,7 @@ def api_edit(req: EditReq):
     return {
         "ok": rend["ok"],
         "error": rend.get("error"),
+        "qc_warning": rend.get("qc_warning"),
         "gen_ms": gen_ms,
         "render_ms": rend.get("render_ms"),
         "di_key": resolved_dk,
@@ -740,6 +775,7 @@ def api_render_dsl(req: RenderDSLReq):
     return {
         "ok": rend["ok"],
         "error": rend.get("error"),
+        "qc_warning": rend.get("qc_warning"),
         "render_ms": rend.get("render_ms"),
         "di_key": resolved_dk,
         "dsl": cleaned or req.dsl.strip(),

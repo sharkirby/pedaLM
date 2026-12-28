@@ -107,6 +107,17 @@ typedef struct {
 } LV2_Log_Log;
 
 typedef struct {
+    void* handle;
+    char* (*abstract_path)(void* handle, const char* absolute_path);
+    char* (*absolute_path)(void* handle, const char* abstract_path);
+} LV2_State_Map_Path;
+
+typedef struct {
+    void* handle;
+    void (*free_path)(void* handle, char* path);
+} LV2_State_Free_Path;
+
+typedef struct {
     uint32_t size;
     uint32_t type;
 } LV2_Atom;
@@ -120,6 +131,36 @@ typedef struct {
     LV2_Atom atom;
     LV2_Atom_Sequence_Body body;
 } LV2_Atom_Sequence;
+
+typedef struct {
+    int64_t time_frames;
+    LV2_Atom body;
+} LV2_Atom_Event;
+
+typedef struct {
+    uint32_t id;
+    uint32_t otype;
+} LV2_Atom_Object_Body;
+
+typedef struct {
+    uint32_t key;
+    uint32_t context;
+    LV2_Atom value;
+} LV2_Atom_Property_Body;
+
+static inline uint32_t lv2_atom_pad_size(uint32_t size) {
+    return (size + 7u) & (~7u);
+}
+
+static char* state_map_identity_path(void* handle, const char* path) {
+    (void)handle;
+    return path ? strdup(path) : NULL;
+}
+
+static void state_free_path_fn(void* handle, char* path) {
+    (void)handle;
+    if (path) free(path);
+}
 
 #define MAX_DL_CACHE 512
 typedef struct {
@@ -184,34 +225,162 @@ static int log_vprintf_fn(void* handle, LV2_URID type, const char* fmt, va_list 
     return 0;
 }
 
+#define MAX_PENDING_WORK 32
+
+typedef struct {
+    void* data;
+    uint32_t size;
+} WorkItem;
+
 typedef struct {
     LV2_Handle instance;
     const LV2_Worker_Interface* iface;
-    void* resp_buf;
-    uint32_t resp_size;
-    int has_resp;
+    WorkItem pending_work[MAX_PENDING_WORK];
+    int n_pending_work;
+    WorkItem pending_resp[MAX_PENDING_WORK];
+    int n_pending_resp;
+    int deferred_mode; /* 1 = LV2 spec-compliant post-run dispatch (required for patch:Set loaders) */
 } SyncWorkerCtx;
 
 static int worker_respond_fn(void* handle, uint32_t size, const void* data) {
     SyncWorkerCtx* ctx = (SyncWorkerCtx*)handle;
-    if (ctx->resp_buf) free(ctx->resp_buf);
-    ctx->resp_buf = malloc(size > 0 ? size : 1);
-    if (size > 0 && data) memcpy(ctx->resp_buf, data, size);
-    ctx->resp_size = size;
-    ctx->has_resp = 1;
+    if (!ctx || ctx->n_pending_resp >= MAX_PENDING_WORK) return 0;
+    WorkItem* it = &ctx->pending_resp[ctx->n_pending_resp++];
+    it->data = malloc(size > 0 ? size : 1);
+    if (size > 0 && data) memcpy(it->data, data, size);
+    it->size = size;
     return 0;
 }
 
 static int worker_schedule_fn(void* handle, uint32_t size, const void* data) {
     SyncWorkerCtx* ctx = (SyncWorkerCtx*)handle;
     if (!ctx || !ctx->iface || !ctx->iface->work || !ctx->instance) return 0;
-    ctx->has_resp = 0;
-    ctx->iface->work(ctx->instance, worker_respond_fn, ctx, size, data);
-    if (ctx->has_resp && ctx->iface->work_response) {
-        ctx->iface->work_response(ctx->instance, ctx->resp_size, ctx->resp_buf);
-        ctx->has_resp = 0;
+    if (ctx->deferred_mode) {
+        if (ctx->n_pending_work < MAX_PENDING_WORK) {
+            WorkItem* it = &ctx->pending_work[ctx->n_pending_work++];
+            it->data = malloc(size > 0 ? size : 1);
+            if (size > 0 && data) memcpy(it->data, data, size);
+            it->size = size;
+        }
+        return 0;
     }
+    ctx->n_pending_resp = 0;
+    ctx->iface->work(ctx->instance, worker_respond_fn, ctx, size, data);
+    for (int i = 0; i < ctx->n_pending_resp; i++) {
+        if (ctx->iface->work_response) {
+            ctx->iface->work_response(ctx->instance, ctx->pending_resp[i].size, ctx->pending_resp[i].data);
+        }
+        free(ctx->pending_resp[i].data);
+    }
+    ctx->n_pending_resp = 0;
     return 0;
+}
+
+static void worker_drain_after_run(SyncWorkerCtx* ctx) {
+    if (!ctx || !ctx->iface || !ctx->instance) return;
+    while (ctx->n_pending_work > 0) {
+        int n_work = ctx->n_pending_work;
+        WorkItem local_work[MAX_PENDING_WORK];
+        memcpy(local_work, ctx->pending_work, (size_t)n_work * sizeof(WorkItem));
+        ctx->n_pending_work = 0;
+        for (int i = 0; i < n_work; i++) {
+            if (ctx->iface->work) {
+                ctx->iface->work(ctx->instance, worker_respond_fn, ctx, local_work[i].size, local_work[i].data);
+            }
+            free(local_work[i].data);
+        }
+        int n_resp = ctx->n_pending_resp;
+        WorkItem local_resp[MAX_PENDING_WORK];
+        memcpy(local_resp, ctx->pending_resp, (size_t)n_resp * sizeof(WorkItem));
+        ctx->n_pending_resp = 0;
+        for (int i = 0; i < n_resp; i++) {
+            if (ctx->iface->work_response) {
+                ctx->iface->work_response(ctx->instance, local_resp[i].size, local_resp[i].data);
+            }
+            free(local_resp[i].data);
+        }
+    }
+    if (ctx->iface->end_run) {
+        ctx->iface->end_run(ctx->instance);
+    }
+}
+
+static void worker_ctx_cleanup(SyncWorkerCtx* ctx) {
+    if (!ctx) return;
+    for (int i = 0; i < ctx->n_pending_work; i++) free(ctx->pending_work[i].data);
+    for (int i = 0; i < ctx->n_pending_resp; i++) free(ctx->pending_resp[i].data);
+    ctx->n_pending_work = 0;
+    ctx->n_pending_resp = 0;
+}
+
+static void append_patch_set_path_events(
+    uint8_t* atom_buf,
+    uint32_t buf_cap,
+    UridTable* urids,
+    uint32_t n_patch_paths,
+    const char* const* patch_prop_uris,
+    const char* const* patch_file_paths
+) {
+    LV2_Atom_Sequence* seq = (LV2_Atom_Sequence*)atom_buf;
+    LV2_URID atom_seq = urid_map_fn(urids, "http://lv2plug.in/ns/ext/atom#Sequence");
+    LV2_URID atom_obj = urid_map_fn(urids, "http://lv2plug.in/ns/ext/atom#Object");
+    LV2_URID atom_urid = urid_map_fn(urids, "http://lv2plug.in/ns/ext/atom#URID");
+    LV2_URID atom_path = urid_map_fn(urids, "http://lv2plug.in/ns/ext/atom#Path");
+    LV2_URID patch_set = urid_map_fn(urids, "http://lv2plug.in/ns/ext/patch#Set");
+    LV2_URID patch_prop = urid_map_fn(urids, "http://lv2plug.in/ns/ext/patch#property");
+    LV2_URID patch_val = urid_map_fn(urids, "http://lv2plug.in/ns/ext/patch#value");
+
+    seq->atom.type = atom_seq;
+    seq->atom.size = sizeof(LV2_Atom_Sequence_Body);
+    seq->body.unit = 0;
+    seq->body.pad = 0;
+
+    uint32_t write_off = sizeof(LV2_Atom_Sequence);
+    for (uint32_t i = 0; i < n_patch_paths; i++) {
+        if (!patch_prop_uris || !patch_file_paths || !patch_prop_uris[i] || !patch_file_paths[i]) continue;
+        LV2_URID target_prop_urid = urid_map_fn(urids, patch_prop_uris[i]);
+        uint32_t path_len = (uint32_t)strlen(patch_file_paths[i]) + 1u;
+
+        uint32_t p1_size = sizeof(LV2_Atom_Property_Body) + sizeof(LV2_URID);
+        uint32_t p1_padded = lv2_atom_pad_size(p1_size);
+        uint32_t p2_size = sizeof(LV2_Atom_Property_Body) + path_len;
+
+        uint32_t obj_body_size = sizeof(LV2_Atom_Object_Body) + p1_padded + p2_size;
+        uint32_t ev_total = sizeof(LV2_Atom_Event) + obj_body_size;
+        uint32_t ev_padded = lv2_atom_pad_size(ev_total);
+
+        if (write_off + ev_padded > buf_cap) break;
+        memset(atom_buf + write_off, 0, ev_padded);
+
+        LV2_Atom_Event* ev = (LV2_Atom_Event*)(atom_buf + write_off);
+        ev->time_frames = 0;
+        ev->body.size = obj_body_size;
+        ev->body.type = atom_obj;
+
+        uint8_t* ptr = atom_buf + write_off + sizeof(LV2_Atom_Event);
+        LV2_Atom_Object_Body* ob = (LV2_Atom_Object_Body*)ptr;
+        ob->id = 0;
+        ob->otype = patch_set;
+        ptr += sizeof(LV2_Atom_Object_Body);
+
+        LV2_Atom_Property_Body* p1 = (LV2_Atom_Property_Body*)ptr;
+        p1->key = patch_prop;
+        p1->context = 0;
+        p1->value.size = sizeof(LV2_URID);
+        p1->value.type = atom_urid;
+        memcpy(ptr + sizeof(LV2_Atom_Property_Body), &target_prop_urid, sizeof(LV2_URID));
+        ptr += p1_padded;
+
+        LV2_Atom_Property_Body* p2 = (LV2_Atom_Property_Body*)ptr;
+        p2->key = patch_val;
+        p2->context = 0;
+        p2->value.size = path_len;
+        p2->value.type = atom_path;
+        memcpy(ptr + sizeof(LV2_Atom_Property_Body), patch_file_paths[i], path_len);
+
+        write_off += ev_padded;
+        seq->atom.size = write_off - sizeof(LV2_Atom);
+    }
 }
 
 #define PORT_AUDIO_IN    1
@@ -289,6 +458,9 @@ static int lv2_process_plugin_inproc(
     const float* audio_in,
     uint32_t n_audio_out,
     float* audio_out,
+    uint32_t n_patch_paths,
+    const char* const* patch_prop_uris,
+    const char* const* patch_file_paths,
     char* err_buf,
     int err_buf_size
 ) {
@@ -339,7 +511,10 @@ static int lv2_process_plugin_inproc(
 
     SyncWorkerCtx worker_ctx;
     memset(&worker_ctx, 0, sizeof(worker_ctx));
+    worker_ctx.deferred_mode = (n_patch_paths > 0) ? 1 : 0;
     LV2_Worker_Schedule worker_sched = { &worker_ctx, worker_schedule_fn };
+    LV2_State_Map_Path state_map_path = { NULL, state_map_identity_path, state_map_identity_path };
+    LV2_State_Free_Path state_free_path = { NULL, state_free_path_fn };
 
     int32_t block_len = BLOCK_SIZE;
     float sr_f = (float)sample_rate;
@@ -360,6 +535,8 @@ static int lv2_process_plugin_inproc(
     LV2_Feature feat_opts = { "http://lv2plug.in/ns/ext/options#options", options };
     LV2_Feature feat_worker = { "http://lv2plug.in/ns/ext/worker#schedule", &worker_sched };
     LV2_Feature feat_log = { "http://lv2plug.in/ns/ext/log#log", &lv2_log };
+    LV2_Feature feat_map_path = { "http://lv2plug.in/ns/ext/state#mapPath", &state_map_path };
+    LV2_Feature feat_free_path = { "http://lv2plug.in/ns/ext/state#freePath", &state_free_path };
     LV2_Feature feat_bounded = { "http://lv2plug.in/ns/ext/buf-size#boundedBlockLength", NULL };
     LV2_Feature feat_pow2 = { "http://lv2plug.in/ns/ext/buf-size#powerOf2BlockLength", NULL };
     LV2_Feature feat_fixed = { "http://lv2plug.in/ns/ext/buf-size#fixedBlockLength", NULL };
@@ -367,6 +544,7 @@ static int lv2_process_plugin_inproc(
 
     const LV2_Feature* features[] = {
         &feat_map, &feat_unmap, &feat_opts, &feat_worker, &feat_log,
+        &feat_map_path, &feat_free_path,
         &feat_bounded, &feat_pow2, &feat_fixed, &feat_islive, NULL
     };
 
@@ -416,14 +594,19 @@ static int lv2_process_plugin_inproc(
 
     if (desc->activate) desc->activate(inst);
 
-    for (int w = 0; w < 4; w++) {
+    int n_warmup = (n_patch_paths > 0) ? 8 : 4;
+    for (int w = 0; w < n_warmup; w++) {
         for (uint32_t p = 0; p < n_ports; p++) {
             if (port_kinds[p] == PORT_ATOM_IN && atom_bufs[p]) {
-                LV2_Atom_Sequence* seq = (LV2_Atom_Sequence*)atom_bufs[p];
-                seq->atom.size = sizeof(LV2_Atom_Sequence_Body);
-                seq->atom.type = atom_seq;
-                seq->body.unit = 0;
-                seq->body.pad = 0;
+                if (w == 0 && n_patch_paths > 0) {
+                    append_patch_set_path_events(atom_bufs[p], ATOM_BUF_SIZE, &urids, n_patch_paths, patch_prop_uris, patch_file_paths);
+                } else {
+                    LV2_Atom_Sequence* seq = (LV2_Atom_Sequence*)atom_bufs[p];
+                    seq->atom.size = sizeof(LV2_Atom_Sequence_Body);
+                    seq->atom.type = atom_seq;
+                    seq->body.unit = 0;
+                    seq->body.pad = 0;
+                }
             } else if (port_kinds[p] == PORT_ATOM_OUT && atom_bufs[p]) {
                 LV2_Atom* a = (LV2_Atom*)atom_bufs[p];
                 a->size = ATOM_BUF_SIZE - sizeof(LV2_Atom);
@@ -433,9 +616,7 @@ static int lv2_process_plugin_inproc(
             }
         }
         desc->run(inst, BLOCK_SIZE);
-        if (worker_ctx.iface && worker_ctx.iface->end_run) {
-            worker_ctx.iface->end_run(inst);
-        }
+        worker_drain_after_run(&worker_ctx);
     }
 
     for (uint32_t offset = 0; offset < n_frames; offset += BLOCK_SIZE) {
@@ -466,9 +647,7 @@ static int lv2_process_plugin_inproc(
         }
 
         desc->run(inst, BLOCK_SIZE);
-        if (worker_ctx.iface && worker_ctx.iface->end_run) {
-            worker_ctx.iface->end_run(inst);
-        }
+        worker_drain_after_run(&worker_ctx);
 
         for (uint32_t p = 0; p < n_ports; p++) {
             if (port_kinds[p] == PORT_AUDIO_OUT && audio_out_bufs[p]) {
@@ -501,7 +680,7 @@ static int lv2_process_plugin_inproc(
     free(atom_bufs);
     free(audio_in_map);
     free(audio_out_map);
-    if (worker_ctx.resp_buf) free(worker_ctx.resp_buf);
+    worker_ctx_cleanup(&worker_ctx);
     for (uint32_t i = 0; i < urids.count; i++) free(urids.uris[i]);
     return 0;
 }
@@ -520,6 +699,9 @@ static int lv2_process_plugin_isolated(
     const float* audio_in,
     uint32_t n_audio_out,
     float* audio_out,
+    uint32_t n_patch_paths,
+    const char* const* patch_prop_uris,
+    const char* const* patch_file_paths,
     char* err_buf,
     int err_buf_size
 ) {
@@ -584,6 +766,15 @@ static int lv2_process_plugin_isolated(
     wr_err |= write_all(p_in[1], &n_ports, 4);
     wr_err |= write_all(p_in[1], &n_audio_in, 4);
     wr_err |= write_all(p_in[1], &n_audio_out, 4);
+    wr_err |= write_all(p_in[1], &n_patch_paths, 4);
+    for (uint32_t i = 0; i < n_patch_paths; i++) {
+        uint32_t lk = (uint32_t)strlen(patch_prop_uris[i]);
+        uint32_t lv = (uint32_t)strlen(patch_file_paths[i]);
+        wr_err |= write_all(p_in[1], &lk, 4);
+        wr_err |= write_all(p_in[1], patch_prop_uris[i], lk);
+        wr_err |= write_all(p_in[1], &lv, 4);
+        wr_err |= write_all(p_in[1], patch_file_paths[i], lv);
+    }
     wr_err |= write_all(p_in[1], port_kinds, (size_t)n_ports * sizeof(int32_t));
     wr_err |= write_all(p_in[1], ctrl_values, (size_t)n_ports * sizeof(float));
     wr_err |= write_all(p_in[1], audio_in, (size_t)n_audio_in * n_frames * sizeof(float));
@@ -611,6 +802,41 @@ static int lv2_process_plugin_isolated(
     return (int)rc;
 }
 
+__attribute__((visibility("default"))) int lv2_process_plugin_ex(
+    const char* so_path,
+    const char* bundle_path,
+    const char* plugin_uri,
+    double sample_rate,
+    uint32_t n_frames,
+    uint32_t n_ports,
+    const int32_t* port_kinds,
+    const float* ctrl_values,
+    uint32_t n_audio_in,
+    const float* audio_in,
+    uint32_t n_audio_out,
+    float* audio_out,
+    uint32_t n_patch_paths,
+    const char* const* patch_prop_uris,
+    const char* const* patch_file_paths,
+    char* err_buf,
+    int err_buf_size
+) {
+    if (needs_isolated_process(so_path)) {
+        return lv2_process_plugin_isolated(
+            so_path, bundle_path, plugin_uri, sample_rate, n_frames, n_ports,
+            port_kinds, ctrl_values, n_audio_in, audio_in, n_audio_out, audio_out,
+            n_patch_paths, patch_prop_uris, patch_file_paths,
+            err_buf, err_buf_size
+        );
+    }
+    return lv2_process_plugin_inproc(
+        so_path, bundle_path, plugin_uri, sample_rate, n_frames, n_ports,
+        port_kinds, ctrl_values, n_audio_in, audio_in, n_audio_out, audio_out,
+        n_patch_paths, patch_prop_uris, patch_file_paths,
+        err_buf, err_buf_size
+    );
+}
+
 __attribute__((visibility("default"))) int lv2_process_plugin(
     const char* so_path,
     const char* bundle_path,
@@ -627,16 +853,10 @@ __attribute__((visibility("default"))) int lv2_process_plugin(
     char* err_buf,
     int err_buf_size
 ) {
-    if (needs_isolated_process(so_path)) {
-        return lv2_process_plugin_isolated(
-            so_path, bundle_path, plugin_uri, sample_rate, n_frames, n_ports,
-            port_kinds, ctrl_values, n_audio_in, audio_in, n_audio_out, audio_out,
-            err_buf, err_buf_size
-        );
-    }
-    return lv2_process_plugin_inproc(
+    return lv2_process_plugin_ex(
         so_path, bundle_path, plugin_uri, sample_rate, n_frames, n_ports,
         port_kinds, ctrl_values, n_audio_in, audio_in, n_audio_out, audio_out,
+        0, NULL, NULL,
         err_buf, err_buf_size
     );
 }
@@ -644,7 +864,7 @@ __attribute__((visibility("default"))) int lv2_process_plugin(
 int main(void) {
     srand(42);
     srandom(42);
-    uint32_t l_so = 0, l_bd = 0, l_ur = 0, n_frames = 0, n_ports = 0, n_ain = 0, n_aout = 0;
+    uint32_t l_so = 0, l_bd = 0, l_ur = 0, n_frames = 0, n_ports = 0, n_ain = 0, n_aout = 0, n_pp = 0;
     double sr = 48000.0;
     if (read_all(STDIN_FILENO, &l_so, 4) != 0) return 1;
     char* so_path = (char*)calloc(l_so + 1, 1);
@@ -660,6 +880,19 @@ int main(void) {
     if (read_all(STDIN_FILENO, &n_ports, 4) != 0) return 1;
     if (read_all(STDIN_FILENO, &n_ain, 4) != 0) return 1;
     if (read_all(STDIN_FILENO, &n_aout, 4) != 0) return 1;
+    if (read_all(STDIN_FILENO, &n_pp, 4) != 0) return 1;
+
+    char** pp_keys = n_pp ? (char**)calloc(n_pp, sizeof(char*)) : NULL;
+    char** pp_vals = n_pp ? (char**)calloc(n_pp, sizeof(char*)) : NULL;
+    for (uint32_t i = 0; i < n_pp; i++) {
+        uint32_t lk = 0, lv = 0;
+        if (read_all(STDIN_FILENO, &lk, 4) != 0) return 1;
+        pp_keys[i] = (char*)calloc(lk + 1, 1);
+        if (read_all(STDIN_FILENO, pp_keys[i], lk) != 0) return 1;
+        if (read_all(STDIN_FILENO, &lv, 4) != 0) return 1;
+        pp_vals[i] = (char*)calloc(lv + 1, 1);
+        if (read_all(STDIN_FILENO, pp_vals[i], lv) != 0) return 1;
+    }
 
     int32_t* pk = (int32_t*)calloc(n_ports + 1, sizeof(int32_t));
     float* cv = (float*)calloc(n_ports + 1, sizeof(float));
@@ -671,7 +904,9 @@ int main(void) {
 
     char err_buf[512];
     int32_t rc = lv2_process_plugin_inproc(
-        so_path, bundle_path, uri, sr, n_frames, n_ports, pk, cv, n_ain, ain, n_aout, aout, err_buf, sizeof(err_buf)
+        so_path, bundle_path, uri, sr, n_frames, n_ports, pk, cv, n_ain, ain, n_aout, aout,
+        n_pp, (const char* const*)pp_keys, (const char* const*)pp_vals,
+        err_buf, sizeof(err_buf)
     );
     uint32_t err_len = (rc == 0) ? 0 : (uint32_t)strlen(err_buf);
     write_all(STDOUT_FILENO, &rc, 4);

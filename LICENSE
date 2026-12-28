@@ -1,0 +1,80 @@
+pedaLM Academic Research Only Non-Commercial License (v1.0)
+pedaLM 纯学术研究与非商业使用许可协议（v1.0）
+================================================================
+
+Copyright (c) 2026 pedaLM Authors. All rights reserved.
+
+This license governs all original contributions of the pedaLM project
+("the Project"), including source code, SP-Tree Line DSL specifications,
+trained model weights and checkpoints (e.g., pedaLM-0.6B-v7 and derivatives
+released by the authors), Chain-of-Thought (CoT) annotations, synthesized
+training/evaluation datasets, Gear Cards, benchmarks, and documentation.
+
+1. PERMITTED USE (允许的使用范围)
+   Permission is hereby granted, free of charge, solely to academic,
+   educational, and non-profit research institutions, researchers, and
+   individuals to use, inspect, evaluate, and modify the Project locally
+   STRICTLY FOR NON-COMMERCIAL ACADEMIC RESEARCH, TEACHING, AND PERSONAL
+   EVALUATION PURPOSES.
+   （本许可仅授予高校、科研机构、学者及个人，在严格非商业前提下用于学术研究、
+   教学实验与个人评估，允许本地运行、查验与非商用学术复现修改。）
+
+2. PROHIBITED USES (严格禁止的行为)
+   You may NOT:
+   (a) Use the Project, its model weights, datasets, annotations, or outputs
+       for any commercial purpose, commercial product, internal corporate
+       R&D for commercial gain, paid software/hardware, or revenue-generating
+       service (including hosted APIs, SaaS, plugins, or commercial demos).
+       （禁止用于任何商业用途、商业产品、以营利为目的的企业内部研发、
+       付费软硬件、托管 API、SaaS、商业插件或商业演示。）
+   (b) Fine-tune, train, distill, or transfer knowledge from the Project's
+       weights or datasets into any model intended for commercial use or
+       commercial release.
+       （禁止使用本项目的权重或数据集微调、训练、蒸馏任何用于商用或
+       商业发布的模型。）
+   (c) Redistribute, sublicense, sell, rent, lease, or publicly republish
+       the Project's weights, datasets, or derivative works for commercial
+       purposes or without retaining this license notice and obtaining prior
+       written permission from the copyright holders.
+       （禁止再许可、出售、出租、商业再分发，或在未经版权方书面许可且
+       未保留本声明的情况下公开发布权重、数据集或衍生作品。）
+
+3. ATTRIBUTION & CITATION (署名与引用)
+   Any academic publication, report, or non-commercial reproduction using
+   the Project must clearly credit "pedaLM", cite the Project repository
+   (https://github.com/sharkirby/pedaLM), and retain this LICENSE notice.
+
+4. THIRD-PARTY & UPSTREAM NOTICES (第三方与上游组件声明)
+   This license applies ONLY to the original contributions authored by the
+   pedaLM project. It does NOT alter, supersede, or impose additional
+   restrictions upon third-party upstream components, which remain solely
+   under their own respective licenses:
+   - Base LLM (`Qwen3-0.6B`): Apache License 2.0.
+   - Open-source LV2 DSP plugins bundled in runtime containers (e.g.,
+     Guitarix, CAPS, ZamAudio, Dragonfly Reverb, TAP, Invada, dm-*,
+     ArtyFX, etc.): remain governed by their respective upstream open-source
+     licenses (such as GPL-2.0+, GPL-3.0+, LGPL, MIT, or ISC). Nothing in
+     this license restricts any rights granted by those licenses with
+     respect to those upstream plugin binaries or source works.
+   - Community pedalboard presets, reference recordings, DI audio clips,
+     and third-party benchmarks/datasets referenced or used during research:
+     remain subject to their original authors' and platforms' respective
+     terms and licenses (including any non-commercial, attribution, or
+     share-alike obligations). Where any upstream source license is more
+     restrictive, the stricter upstream terms govern that component.
+
+   Users are independently responsible for verifying compliance with all
+   applicable third-party upstream licenses before any redistribution or
+   downstream research use.
+
+5. NO WARRANTY & LIMITATION OF LIABILITY (免责声明)
+   THE PROJECT IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+   OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+   IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+   CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM OR IN CONNECTION WITH
+   THE PROJECT OR ITS USE.
+
+For commercial licensing inquiries or special academic redistribution
+requests, please contact the authors via the repository issue tracker:
+https://github.com/sharkirby/pedaLM

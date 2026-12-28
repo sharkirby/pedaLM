@@ -182,40 +182,56 @@ def _build_vocab_lookup(tokenizer) -> Tuple[Dict[str, List[int]], int]:
 
 class SPDSLTrieIndex:
     """
-    Reusable compiled Trie index for a given (tokenizer, LV2 plugin catalog).
-    Build ONCE at server/eval startup and spawn a lightweight LogitsProcessor per request.
+    Reusable compiled Trie index for a given (tokenizer, plugin->params catalog).
+    Build ONCE at server/eval startup — or dynamically in <40ms per hot-plugged card catalog
+    via `SPDSLTrieIndex.from_catalog(...)` / `SPDSLTrieIndex.from_card_text(...)`!
     """
 
     def __init__(
         self,
         tokenizer,
-        port_index: Dict[str, Dict[str, Any]],
+        port_index: Optional[Dict[str, Dict[str, Any]]] = None,
         allowed_uris: Optional[Iterable[str]] = None,
         constrain_params: bool = True,
+        plugin_params_override: Optional[Dict[str, Sequence[str]]] = None,
+        vocab_cache: Optional[Tuple[Dict[str, List[int]], int]] = None,
     ) -> None:
         self.tokenizer = tokenizer
         self.constrain_params = constrain_params
         self.eos_token_id = getattr(tokenizer, "eos_token_id", None)
 
-        allowed_set = set(allowed_uris) if allowed_uris is not None else None
         self.plugin_params: Dict[str, List[str]] = {}
-        for uri, meta in port_index.items():
-            if allowed_set is not None and uri not in allowed_set:
-                continue
-            name = (meta.get("name") or "").strip()
-            if not name:
-                continue
-            # kind == 3 is PORT_CTRL_IN in lv2_port_index_linux.json
-            syms = [p["symbol"] for p in meta.get("ports", []) if isinstance(p, dict) and p.get("kind") == 3 and p.get("symbol")]
-            if name not in self.plugin_params:
-                self.plugin_params[name] = syms
-            else:
-                # Merge unique symbols if duplicate name exists
-                existing = set(self.plugin_params[name])
+        if plugin_params_override is not None:
+            for nm, syms in plugin_params_override.items():
+                name = str(nm).strip()
+                if not name:
+                    continue
+                uniq: List[str] = []
+                seen: Set[str] = set()
                 for s in syms:
-                    if s not in existing:
-                        self.plugin_params[name].append(s)
-                        existing.add(s)
+                    ss = str(s).strip()
+                    if ss and ss not in seen:
+                        uniq.append(ss)
+                        seen.add(ss)
+                self.plugin_params[name] = uniq
+        elif port_index is not None:
+            allowed_set = set(allowed_uris) if allowed_uris is not None else None
+            for uri, meta in port_index.items():
+                if allowed_set is not None and uri not in allowed_set:
+                    continue
+                name = (meta.get("name") or "").strip()
+                if not name:
+                    continue
+                # kind == 3 is PORT_CTRL_IN in lv2_port_index_linux.json
+                syms = [p["symbol"] for p in meta.get("ports", []) if isinstance(p, dict) and p.get("kind") == 3 and p.get("symbol")]
+                if name not in self.plugin_params:
+                    self.plugin_params[name] = syms
+                else:
+                    existing = set(self.plugin_params[name])
+                    for s in syms:
+                        if s not in existing:
+                            self.plugin_params[name].append(s)
+                            existing.add(s)
 
         self.plugin_names: List[str] = sorted(self.plugin_params.keys())
         self.plugin_call_prefixes: List[Tuple[str, str]] = sorted(
@@ -223,7 +239,10 @@ class SPDSLTrieIndex:
             key=lambda kv: -len(kv[0]),
         )
 
-        self.str_to_tids, self.max_tok_len = _build_vocab_lookup(tokenizer)
+        if vocab_cache is not None:
+            self.str_to_tids, self.max_tok_len = vocab_cache
+        else:
+            self.str_to_tids, self.max_tok_len = _build_vocab_lookup(tokenizer)
 
         # Common short suffixes right after `=` in BPE merges (`=-`, `=0`, `=1`, `=0.`, etc.)
         eq_val_suffixes = ["", "-", "+", "."] + [str(d) for d in range(10)] + [f"-{d}" for d in range(10)] + ["0.", "-0.", "1.", "2."]
@@ -343,6 +362,7 @@ class SPDSLTrieIndex:
 
         # 3. Precompute global numeric ARG_VALUE token IDs, BRANCH_HEADER token IDs, and POST_CALL token IDs
         val_tids: List[int] = []
+        close_tids: List[int] = []
         hdr_tids: List[int] = []
         post_call_tids: List[int] = []
 
@@ -352,6 +372,8 @@ class SPDSLTrieIndex:
         for s, tids in self.str_to_tids.items():
             if _ARG_VAL_TOK_RE.match(s):
                 val_tids.extend(tids)
+            if s in (")", ")\n", ")\n\n", ") ->", ") -> ", ")->"):
+                close_tids.extend(tids)
             if _BRANCH_HDR_TOK_RE.match(s):
                 hdr_tids.extend(tids)
             # Post-call valid tokens: `\n`, `\n\n`, ` ->`, ` -> `, `->`, ` `, or `\n` + valid next line prefix
@@ -361,22 +383,50 @@ class SPDSLTrieIndex:
                 post_call_tids.extend(tids)
 
         self.arg_val_tids: List[int] = sorted(set(val_tids))
+        self.arg_val_no_comma_tids: List[int] = sorted(
+            {tid for s, tids in self.str_to_tids.items() if _ARG_VAL_TOK_RE.match(s) and "," not in s for tid in tids}
+        )
+        self.arg_close_tids: List[int] = sorted(set(close_tids))
         self.branch_hdr_tids: List[int] = sorted(set(hdr_tids))
         self.post_call_tids: List[int] = sorted(set(post_call_tids))
 
-        # Cache torch LongTensors per (device, list_id) for zero-allocation GPU masking
+        # Cache torch LongTensors ONLY for permanent precomputed lists (avoid Python id() reuse on transient lists!)
+        self._permanent_ids: Set[int] = {
+            id(self.arg_val_tids),
+            id(self.arg_val_no_comma_tids),
+            id(self.arg_close_tids),
+            id(self.branch_hdr_tids),
+            id(self.post_call_tids),
+        }
+        for _tr in (
+            [self.top_trie, self.top_first_trie, self.split_line_trie, self.inline_trie]
+            + list(self.arg_key_tries.values())
+            + list(self.arg_key_after_comma_tries.values())
+        ):
+            _st = [_tr.root]
+            while _st:
+                _u = _st.pop()
+                if _u.allowed_tids:
+                    self._permanent_ids.add(id(_u.allowed_tids))
+                _st.extend(_u.children.values())
         self._tensor_cache: Dict[Tuple[str, int], torch.Tensor] = {}
 
     def get_allowed_tensor(self, allowed: List[int], device: torch.device, vocab_size: int) -> Optional[torch.Tensor]:
-        key = (str(device), id(allowed))
-        t = self._tensor_cache.get(key)
-        if t is None:
-            valid = [tid for tid in allowed if 0 <= tid < vocab_size]
-            if not valid:
-                return None
-            t = torch.tensor(valid, dtype=torch.long, device=device)
-            self._tensor_cache[key] = t
-        return t
+        aid = id(allowed)
+        if aid in self._permanent_ids:
+            key = (str(device), aid)
+            t = self._tensor_cache.get(key)
+            if t is None:
+                valid = [tid for tid in allowed if 0 <= tid < vocab_size]
+                if not valid:
+                    return None
+                t = torch.tensor(valid, dtype=torch.long, device=device)
+                self._tensor_cache[key] = t
+            return t
+        valid = [tid for tid in allowed if 0 <= tid < vocab_size]
+        if not valid:
+            return None
+        return torch.tensor(valid, dtype=torch.long, device=device)
 
     def _match_completed_plugin_call_open(self, expr: str) -> Optional[Tuple[str, str]]:
         """
@@ -459,6 +509,15 @@ class SPDSLTrieIndex:
             parts = stripped.split("->")
             return self._allowed_for_stmt(parts[-1], self.inline_trie, allow_leading_space=True)
 
+        # Collect already-emitted plugin names on completed serial lines to prevent infinite `Foo()\nFoo()\n...` loops!
+        used_plugins: Set[str] = set()
+        if not in_split:
+            for cl in completed_lines:
+                cl_s = cl.strip()
+                matched_cl = self._match_completed_plugin_call_open(cl_s)
+                if matched_cl is not None:
+                    used_plugins.add(matched_cl[0])
+
         # Normal statement at line start (top-level vs inside split; first line forbids empty ```)
         has_any_content = any(cl.strip() for cl in completed_lines)
         if in_split:
@@ -467,7 +526,7 @@ class SPDSLTrieIndex:
             base_trie = self.top_trie
         else:
             base_trie = self.top_first_trie
-        return self._allowed_for_stmt(cur_line, base_trie, allow_leading_space=False)
+        return self._allowed_for_stmt(cur_line, base_trie, allow_leading_space=False, forbid_plugins=(used_plugins if not in_split else None))
 
     def _allowed_for_inline_chain(self, expr: str, allow_leading_space: bool = True) -> Optional[List[int]]:
         if "->" in expr:
@@ -480,6 +539,7 @@ class SPDSLTrieIndex:
         stmt: str,
         start_trie: _CharPrefixTrie,
         allow_leading_space: bool = False,
+        forbid_plugins: Optional[Set[str]] = None,
     ) -> Optional[List[int]]:
         # Strip leading spaces only when testing completed plugin call; keep original for trie lookup!
         trimmed = stmt.lstrip(" ") if allow_leading_space or start_trie is self.split_line_trie else stmt
@@ -506,6 +566,54 @@ class SPDSLTrieIndex:
             return self.post_call_tids
 
         # 3. Still typing the statement starter / plugin name prefix -> look up in Character Trie!
+        # Guard against repeating an already-emitted plugin line (e.g. `Orion_Gamma()\nOrion_Gamma()...`)
+        if forbid_plugins and not allow_leading_space and start_trie is self.top_trie:
+            # Cap serial chain length at 7 blocks -> force clean closing ```!
+            if len(forbid_plugins) >= 7 and stmt == "":
+                u_end = start_trie.find_node("```")
+                t_close: List[int] = []
+                for s_c in ("```", "```\n", "`", "``"):
+                    t_close.extend(self.str_to_tids.get(s_c, []))
+                if t_close:
+                    return sorted(set(t_close))
+            # If stmt is a prefix of forbidden plugin(s) ONLY (no non-forbidden plugin starts with stmt), block `(`
+            if stmt:
+                non_forbid = [nm for nm in self.plugin_names if nm not in forbid_plugins and f"{nm}(".startswith(stmt)]
+                if not non_forbid and any(f"{nm}(".startswith(stmt) for nm in forbid_plugins):
+                    # No valid new plugin matches this prefix -> only allow closing if possible
+                    pass
+                elif non_forbid and any(f"{nm}(".startswith(stmt) for nm in forbid_plugins):
+                    # Filter allowed_tids at `stmt` to ONLY advance non-forbidden plugins!
+                    u_f: List[int] = []
+                    rem_len = len(stmt)
+                    for nm in non_forbid:
+                        full_s = f"{nm}("
+                        rem = full_s[rem_len:]
+                        for k_l in range(1, min(len(rem), self.max_tok_len) + 1):
+                            tids = self.str_to_tids.get(rem[:k_l])
+                            if tids:
+                                u_f.extend(tids)
+                    if u_f:
+                        return sorted(set(u_f))
+            elif stmt == "":
+                # At fresh line start, exclude tokens that ONLY start forbidden plugins!
+                rem_names = [nm for nm in self.plugin_names if nm not in forbid_plugins]
+                if len(rem_names) < len(self.plugin_names):
+                    u_f: List[int] = []
+                    for nm in rem_names:
+                        s_nm = f"{nm}("
+                        for k_l in range(1, min(len(s_nm), self.max_tok_len) + 1):
+                            tids = self.str_to_tids.get(s_nm[:k_l])
+                            if tids:
+                                u_f.extend(tids)
+                    for ctrl_s in ("split:", "split(", "```", "```\n", "`", "``", "\n"):
+                        for k_l in range(1, min(len(ctrl_s), self.max_tok_len) + 1):
+                            tids = self.str_to_tids.get(ctrl_s[:k_l])
+                            if tids:
+                                u_f.extend(tids)
+                    if u_f:
+                        return sorted(set(u_f))
+
         lookup_key = stmt
         if allow_leading_space and stmt.startswith("  "):
             lookup_key = " " + stmt.lstrip(" ")
@@ -520,15 +628,22 @@ class SPDSLTrieIndex:
         return None
 
     def _allowed_for_args(self, plugin_name: str, after_open: str) -> Optional[List[int]]:
+        # Guard against duplicate-key loops inside `Plugin(k1=v1, k2=v2, ...)`!
+        parts = after_open.split(",")
+        used_keys = {p.split("=", 1)[0].strip() for p in parts[:-1] if "=" in p}
+        all_syms = self.plugin_params.get(plugin_name) or []
+
         if "," in after_open:
-            chunk = after_open.rsplit(",", 1)[1]
+            chunk = parts[-1]
             key_trie = self.arg_key_after_comma_tries.get(plugin_name)
         else:
             chunk = after_open
             key_trie = self.arg_key_tries.get(plugin_name)
 
         if "=" in chunk:
-            # Typing numeric value + `,` or `)`
+            # Typing numeric value + `,` or `)` — if all known keys are already used, disallow `,` so call closes cleanly!
+            if all_syms and len(used_keys) + 1 >= len(all_syms) and self.arg_val_no_comma_tids:
+                return self.arg_val_no_comma_tids
             return self.arg_val_tids
 
         # Typing parameter symbol (or `)` right after `(`)
@@ -536,10 +651,101 @@ class SPDSLTrieIndex:
             return None
         # Normalize multiple spaces after comma to single space
         c_norm = (" " + chunk.lstrip(" ")) if chunk.startswith(" ") else chunk
+        # If we are at the start of a new comma-separated key and already emitted keys, exclude already-used keys!
+        if "," in after_open and used_keys and c_norm in ("", " "):
+            rem_syms = [s for s in all_syms if s not in used_keys]
+            if not rem_syms:
+                return self.arg_close_tids or None
+            u_tids: List[int] = []
+            for s in rem_syms:
+                # If space already emitted (`c_norm == " "`), emit `s=`; if no space yet (`c_norm == ""`), allow ` s=` or `s=`
+                cands = (f"{s}=",) if c_norm == " " else (f" {s}=", f"{s}=")
+                for cand_s in cands:
+                    for k_len in range(1, min(len(cand_s), self.max_tok_len) + 1):
+                        tids = self.str_to_tids.get(cand_s[:k_len])
+                        if tids:
+                            u_tids.extend(tids)
+            if u_tids:
+                return sorted(set(u_tids))
         u = key_trie.find_node(c_norm)
         if u is not None and u.allowed_tids:
             return u.allowed_tids
         return None
+
+    @classmethod
+    def build_vocab_cache(cls, tokenizer) -> Tuple[Dict[str, List[int]], int]:
+        """Precompute reusable tokenizer vocab lookup so dynamic Trie rebuilds take <40ms."""
+        return _build_vocab_lookup(tokenizer)
+
+    @classmethod
+    def from_plugin_params(
+        cls,
+        tokenizer,
+        plugin_params: Dict[str, Sequence[str]],
+        constrain_params: bool = True,
+        vocab_cache: Optional[Tuple[Dict[str, List[int]], int]] = None,
+    ) -> "SPDSLTrieIndex":
+        """Build a Dynamic Catalog-Conditioned Trie directly from `{device_name: [knob_symbols]}`."""
+        return cls(
+            tokenizer=tokenizer,
+            port_index=None,
+            allowed_uris=None,
+            constrain_params=constrain_params,
+            plugin_params_override=plugin_params,
+            vocab_cache=vocab_cache,
+        )
+
+    @classmethod
+    def from_catalog(
+        cls,
+        tokenizer,
+        catalog_or_profiles: Any,
+        hmap: Optional[Any] = None,
+        constrain_params: bool = True,
+        vocab_cache: Optional[Tuple[Dict[str, List[int]], int]] = None,
+    ) -> "SPDSLTrieIndex":
+        """Build a Dynamic Trie from a `DenseCatalogV12`/`DenseCatalogV13` or profile list (+ optional HammerAliasMap)."""
+        profiles = catalog_or_profiles.profiles if hasattr(catalog_or_profiles, "profiles") else list(catalog_or_profiles)
+        pp: Dict[str, List[str]] = {}
+        for p in profiles:
+            rnm = str(p.get("name", "")).strip()
+            if not rnm:
+                continue
+            if hmap is not None and getattr(hmap, "mode", "real") != "real":
+                if rnm not in hmap.dev_to_alias:
+                    continue
+                disp_nm = hmap.dev_to_alias[rnm]
+                km = hmap.knob_to_alias.get(rnm, {}) if hmap.mode == "anon_full" else {}
+            else:
+                disp_nm = rnm
+                km = {}
+            syms = [km.get(k["symbol"], k["symbol"]) for k in (p.get("knobs") or []) if k.get("symbol")]
+            pp[disp_nm] = syms
+        return cls.from_plugin_params(tokenizer, pp, constrain_params=constrain_params, vocab_cache=vocab_cache)
+
+    @classmethod
+    def from_card_text(
+        cls,
+        tokenizer,
+        card_text: str,
+        constrain_params: bool = True,
+        vocab_cache: Optional[Tuple[Dict[str, List[int]], int]] = None,
+    ) -> "SPDSLTrieIndex":
+        """Parse `[DeviceName|M/S]` headers and `knob=val[min..max]` lines directly from ANY card bank text."""
+        pp: Dict[str, List[str]] = {}
+        cur_dev: Optional[str] = None
+        hdr_re = re.compile(r"^\[([^\]|]+)\|(?:M|S)\]")
+        knob_re = re.compile(r"(?:^|;\s*)([A-Za-z0-9_.\-]+)=[^;\[]+\[")
+        for line in (card_text or "").splitlines():
+            mh = hdr_re.match(line.strip())
+            if mh:
+                cur_dev = mh.group(1).strip()
+                pp.setdefault(cur_dev, [])
+            elif cur_dev and line.startswith("  "):
+                syms = knob_re.findall(line.strip())
+                if syms:
+                    pp[cur_dev].extend(syms)
+        return cls.from_plugin_params(tokenizer, pp, constrain_params=constrain_params, vocab_cache=vocab_cache)
 
     def make_processor(self, prompt_len: int) -> "SPDSLConstrainedLogitsProcessor":
         return SPDSLConstrainedLogitsProcessor(self, prompt_len=prompt_len)

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PedaLM ISMIR MUSHRA 研究者控制台</title>
+  <style>
+    :root { --bg:#0a0d14; --card:#121723; --card2:#182032; --border:rgba(148,163,184,0.18); --text:#f1f5f9; --dim:#94a3b8; --accent:#6366f1; --green:#10b981; --amber:#f59e0b; --rose:#f43f5e; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; background:var(--bg); color:var(--text); }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 60px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:18px 20px; margin-bottom:16px; }
+    .row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+    .kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+    @media (max-width:720px){ .kpis { grid-template-columns:repeat(2,1fr); } }
+    .kpi { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    .kpi .num { font-size:28px; font-weight:800; margin-top:4px; }
+    .kpi .lbl { font-size:12.5px; color:var(--dim); }
+    .btn { padding:8px 14px; border-radius:9px; border:1px solid var(--border); background:var(--card2); color:var(--text); cursor:pointer; font-weight:600; font-size:13px; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
+    .btn-primary { background:var(--accent); border-color:#818cf8; color:#fff; }
+    .btn-green { background:#059669; border-color:#34d399; color:#fff; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { text-align:left; padding:9px 10px; border-bottom:1px solid rgba(148,163,184,0.12); }
+    th { color:var(--dim); font-weight:600; font-size:12px; }
+    .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:600; }
+    .pill.ok { background:rgba(16,185,129,0.18); color:#6ee7b7; }
+    .pill.warn { background:rgba(244,63,94,0.18); color:#fda4af; }
+    .pill.prog { background:rgba(245,158,11,0.16); color:#fcd34d; }
+    .bar-bg { width:180px; height:10px; background:rgba(148,163,184,0.16); border-radius:999px; position:relative; overflow:hidden; display:inline-block; vertical-align:middle; }
+    .bar-fg { height:100%; background:linear-gradient(90deg, #6366f1, #10b981); border-radius:999px; }
+    .ours-row td { background:rgba(99,102,241,0.1); font-weight:600; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row" style="margin-bottom:16px;">
+    <div>
+      <h1 style="margin:0; font-size:22px;">PedaLM ISMIR MUSHRA 研究者实时看板</h1>
+      <div style="font-size:13px; color:var(--dim); margin-top:4px;">自动执行 Anchor + Test-Retest (Q12 vs Q13) 后筛选，实时计算 95% Bootstrap CI</div>
+    </div>
+    <div class="row" style="gap:8px;">
+      <button class="btn" id="btnToggleMode">当前视图：仅有效筛选后</button>
+      <button class="btn btn-primary" id="btnRefresh">↻ 刷新</button>
+      <a class="btn btn-green" id="linkCsv" href="#">⬇ 导出 CSV (统计/绘图)</a>
+      <a class="btn" id="linkJson" href="#">⬇ 导出完整 JSON</a>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">总会话数 (Started)</div><div class="num" id="kTotal">-</div></div>
+    <div class="kpi"><div class="lbl">已完成全部题 (Completed)</div><div class="num" id="kDone" style="color:#7dd3fc;">-</div></div>
+    <div class="kpi"><div class="lbl">通过质控有效人数 (Valid)</div><div class="num" id="kValid" style="color:#6ee7b7;">-</div></div>
+    <div class="kpi"><div class="lbl">被质控标记/剔除 (Flagged)</div><div class="num" id="kFlag" style="color:#fda4af;">-</div></div>
+  </div>
+
+  <div id="scoreboards"></div>
+
+  <div class="card">
+    <h2 style="margin:0 0 12px; font-size:16px;">听测者明细与后筛选质控（Post-Screening）</h2>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>完成码</th><th>昵称</th><th>背景 / 乐龄</th><th>设备</th><th>进度</th>
+            <th>总耗时</th><th>Anchor 误高分</th><th>重测 MAE</th><th>质控状态</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="partBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const key = params.get("key") || "";
+  let screenedOnly = true;
+  let lastData = null;
+
+  document.getElementById("linkCsv").href = `/api/admin/export.csv?key=${encodeURIComponent(key)}`;
+  document.getElementById("linkJson").href = `/api/admin/export.json?key=${encodeURIComponent(key)}`;
+
+  const SYS_LABELS = {
+    pedalm_v13: "PedaLM-0.6B V13 (Ours)",
+    pedalm_psychov3_1: "PedaLM-0.6B PsychoV3.1+Trie (Ours)",
+    astra_6_3: "Astra 6.3 (Frontier)",
+    deepseek_v4_1: "DeepSeek-V4.1 (Frontier)",
+    pedalm_v12_ablat: "PedaLM V12 (Ablation)",
+    sft_psychov3_ablat: "PedaLM SFT w/o GRPO (Ablation)",
+    v14_2_legacy_ablat: "PedaLM V14.2 Legacy (Ablation)",
+    human_gt_ref: "Community Human Preset (Anon Ref)",
+    anchor_dry: "Dry DI / No-FX (Low Anchor)",
+    anchor_no_edit: "No-Edit Copy T0 (Low Anchor)",
+  };
+  const BLK_TITLES = {
+    "ST-LV2": "Part 1: 单轮文字生成音色 (In-Domain LV2 ST-4)",
+    "MT-LV2": "Part 2: 多轮自然语言精调 (In-Domain LV2 MT-4)",
+    "NDSP-MC48": "Part 3: 零样本未见商业插件 (Unseen Neural DSP MusicCaps-4)",
+  };
+
+  function render() {
+    if (!lastData) return;
+    const c = lastData.counts;
+    document.getElementById("kTotal").textContent = c.total_sessions;
+    document.getElementById("kDone").textContent = c.completed;
+    document.getElementById("kValid").textContent = c.passed_screening;
+    document.getElementById("kFlag").textContent = c.flagged_or_excluded;
+
+    const sum = screenedOnly ? lastData.summary_screened : lastData.summary_all_completed;
+    const sb = document.getElementById("scoreboards");
+    sb.innerHTML = "";
+    const blocks = ["ST-LV2", "MT-LV2", "NDSP-MC48"];
+    for (const blk of blocks) {
+      const smap = sum[blk];
+      const card = document.createElement("div");
+      card.className = "card";
+      if (!smap || Object.keys(smap).length === 0) {
+        card.innerHTML = `<h2 style="margin:0 0 8px; font-size:16px;">${BLK_TITLES[blk] || blk}</h2><div style="color:var(--dim);font-size:13px;">暂无已完成的有效数据</div>`;
+        sb.appendChild(card);
+        continue;
+      }
+      const dims = Object.keys(Object.values(smap)[0]);
+      const d0 = dims[0];
+      const sysOrder = Object.keys(smap).sort((a, b) => (smap[b][d0]?.mean || 0) - (smap[a][d0]?.mean || 0));
+      let html = `<h2 style="margin:0 0 12px; font-size:16px;">${BLK_TITLES[blk] || blk}</h2><div style="overflow-x:auto;"><table><thead><tr><th>系统</th>`;
+      for (const dk of dims) html += `<th>${dk} Mean [95% CI]</th><th>Median [IQR]</th>`;
+      html += `<th>N</th></tr></thead><tbody>`;
+      for (const sid of sysOrder) {
+        const isOurs = sid === "pedalm_v13" || sid === "pedalm_psychov3_1";
+        html += `<tr class="${isOurs ? "ours-row" : ""}"><td>${SYS_LABELS[sid] || sid}</td>`;
+        let nVal = 0;
+        for (const dk of dims) {
+          const st = smap[sid][dk];
+          nVal = st.n;
+          html += `<td><div class="bar-bg"><div class="bar-fg" style="width:${Math.min(100, st.mean)}%"></div></div> <strong>${st.mean.toFixed(1)}</strong> <span style="color:var(--dim)">[${st.ci_lo.toFixed(1)}, ${st.ci_hi.toFixed(1)}]</span></td>`;
+          html += `<td>${st.median.toFixed(1)} <span style="color:var(--dim)">[${st.q25.toFixed(0)}–${st.q75.toFixed(0)}]</span></td>`;
+        }
+        html += `<td>${nVal}</td></tr>`;
+      }
+      html += `</tbody></table></div>`;
+      card.innerHTML = html;
+      sb.appendChild(card);
+    }
+
+    const tbody = document.getElementById("partBody");
+    tbody.innerHTML = "";
+    for (const p of lastData.participants) {
+      const tr = document.createElement("tr");
+      const statusHtml = !p.is_complete
+        ? `<span class="pill prog">进行中</span>`
+        : (p.passed_screening ? `<span class="pill ok">✓ 有效通过</span>` : `<span class="pill warn">⚠ ${p.flags.join(", ")}</span>`);
+      tr.innerHTML = `
+        <td style="font-family:monospace;">${p.code}</td>
+        <td>${p.nickname}</td>
+        <td>${p.role_bg} (${p.years_playing})</td>
+        <td>${p.gear_type}${p.audio_gear ? " · " + p.audio_gear : ""}</td>
+        <td>${p.n_done} / ${p.n_total}</td>
+        <td>${(p.total_elapsed_s / 60).toFixed(1)} min</td>
+        <td>${p.anchor_high}</td>
+        <td>${p.retest_mae !== null ? p.retest_mae : "-"}</td>
+        <td>${statusHtml}</td>
+        <td><button class="btn" style="padding:4px 9px;font-size:12px;" data-sid="${p.session_id}" data-ex="${p.excluded ? 1 : 0}">${p.excluded ? "恢复" : "剔除"}</button></td>
+      `;
+      tbody.appendChild(tr);
+    }
+    tbody.querySelectorAll("button[data-sid]").forEach((b) => {
+      b.onclick = async () => {
+        await fetch(`/api/admin/exclude?key=${encodeURIComponent(key)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: b.dataset.sid, excluded: b.dataset.ex !== "1", note: "admin toggle" }),
+        });
+        await load();
+      };
+    });
+  }
+
+  async function load() {
+    const res = await fetch(`/api/admin/stats?key=${encodeURIComponent(key)}`);
+    if (!res.ok) { alert("Admin key 无效或加载失败"); return; }
+    lastData = await res.json();
+    render();
+  }
+
+  document.getElementById("btnRefresh").onclick = load;
+  document.getElementById("btnToggleMode").onclick = () => {
+    screenedOnly = !screenedOnly;
+    document.getElementById("btnToggleMode").textContent = screenedOnly ? "当前视图：仅有效筛选后" : "当前视图：全部已完成";
+    render();
+  };
+  load();
+})();
+</script>
+</body>
+</html>
