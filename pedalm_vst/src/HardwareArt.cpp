@@ -1318,6 +1318,9 @@ ThinAmberScrollLookAndFeel::ThinAmberScrollLookAndFeel() {
     setColour(juce::ListBox::backgroundColourId, juce::Colour(0xff0d1016));
     setColour(juce::ListBox::outlineColourId, art::colGlassBorder());
     setColour(juce::ListBox::textColourId, art::colTextPrimary());
+    setColour(juce::CaretComponent::caretColourId, juce::Colour(0xffe8edf5));
+    setColour(juce::TextEditor::highlightColourId, art::colAmber().withAlpha(0.28f));
+    setColour(juce::TextEditor::highlightedTextColourId, juce::Colours::white);
 }
 void ThinAmberScrollLookAndFeel::drawScrollbar(juce::Graphics& g,
                                                juce::ScrollBar&,

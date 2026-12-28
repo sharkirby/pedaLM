@@ -344,6 +344,8 @@ AddGearModalComponent::AddGearModalComponent(PedaLMProcessor& proc,
     addAndMakeVisible(folderListBox);
 
     // Tab 0 Controls
+    pluginSearchInput.setJustification(juce::Justification::centredLeft);
+    pluginSearchInput.setIndents(7, 0);
     pluginSearchInput.setTextToShowWhenEmpty("Search...", juce::Colour(0xff5f6878));
     pluginSearchInput.setFont(art::uiFont(11.6f));
     pluginSearchInput.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff0d1015));
@@ -413,6 +415,8 @@ AddGearModalComponent::AddGearModalComponent(PedaLMProcessor& proc,
     };
     addAndMakeVisible(newCatBtn);
 
+    newCatInput.setJustification(juce::Justification::centredLeft);
+    newCatInput.setIndents(7, 0);
     newCatInput.setTextToShowWhenEmpty("Category...", juce::Colour(0xff5f6878));
     newCatInput.setFont(art::uiFont(11.2f));
     newCatInput.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff0d1015));
@@ -463,6 +467,8 @@ AddGearModalComponent::AddGearModalComponent(PedaLMProcessor& proc,
     deleteConfigBtn.onClick = [this]() { deleteActivePoolConfigAsync(); };
     addChildComponent(deleteConfigBtn);
 
+    newConfigInput.setJustification(juce::Justification::centredLeft);
+    newConfigInput.setIndents(7, 0);
     newConfigInput.setTextToShowWhenEmpty("Config name...", juce::Colour(0xff5f6878));
     newConfigInput.setFont(art::uiFont(11.4f));
     newConfigInput.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff0d1015));
@@ -495,6 +501,8 @@ AddGearModalComponent::AddGearModalComponent(PedaLMProcessor& proc,
     };
     addChildComponent(newConfigCancelBtn);
 
+    accessSearchInput.setJustification(juce::Justification::centredLeft);
+    accessSearchInput.setIndents(7, 0);
     accessSearchInput.setTextToShowWhenEmpty("Search...", juce::Colour(0xff5f6878));
     accessSearchInput.setFont(art::uiFont(11.6f));
     accessSearchInput.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff0d1015));

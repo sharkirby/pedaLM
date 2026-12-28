@@ -209,12 +209,16 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     // Inline Natural-Language Prompt Input (ONLY active before Turn 1!)
     omnibarInput.setMultiLine(false);
     omnibarInput.setReturnKeyStartsNewLine(false);
+    omnibarInput.setJustification(juce::Justification::centredLeft);
+    omnibarInput.setBorder(juce::BorderSize<int>(0));
+    omnibarInput.setIndents(4, 0);
     omnibarInput.setFont(art::uiFont(12.6f, false, 0.01f));
     omnibarInput.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
     omnibarInput.setColour(juce::TextEditor::textColourId, juce::Colours::white);
     omnibarInput.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
     omnibarInput.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
     omnibarInput.onTextChange = [this]() { repaint(topBarRect.toNearestInt()); };
+    omnibarInput.onFocusLost = [this]() { repaint(topBarRect.toNearestInt()); };
     omnibarInput.onReturnKey = [this]() { submitOmnibarPrompt(); };
     omnibarInput.onEscapeKey = [this]() { setOmnibarMode(OmnibarMode::Preset); };
     addChildComponent(omnibarInput);
@@ -225,12 +229,16 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     // Inline Custom Preset Rename & Save Input (Expands horizontally after Turn 1!)
     renameInput.setMultiLine(false);
     renameInput.setReturnKeyStartsNewLine(false);
+    renameInput.setJustification(juce::Justification::centredLeft);
+    renameInput.setBorder(juce::BorderSize<int>(0));
+    renameInput.setIndents(4, 0);
     renameInput.setFont(art::displayFont(13.0f, true, 0.04f));
     renameInput.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
     renameInput.setColour(juce::TextEditor::textColourId, art::colAmber());
     renameInput.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
     renameInput.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
     renameInput.onTextChange = [this]() { repaint(topBarRect.toNearestInt()); };
+    renameInput.onFocusLost = [this]() { repaint(topBarRect.toNearestInt()); };
     renameInput.onReturnKey = [this]() { confirmRenameSavePreset(); };
     renameInput.onEscapeKey = [this]() { setOmnibarMode(OmnibarMode::Preset); };
     addChildComponent(renameInput);
@@ -1055,8 +1063,12 @@ void PedaLMEditor::paint(juce::Graphics& g) {
     } else if (omnibarMode == OmnibarMode::PromptInput) {
         if (omnibarInput.isEmpty() && omnibarExpand > 0.35f) {
             g.setColour(juce::Colour(0xff6b7485));
-            g.setFont(art::uiFont(12.0f));
-            auto hintRect = presetBoxRect.withTrimmedLeft(12.0f).withTrimmedRight(32.0f);
+            g.setFont(art::uiFont(12.2f, false, 0.01f));
+            const float caretLeft = static_cast<float>(omnibarInput.getX() + omnibarInput.getBorder().getLeft() + omnibarInput.getLeftIndent());
+            const float hintLeft = caretLeft + (omnibarInput.hasKeyboardFocus(true) ? 7.0f : 0.0f);
+            auto hintRect = juce::Rectangle<float>(hintLeft, presetBoxRect.getY(),
+                                                   std::max(10.0f, presetBoxRect.getRight() - 34.0f - hintLeft),
+                                                   presetBoxRect.getHeight());
             g.drawText("Describe a tone...",
                        hintRect.toNearestInt(), juce::Justification::centredLeft, true);
         }
@@ -1066,8 +1078,12 @@ void PedaLMEditor::paint(juce::Graphics& g) {
                       art::colAmber(), 1.5f);
         if (renameInput.isEmpty()) {
             g.setColour(juce::Colour(0xff6b7485));
-            g.setFont(art::uiFont(12.0f));
-            auto hintRect = presetBoxRect.withTrimmedLeft(31.0f).withTrimmedRight(60.0f);
+            g.setFont(art::uiFont(12.2f, false, 0.01f));
+            const float caretLeft = static_cast<float>(renameInput.getX() + renameInput.getBorder().getLeft() + renameInput.getLeftIndent());
+            const float hintLeft = caretLeft + (renameInput.hasKeyboardFocus(true) ? 7.0f : 0.0f);
+            auto hintRect = juce::Rectangle<float>(hintLeft, presetBoxRect.getY(),
+                                                   std::max(10.0f, presetBoxRect.getRight() - 62.0f - hintLeft),
+                                                   presetBoxRect.getHeight());
             g.drawText("Preset name...",
                        hintRect.toNearestInt(), juce::Justification::centredLeft, true);
         }
@@ -1214,11 +1230,11 @@ void PedaLMEditor::layoutTopOmnibar() {
     presetPrevBtn.setBounds(presetX + curW - 86, inY, 26, inH);
 
     omnibarCloseBtn.setBounds(presetX + curW - 30, inY, 26, inH);
-    omnibarInput.setBounds(presetX + 11, inY, std::max(70, curW - 44), inH);
+    omnibarInput.setBounds(presetX + 10, 9, std::max(70, curW - 42), 34);
 
     renameCancelBtn.setBounds(presetX + curW - 30, inY, 26, inH);
     renameConfirmBtn.setBounds(presetX + curW - 58, inY, 26, inH);
-    renameInput.setBounds(presetX + 28, inY, std::max(70, curW - 90), inH);
+    renameInput.setBounds(presetX + 26, 9, std::max(70, curW - 88), 34);
 
     makeToneBtn.setBounds(presetX + curW + 12, 7, 126, 38);
 }

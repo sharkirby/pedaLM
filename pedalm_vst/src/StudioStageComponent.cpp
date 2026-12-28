@@ -202,6 +202,9 @@ StudioStageComponent::StudioStageComponent() {
 
     chatInput.setMultiLine(false);
     chatInput.setReturnKeyStartsNewLine(false);
+    chatInput.setJustification(juce::Justification::centredLeft);
+    chatInput.setBorder(juce::BorderSize<int>(0));
+    chatInput.setIndents(2, 0);
     chatInput.setTextToShowWhenEmpty("Refine tone...", juce::Colour(0xff6b7280));
     chatInput.setFont(art::uiFont(12.0f));
     chatInput.setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
@@ -854,7 +857,7 @@ void StudioStageComponent::updateThoughtCardBounds() {
         chatSendBtn.setBounds(inputRow.removeFromRight(36.0f).toNearestInt());
         inputRow.removeFromRight(6.0f);
         chatInputFrameRect = inputRow;
-        chatInput.setBounds(inputRow.reduced(9.0f, 4.0f).toNearestInt());
+        chatInput.setBounds(inputRow.reduced(9.0f, 1.0f).toNearestInt());
 
         inner.removeFromBottom(6.0f);
         // Leave narrow 15px left strip for the tiny vertically-centered dots (only when commits exist)

@@ -3,6 +3,13 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.2.0-alpha.6] - 2026-12-28
+
+### Fixed
+- **Input Caret vs. Placeholder Text Overlap & Optical Vertical Centering (`PluginEditor`, `LowerDeckComponent`, `StudioStageComponent`, `GearPoolWindow`)**:
+  - Fixed the blinking text caret overlapping the leading letter of `"Describe a tone..."` in the expanded top Omnibar (and `"Preset name..."` in the inline Preset Rename input) by zeroing the internal `TextEditor` border, explicitly aligning placeholder coordinates cleanly to the right of the live caret position with breathing room, and repainting on focus changes.
+  - Applied uniform `Justification::centredLeft` optical vertical centering and clean left indents across all single-line inputs (`omnibarInput`, `renameInput`, Lower Deck `Search...`, Bot Drawer `Refine tone...`, and Gear Settings search/config inputs), and unified the text caret & selection highlight colors in `ThinAmberScrollLookAndFeel` (replacing JUCE's default cyan).
+
 ## [0.2.0-alpha.5] - 2026-12-28
 
 ### Added

@@ -799,6 +799,8 @@ LowerDeckComponent::LowerDeckComponent() {
     }
 
     searchInput.setMultiLine(false);
+    searchInput.setJustification(juce::Justification::centredLeft);
+    searchInput.setIndents(8, 0);
     searchInput.setTextToShowWhenEmpty("Search...", juce::Colour(0xff5b6475));
     searchInput.setFont(art::uiFont(12.4f, false, 0.01f));
     searchInput.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0x990c0f15));
