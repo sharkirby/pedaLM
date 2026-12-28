@@ -3,6 +3,18 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.2.0-alpha.8] - 2026-12-28
+
+### Improved
+- **Clean Empty `Init` Opening Preset (`PluginEditor`, `PluginProcessor`)**:
+  - Default opening screen (both Standalone and fresh VST3 tracks) now starts cleanly on an empty `Init` preset (0 blocks, centered `IN — OUT` studio stage) instead of auto-loading a multi-pedal preset or restoring stale Standalone state (DAW VST3 project recall remains preserved). Added `Init` directly at the top of the Preset selector menu.
+- **Extended `IN` / `OUT` Tail Wires & Live Magnetic "Dodge / Parting" Insertion Preview (`StudioStageComponent`)**:
+  - Extended `IN` and `OUT` lead wires nearly 3× (`snugOffsetX` `52px -> 96px`) and added generous end-of-chain magnetic landing zones so inserting gears at the very beginning or very end (`lastBlock -> OUT`) of a chain feels effortless.
+  - While dragging a gear into active `INSERT` state, existing blocks and `IN`/`OUT` pills smoothly glide apart ("躲开") into their exact post-drop spacing while the dragged hardware remains translucent/ghosted until mouse release; dragging away smoothly returns every unit to its exact original position.
+- **Real-Time Stop Generation Button (`StudioStageComponent`, `PluginEditor`, `LlamaBridge`, `EngineMain`)**:
+  - Morphed the Bot Drawer `Send` button into a crisp `Stop` square icon (and the top `Generate` button into `Stop`) during active AI generation.
+  - Added instant `POST /api/cancel_stream` WinHTTP handle abortion so clicking Stop immediately terminates `llama-server` generation (even mid-prefill), cancels choreography, and preserves the active audio rig untouched.
+
 ## [0.2.0-alpha.7] - 2026-12-28
 
 ### Fixed

@@ -388,6 +388,11 @@ void drawIcon(juce::Graphics& g, IconKind kind, juce::Rectangle<float> b, juce::
             g.fillPath(p);
             break;
         }
+        case IconKind::Stop: {
+            const float sz = r * 1.04f;
+            g.fillRoundedRectangle(cx - sz * 0.5f, cy - sz * 0.5f, sz, sz, 2.2f);
+            break;
+        }
         case IconKind::Reset: {
             // Crisp circular reset/init arrow
             juce::Path arc;

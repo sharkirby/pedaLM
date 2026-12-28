@@ -322,6 +322,20 @@ LlamaBridge::HttpResp LlamaBridge::httpJson(const std::string& method,
     return res;
 }
 
+void LlamaBridge::cancelActiveStream() {
+    streamCancelRequested.store(true);
+#ifdef _WIN32
+    HINTERNET toAbort = nullptr;
+    {
+        std::lock_guard<std::mutex> lk(streamCancelMtx);
+        toAbort = static_cast<HINTERNET>(activeStreamReqHandle);
+        activeStreamReqHandle = nullptr;
+    }
+    if (toAbort)
+        WinHttpCloseHandle(toAbort);
+#endif
+}
+
 bool LlamaBridge::httpPostSse(const std::string& path,
                               const juce::var& body,
                               const std::function<bool(const std::string& line)>& onLine,
@@ -330,6 +344,10 @@ bool LlamaBridge::httpPostSse(const std::string& path,
                               std::string& outErr) const {
     outStatus = 0;
 #ifdef _WIN32
+    if (streamCancelRequested.load()) {
+        outErr = "Cancelled by user";
+        return false;
+    }
     HINTERNET hSession = WinHttpOpen(L"PedaLMEngine/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
     if (!hSession) { outErr = "WinHttpOpen failed"; return false; }
     WinHttpSetTimeouts(hSession, 3000, 5000, timeoutMs, timeoutMs);
@@ -341,6 +359,18 @@ bool LlamaBridge::httpPostSse(const std::string& path,
     HINTERNET hReq = WinHttpOpenRequest(hConnect, L"POST", wPath.c_str(), nullptr,
                                         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
     if (!hReq) { WinHttpCloseHandle(hConnect); WinHttpCloseHandle(hSession); outErr = "WinHttpOpenRequest failed"; return false; }
+
+    {
+        std::lock_guard<std::mutex> lk(streamCancelMtx);
+        if (streamCancelRequested.load()) {
+            WinHttpCloseHandle(hReq);
+            WinHttpCloseHandle(hConnect);
+            WinHttpCloseHandle(hSession);
+            outErr = "Cancelled by user";
+            return false;
+        }
+        activeStreamReqHandle = hReq;
+    }
 
     const std::string bodyUtf8 = juce::JSON::toString(body, true).toStdString();
     const std::wstring headers = L"Content-Type: application/json\r\nAccept: text/event-stream\r\n";
@@ -354,7 +384,7 @@ bool LlamaBridge::httpPostSse(const std::string& path,
         0);
 
     bool ok = false;
-    if (sent && WinHttpReceiveResponse(hReq, nullptr)) {
+    if (sent && !streamCancelRequested.load() && WinHttpReceiveResponse(hReq, nullptr)) {
         DWORD status = 0, stSize = sizeof(status);
         WinHttpQueryHeaders(hReq, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &stSize, WINHTTP_NO_HEADER_INDEX);
@@ -365,7 +395,7 @@ bool LlamaBridge::httpPostSse(const std::string& path,
             char chunk[2048];
             DWORD read = 0;
             bool keepGoing = true;
-            while (keepGoing && WinHttpReadData(hReq, chunk, sizeof(chunk), &read) && read > 0) {
+            while (keepGoing && !streamCancelRequested.load() && WinHttpReadData(hReq, chunk, sizeof(chunk), &read) && read > 0) {
                 for (DWORD i = 0; i < read; ++i) {
                     const char c = chunk[i];
                     if (c == '\n') {
@@ -377,18 +407,32 @@ bool LlamaBridge::httpPostSse(const std::string& path,
                     }
                 }
             }
-            if (keepGoing && !lineBuf.empty()) {
+            if (keepGoing && !streamCancelRequested.load() && !lineBuf.empty()) {
                 if (lineBuf.back() == '\r') lineBuf.pop_back();
                 onLine(lineBuf);
+            }
+            if (streamCancelRequested.load()) {
+                ok = false;
+                outErr = "Cancelled by user";
             }
         } else {
             outErr = "llama-server stream HTTP status " + std::to_string(outStatus);
         }
     } else {
-        outErr = "WinHTTP stream request failed (" + std::to_string(GetLastError()) + ")";
+        outErr = streamCancelRequested.load()
+            ? "Cancelled by user"
+            : ("WinHTTP stream request failed (" + std::to_string(GetLastError()) + ")");
     }
 
-    WinHttpCloseHandle(hReq);
+    HINTERNET toClose = nullptr;
+    {
+        std::lock_guard<std::mutex> lk(streamCancelMtx);
+        if (activeStreamReqHandle == hReq) {
+            toClose = hReq;
+            activeStreamReqHandle = nullptr;
+        }
+    }
+    if (toClose) WinHttpCloseHandle(toClose);
     WinHttpCloseHandle(hConnect);
     WinHttpCloseHandle(hSession);
     return ok;
@@ -1278,8 +1322,13 @@ GenResult LlamaBridge::generateStream(const std::string& sysPrompt,
                                       double temperatureOverride,
                                       double repeatPenalty,
                                       int seed) {
+    streamCancelRequested.store(false);
     std::lock_guard<std::mutex> lk(opMtx);
     GenResult out;
+    if (streamCancelRequested.load()) {
+        out.error = "Cancelled by user";
+        return out;
+    }
     if (!ensureServerAliveLocked()) {
         out.error = getLoadError().empty() ? "llama-server still loading" : getLoadError();
         return out;

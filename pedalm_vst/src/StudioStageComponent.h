@@ -21,6 +21,8 @@ struct StageBlockVisual {
     juce::Point<float> worldCenter;
     juce::Point<float> targetWorldCenter;
     juce::Point<float> worldSize{ 110.0f, 110.0f };
+    juce::Point<float> dodgeOffset{ 0.0f, 0.0f };       // Magnetic parting offset while hovering INSERT
+    juce::Point<float> targetDodgeOffset{ 0.0f, 0.0f };
     bool hasCustomWorldPos = false;
     bool hasWorldPosInit = false;
 
@@ -76,6 +78,7 @@ public:
     // External drag-from-Gear-Pool preview & wire-snap API
     ExternalDropTarget updateExternalDrag(const HardwareVisualSpec& spec, juce::Point<float> stageLocalPt);
     void clearExternalDrag();
+    bool hasActiveMagneticDodge() const;
 
     // Blueprint Canvas Camera & DAG helpers
     void resetCamera();
@@ -92,6 +95,7 @@ public:
                         const juce::var& compiledGraph,
                         const juce::StringArray& blockNames,
                         bool keepExpanded = false);
+    void stopAiTurn();
     void abortAiTurn();
     void clearConversation();
     void appendSystemNotice(const juce::String& notice);
@@ -118,6 +122,7 @@ public:
     std::function<void(int)> onBlockDoubleClicked;
     std::function<void()> onBackgroundClicked;
     std::function<void(const juce::String&)> onChatFollowUp;
+    std::function<void()> onStopGeneration;
     std::function<void(int)> onRevertToCommit;
     std::function<void(const std::vector<std::pair<int, int>>&)> onGraphEdgesChanged;
 
@@ -134,7 +139,11 @@ private:
     void updateCommitDotGeometry();
     void rebuildChatFeed(bool scrollToBottom);
     void submitChatInput();
+    void syncSendStopButton();
     void refreshBranchFlag();
+    void updateMagneticDodgeTargets();
+    void resetMagneticDodgeTargets();
+    void bakeActiveDodgeIntoWorldPos();
 
     // World <-> Screen transforms for Blueprint Pan + Zoom
     juce::Point<float> worldToScreen(juce::Point<float> wp) const;
@@ -142,9 +151,11 @@ private:
     juce::Rectangle<float> worldToScreenRect(juce::Point<float> center, juce::Point<float> size) const;
     float getStageOriginX() const;
 
-    // Blueprint Port Pin Screen Positions
+    // Blueprint Port Pin Screen Positions (live dodged vs stable undodged base geometry)
     juce::Point<float> getInputPinScreen(int nodeIdx) const;                 // -2 = OUT, >=0 = block
     juce::Point<float> getOutputPinScreen(int nodeIdx, int slotIdx = 0) const; // -1 = IN, >=0 = block (slot 0 primary, slot 1 fork)
+    juce::Point<float> getBaseInputPinScreen(int nodeIdx) const;
+    juce::Point<float> getBaseOutputPinScreen(int nodeIdx, int slotIdx = 0) const;
     int hitTestOutputPin(juce::Point<float> pt, int& outSlotIdx) const;
     int hitTestInputPin(juce::Point<float> pt) const;
     int hitTestInputPinExact(juce::Point<float> pt) const;
@@ -181,6 +192,10 @@ private:
     juce::Point<float> outWorldCenter{ 624.0f, 130.0f };
     juce::Point<float> targetInWorldCenter{ 456.0f, 130.0f };
     juce::Point<float> targetOutWorldCenter{ 624.0f, 130.0f };
+    juce::Point<float> inDodgeOffset{ 0.0f, 0.0f };
+    juce::Point<float> targetInDodgeOffset{ 0.0f, 0.0f };
+    juce::Point<float> outDodgeOffset{ 0.0f, 0.0f };
+    juce::Point<float> targetOutDodgeOffset{ 0.0f, 0.0f };
     bool ioPosInitialized = false;
     juce::Point<float> ioWorldSize{ 54.0f, 23.0f };
     juce::Rectangle<float> inJackRect;
@@ -212,6 +227,8 @@ private:
     bool extDragActive = false;
     HardwareVisualSpec extDragVisual;
     ExternalDropTarget extDropTarget;
+    juce::Point<float> extPartedGhostWorldCenter{ 0.0f, 0.0f };
+    bool extHasPartedGhostCenter = false;
 
     // Resizable 3D Floating Bot Coding-Agent Drawer
     bool aiThinking = false;

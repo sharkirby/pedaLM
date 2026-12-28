@@ -250,8 +250,11 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     addChildComponent(renameCancelBtn);
 
     makeToneBtn.onClick = [this]() {
-        if (busy.load())
+        if (busy.load()) {
+            if (activeGenCancelFlag != nullptr)
+                stopActiveGeneration();
             return;
+        }
         if (aiSessionStarted) {
             // Regenerate: clear conversation context and generate a fresh variation from the prompt!
             const auto basePrompt = firstTurnQuery.isNotEmpty() ? firstTurnQuery : currentPresetName;
@@ -319,6 +322,9 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     };
     studioStage.onChatFollowUp = [this](const juce::String& text) {
         submitBotFollowUp(text);
+    };
+    studioStage.onStopGeneration = [this]() {
+        stopActiveGeneration();
     };
     studioStage.onRevertToCommit = [this](int commitIdx) {
         revertToCommit(commitIdx);
@@ -947,15 +953,16 @@ void PedaLMEditor::requestInitReset() {
 }
 
 void PedaLMEditor::executeInitReset() {
-    if (processor.getCurrentDsl().isNotEmpty())
-        pushUndoState(processor.getCurrentDsl());
+    const auto curDsl = processor.getCurrentDsl().trim();
+    if (curDsl.isNotEmpty())
+        pushUndoState(curDsl);
 
     aiSessionStarted = false;
     firstTurnQuery.clear();
     hasUnsavedTone = false;
     activePresetIdx = -1;
     currentPresetCategory = "RigBot";
-    currentPresetName = "Init Rig";
+    currentPresetName = "Init";
     presetSaveBtn.setActive(false);
     makeToneBtn.setRegenerateMode(false);
     setOmnibarMode(OmnibarMode::Preset);
@@ -1659,6 +1666,7 @@ void PedaLMEditor::processChoreoQueue() {
         streamingShadowBlocks.clear();
         prevBlocksBeforeTurn.clear();
         currentStreamIsDiffEdit = false;
+        activeGenCancelFlag.reset();
         busy.store(false);
         makeToneBtn.setEnabled(true);
         makeToneBtn.setThinking(false);
@@ -1881,21 +1889,8 @@ void PedaLMEditor::fetchGearPoolAndPresetsAsync() {
             safeThis->lowerDeck.setGearPool(gearItems, customCats);
             safeThis->presets = presetItems;
             safeThis->refreshFromProcessor();
-            // Inside DAW hosts (Cubase/REAPER/etc.), always start clean & fast in Init Rig
-            // rather than uninvitedly instantiating heavy presets on track insertion.
-            const bool isStandalone = (safeThis->processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone);
-            if (isStandalone && safeThis->activePresetIdx < 0 && !safeThis->presets.empty() && !safeThis->busy.load()) {
-                const auto curBlocks = safeThis->processor.getActiveBlocksSnapshot();
-                bool hasMissingBlock = false;
-                for (const auto& cb : curBlocks) {
-                    bool inCatalog = false;
-                    for (const auto& g : gearItems)
-                        if (g.name.equalsIgnoreCase(cb.pluginName)) { inCatalog = true; break; }
-                    if (!cb.loadOk || !inCatalog) { hasMissingBlock = true; break; }
-                }
-                if (safeThis->processor.getCurrentDsl().isEmpty() || hasMissingBlock)
-                    safeThis->loadPresetAt(0);
-            }
+            // Default startup opens cleanly into the empty Init preset (0 blocks on stage)
+            safeThis->processor.markInitRigBootstrapped();
         });
     });
 }
@@ -1928,14 +1923,16 @@ void PedaLMEditor::stepPreset(int delta) {
 
 void PedaLMEditor::showPresetMenu() {
     juce::PopupMenu menu;
+    const bool isInitEmpty = (activePresetIdx < 0 && processor.getCurrentDsl().trim().isEmpty());
+    menu.addItem(9002, "Init", true, isInitEmpty);
+    if (!presets.empty())
+        menu.addSeparator();
     for (int i = 0; i < static_cast<int>(presets.size()); ++i) {
         const auto& p = presets[(size_t)i];
         menu.addItem(i + 1, p.category + "  /  " + p.name, true, i == activePresetIdx);
     }
-    if (!presets.empty())
-        menu.addSeparator();
+    menu.addSeparator();
     menu.addItem(9001, "Save Preset", processor.getCurrentDsl().isNotEmpty());
-    menu.addItem(9002, "Reset");
 
     auto safeThis = juce::Component::SafePointer<PedaLMEditor>(this);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(
@@ -2045,6 +2042,33 @@ void PedaLMEditor::revertToCommit(int commitIndex) {
     repaint();
 }
 
+void PedaLMEditor::stopActiveGeneration() {
+    if (!busy.load())
+        return;
+    if (activeGenCancelFlag != nullptr)
+        activeGenCancelFlag->store(true, std::memory_order_release);
+    activeGenCancelFlag.reset();
+
+    // Immediately abort the in-flight llama-server stream (even mid-prefill!)
+    const auto url = processor.getBackendUrl();
+    processor.runBackgroundTask([url]() {
+        PedaLMProcessor::cancelStreamAt(url);
+    });
+
+    choreoQueue.clear();
+    choreoCooldown = 0;
+    lowerDeck.aiClearPoolFocus();
+    studioStage.stopAiTurn();
+    // Keep the previously loaded audio rig intact on stage
+    syncStageFromBlocks(true);
+
+    busy.store(false);
+    makeToneBtn.setEnabled(true);
+    makeToneBtn.setThinking(false);
+    showToast("Stopped", 130);
+    repaint();
+}
+
 void PedaLMEditor::runStreamOrchestrateAsync(const juce::String& prompt,
                                              bool isFollowUp,
                                              const juce::Array<juce::var>& history,
@@ -2052,6 +2076,9 @@ void PedaLMEditor::runStreamOrchestrateAsync(const juce::String& prompt,
                                              bool isRegenerate) {
     if (prompt.isEmpty() || busy.exchange(true))
         return;
+
+    auto cancelFlag = std::make_shared<std::atomic<bool>>(false);
+    activeGenCancelFlag = cancelFlag;
 
     if (processor.getCurrentDsl().isNotEmpty())
         pushUndoState(processor.getCurrentDsl());
@@ -2063,7 +2090,7 @@ void PedaLMEditor::runStreamOrchestrateAsync(const juce::String& prompt,
     }
 
     makeToneBtn.setRegenerateMode(true);
-    makeToneBtn.setEnabled(false);
+    makeToneBtn.setEnabled(true); // Remains clickable as "Stop" while generating!
     makeToneBtn.setPromptCue(false, 0.0f);
     makeToneBtn.setThinking(true);
     currentPresetCategory = "AI";
@@ -2103,9 +2130,11 @@ void PedaLMEditor::runStreamOrchestrateAsync(const juce::String& prompt,
     auto alive = editorAlive;
     auto procDown = processor.getShutdownFlag();
 
-    processor.runBackgroundTask([safeThis, alive, procDown, url, dllPath, resDir, prompt, poolMode, dslToSend, history, reqTemp, isRegenerate, useDiffAnim]() {
+    processor.runBackgroundTask([safeThis, alive, procDown, cancelFlag, url, dllPath, resDir, prompt, poolMode, dslToSend, history, reqTemp, isRegenerate, useDiffAnim]() {
         auto keepGoing = [&]() {
-            return alive->load(std::memory_order_acquire) && !procDown->load(std::memory_order_acquire);
+            return alive->load(std::memory_order_acquire)
+                && !procDown->load(std::memory_order_acquire)
+                && !cancelFlag->load(std::memory_order_acquire);
         };
         if (!keepGoing())
             return;
@@ -2125,16 +2154,18 @@ void PedaLMEditor::runStreamOrchestrateAsync(const juce::String& prompt,
         bool sawDone = false;
         const bool okStream = PedaLMProcessor::orchestrateStreamAt(
             url, prompt, poolMode, dslToSend,
-            [safeThis, alive, procDown, &sawDone, useDiffAnim](const juce::var& ev) -> bool {
-                if (!alive->load(std::memory_order_acquire) || procDown->load(std::memory_order_acquire))
+            [safeThis, alive, procDown, cancelFlag, &sawDone, useDiffAnim](const juce::var& ev) -> bool {
+                if (!alive->load(std::memory_order_acquire)
+                    || procDown->load(std::memory_order_acquire)
+                    || cancelFlag->load(std::memory_order_acquire))
                     return false;
                 auto* obj = ev.getDynamicObject();
                 if (obj == nullptr) return true;
                 const auto typ = obj->getProperty("type").toString();
 
                 if (typ == "retry_notice") {
-                    juce::MessageManager::callAsync([safeThis, useDiffAnim]() {
-                        if (safeThis == nullptr) return;
+                    juce::MessageManager::callAsync([safeThis, cancelFlag, useDiffAnim]() {
+                        if (safeThis == nullptr || cancelFlag->load(std::memory_order_acquire)) return;
                         safeThis->choreoQueue.clear();
                         if (!useDiffAnim)
                             safeThis->streamingShadowBlocks.clear();
@@ -2143,16 +2174,16 @@ void PedaLMEditor::runStreamOrchestrateAsync(const juce::String& prompt,
                     });
                 } else if (typ == "think_delta") {
                     const auto txt = obj->getProperty("text").toString();
-                    juce::MessageManager::callAsync([safeThis, txt]() {
-                        if (safeThis != nullptr)
+                    juce::MessageManager::callAsync([safeThis, cancelFlag, txt]() {
+                        if (safeThis != nullptr && !cancelFlag->load(std::memory_order_acquire))
                             safeThis->studioStage.appendThinkDelta(txt);
                     });
                 } else if (typ == "dsl_start") {
                     if (!useDiffAnim) {
                         ChoreoStep st;
                         st.kind = ChoreoStep::Kind::ResetStageForDsl;
-                        juce::MessageManager::callAsync([safeThis, st = std::move(st)]() mutable {
-                            if (safeThis != nullptr)
+                        juce::MessageManager::callAsync([safeThis, cancelFlag, st = std::move(st)]() mutable {
+                            if (safeThis != nullptr && !cancelFlag->load(std::memory_order_acquire))
                                 safeThis->choreoQueue.push_back(std::move(st));
                         });
                     }
@@ -2166,8 +2197,8 @@ void PedaLMEditor::runStreamOrchestrateAsync(const juce::String& prompt,
                         st.rawNodeVar = obj->getProperty("node");
                         st.blockInfo = parseNodeVarToBlockInfo(st.rawNodeVar);
                         st.blockInfo.colIndex = st.blockIndex;
-                        juce::MessageManager::callAsync([safeThis, st = std::move(st)]() mutable {
-                            if (safeThis != nullptr)
+                        juce::MessageManager::callAsync([safeThis, cancelFlag, st = std::move(st)]() mutable {
+                            if (safeThis != nullptr && !cancelFlag->load(std::memory_order_acquire))
                                 safeThis->choreoQueue.push_back(std::move(st));
                         });
                     }
@@ -2179,8 +2210,8 @@ void PedaLMEditor::runStreamOrchestrateAsync(const juce::String& prompt,
                         st.pluginName = obj->getProperty("plugin").toString();
                         st.paramSymbol = obj->getProperty("symbol").toString();
                         st.rawValue = static_cast<float>(obj->getProperty("raw_value"));
-                        juce::MessageManager::callAsync([safeThis, st = std::move(st)]() mutable {
-                            if (safeThis != nullptr)
+                        juce::MessageManager::callAsync([safeThis, cancelFlag, st = std::move(st)]() mutable {
+                            if (safeThis != nullptr && !cancelFlag->load(std::memory_order_acquire))
                                 safeThis->choreoQueue.push_back(std::move(st));
                         });
                     }
@@ -2199,26 +2230,29 @@ void PedaLMEditor::runStreamOrchestrateAsync(const juce::String& prompt,
                             st.finalTokS = static_cast<float>(m->getProperty("tok_s"));
                         }
                     } else {
-                        juce::MessageManager::callAsync([safeThis]() {
-                            if (safeThis != nullptr)
+                        juce::MessageManager::callAsync([safeThis, cancelFlag]() {
+                            if (safeThis != nullptr && !cancelFlag->load(std::memory_order_acquire))
                                 safeThis->showToast("Generation failed", 180);
                         });
                     }
-                    juce::MessageManager::callAsync([safeThis, st = std::move(st), useDiffAnim]() mutable {
-                        if (safeThis == nullptr) return;
+                    juce::MessageManager::callAsync([safeThis, cancelFlag, st = std::move(st), useDiffAnim]() mutable {
+                        if (safeThis == nullptr || cancelFlag->load(std::memory_order_acquire)) return;
                         if (useDiffAnim && st.finalGraph.isObject())
                             safeThis->queueMultiTurnDiffChoreo(safeThis->prevBlocksBeforeTurn, st);
                         else
                             safeThis->choreoQueue.push_back(std::move(st));
                     });
                 }
-                return alive->load(std::memory_order_acquire) && !procDown->load(std::memory_order_acquire);
+                return alive->load(std::memory_order_acquire)
+                    && !procDown->load(std::memory_order_acquire)
+                    && !cancelFlag->load(std::memory_order_acquire);
             },
             isRegenerate ? juce::Array<juce::var>() : history, reqTemp, isRegenerate);
 
         if ((!okStream || !sawDone) && keepGoing()) {
-            juce::MessageManager::callAsync([safeThis]() {
-                if (safeThis == nullptr) return;
+            juce::MessageManager::callAsync([safeThis, cancelFlag]() {
+                if (safeThis == nullptr || cancelFlag->load(std::memory_order_acquire)) return;
+                safeThis->activeGenCancelFlag.reset();
                 safeThis->studioStage.abortAiTurn();
                 safeThis->lowerDeck.aiClearPoolFocus();
                 safeThis->busy.store(false);

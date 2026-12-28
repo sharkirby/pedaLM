@@ -93,6 +93,7 @@ private:
                                    const juce::String& currentDslOverride = {},
                                    bool isRegenerate = false);
     void submitBotFollowUp(const juce::String& followUpPrompt);
+    void stopActiveGeneration();
     void revertToCommit(int commitIndex);
     void queueMultiTurnDiffChoreo(const std::vector<ActiveBlockInfo>& prevBlocks,
                                   const ChoreoStep& doneStep);
@@ -138,7 +139,7 @@ private:
             const float beat = promptCue ? (0.5f + 0.5f * std::sin(phase)) : 0.0f;
             const float bounceY = promptCue ? (-std::abs(std::sin(phase)) * 2.2f) : 0.0f;
             auto b = full.reduced(2.5f, 3.0f).translated(0.0f, bounceY);
-            const juce::String lbl = thinking ? "Thinking..." : (regenerateMode ? "Regenerate" : "Generate");
+            const juce::String lbl = thinking ? "Stop" : (regenerateMode ? "Regenerate" : "Generate");
 
             if (promptCue && !thinking) {
                 g.setColour(art::colAmber().withAlpha(0.14f + 0.16f * beat));
@@ -156,13 +157,32 @@ private:
                 return;
             }
 
+            if (thinking) {
+                const auto stopCol = juce::Colour(0xffe05252);
+                const auto bg = down ? stopCol.withAlpha(0.30f)
+                              : highlighted ? stopCol.withAlpha(0.22f)
+                                            : juce::Colour(0xff20171b);
+                g.setColour(bg);
+                g.fillRoundedRectangle(b, 6.0f);
+                g.setColour(highlighted ? stopCol : stopCol.withAlpha(0.75f));
+                g.drawRoundedRectangle(b, 6.0f, 1.05f);
+                const float sq = 8.0f;
+                const float cx = b.getCentreX() - 20.0f;
+                g.setColour(stopCol);
+                g.fillRoundedRectangle(cx - sq * 0.5f, b.getCentreY() - sq * 0.5f, sq, sq, 1.8f);
+                g.setColour(juce::Colour(0xfff4f6fa));
+                g.setFont(art::displayFont(12.2f, true, 0.05f));
+                g.drawText(lbl, b.withTrimmedLeft(14.0f).toNearestInt(),
+                           juce::Justification::centred, true);
+                return;
+            }
+
             const auto bg = down        ? juce::Colour(0x30e5a93b)
-                          : thinking    ? juce::Colour(0x26e5a93b)
                           : highlighted ? juce::Colour(0xff252a35)
                                         : juce::Colour(0xff1a1f28);
             g.setColour(bg);
             g.fillRoundedRectangle(b, 6.0f);
-            g.setColour(thinking || highlighted ? art::colAmber() : art::colAmber().withAlpha(0.50f));
+            g.setColour(highlighted ? art::colAmber() : art::colAmber().withAlpha(0.50f));
             g.drawRoundedRectangle(b, 6.0f, 1.0f);
             g.setColour(juce::Colour(0xfff1f4f9));
             g.setFont(art::displayFont(12.2f, true, 0.05f));
@@ -278,7 +298,7 @@ private:
     bool hasUnsavedTone = false;
 
     juce::String currentPresetCategory{ "RigBot" };
-    juce::String currentPresetName{ "Init Rig" };
+    juce::String currentPresetName{ "Init" };
     std::vector<RigPresetItem> presets;
     int activePresetIdx = -1;
     juce::String activeComputeDevice{ "gpu" };
@@ -422,6 +442,7 @@ private:
     int pollTick = 0;
     bool backendReady = false;
     std::shared_ptr<std::atomic<bool>> editorAlive = std::make_shared<std::atomic<bool>>(true);
+    std::shared_ptr<std::atomic<bool>> activeGenCancelFlag;
     std::atomic<bool> busy{ false };
     bool autoStarted = false;
     bool inventorySynced = false;

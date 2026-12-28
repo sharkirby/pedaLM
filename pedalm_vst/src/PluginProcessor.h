@@ -167,6 +167,9 @@ public:
                                     const juce::Array<juce::var>& history = {},
                                     float temperature = -1.0f,
                                     bool regenerate = false);
+    static void cancelStreamAt(const juce::String& url);
+    bool hasBootstrappedInitRig() const { return initRigBootstrapped.load(std::memory_order_acquire); }
+    void markInitRigBootstrapped() { initRigBootstrapped.store(true, std::memory_order_release); }
 
     // --- Orchestration (runs HTTP call; call from worker thread, apply graph on message thread!) ---
     OrchestrateOutcome requestOrchestrate(const juce::String& prompt,
@@ -274,6 +277,7 @@ private:
     std::atomic<uint64_t> graphGeneration{ 0 };
     std::atomic<bool> outputMuted{ false };
     std::atomic<bool> standaloneMonoIn{ false };
+    std::atomic<bool> initRigBootstrapped{ false };
     float preMuteOutputDb = 0.0f;
 
     mutable std::mutex stateMutex;

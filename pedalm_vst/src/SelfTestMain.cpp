@@ -559,11 +559,16 @@ int main(int argc, char* argv[]) {
 
         pedalm::HardwareVisualSpec cabVis;
         cabVis.name = "GxUltraCab"; cabVis.displayName = "UltraCab 4x12"; cabVis.slot = "cab";
-        // Hover right on the center wire between block 0 & block 1 -> MUST snap to wire (0 -> 1)!
+        // Hover right on the center wire between block 0 & block 1 -> MUST snap to wire (0 -> 1) & trigger magnetic dodge!
         const auto snapRes = stage.updateExternalDrag(cabVis, { 640.0f, 340.0f * 0.52f });
-        // Hover far below the chain -> MUST be overStage && !snapToWire (free drop)!
+        const bool midDodgeActive = stage.hasActiveMagneticDodge();
+        // Hover on the extended OUT tail wire after block 1 -> MUST snap to (1 -> -2) & trigger magnetic dodge!
+        const auto outSnapRes = stage.updateExternalDrag(cabVis, { 845.0f, 340.0f * 0.52f });
+        const bool outDodgeActive = stage.hasActiveMagneticDodge();
+        // Hover far below the chain -> MUST be overStage && !snapToWire (free drop) AND release dodge targets!
         const auto freeRes = stage.updateExternalDrag(cabVis, { 640.0f, 305.0f });
         stage.clearExternalDrag();
+        const bool dodgeCleared = !stage.hasActiveMagneticDodge();
 
         pedalm::StageBlockVisual cabBlock;
         cabBlock.visual = cabVis;
@@ -578,15 +583,19 @@ int main(int argc, char* argv[]) {
         for (const auto& e : edgesAfterDelete)
             if (e.first == 0 && e.second == -2) hasAutoBridge = true;
         std::cout << "      Stage Drag/ESC Check: WireSnap=" << (snapRes.snapToWire && snapRes.wireSrcNode == 0 && snapRes.wireDstNode == 1)
+                  << " | OutWireSnap=" << (outSnapRes.snapToWire && outSnapRes.wireSrcNode == 1 && outSnapRes.wireDstNode == -2)
+                  << " | MagneticDodge=" << (midDodgeActive && outDodgeActive && dodgeCleared)
                   << " | FreeDrop=" << (freeRes.overStage && !freeRes.snapToWire)
                   << " | ManualWire=" << (wiredIn && wiredOut && cycBlocked)
                   << " | PostEscBlocks=" << stage.getBlockCount()
                   << " | AutoBridge=" << hasAutoBridge << std::endl;
         if (!snapRes.snapToWire || snapRes.wireSrcNode != 0 || snapRes.wireDstNode != 1
+            || !outSnapRes.snapToWire || outSnapRes.wireSrcNode != 1 || outSnapRes.wireDstNode != -2
+            || !midDodgeActive || !outDodgeActive || !dodgeCleared
             || !freeRes.overStage || freeRes.snapToWire
             || !wiredIn || !wiredOut || !cycBlocked
             || stage.getBlockCount() != 2 || !hasAutoBridge) {
-            std::cerr << "FAIL: StudioStageComponent drag-to-wire / free-drop / ESC delete unit test failed!" << std::endl;
+            std::cerr << "FAIL: StudioStageComponent drag-to-wire / magnetic-dodge / free-drop / ESC delete unit test failed!" << std::endl;
             return 10;
         }
     }

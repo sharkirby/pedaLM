@@ -309,6 +309,14 @@ struct EngineCore {
             return juce::var(out);
         }
 
+        // POST /api/cancel_stream
+        if (method == "POST" && path == "/api/cancel_stream") {
+            llama->cancelActiveStream();
+            auto* o = new juce::DynamicObject();
+            o->setProperty("ok", true);
+            return juce::var(o);
+        }
+
         // POST /api/compute_device
         if (method == "POST" && path == "/api/compute_device") {
             const std::string dev = reqObj ? reqObj->getProperty("device").toString().toStdString() : "gpu";
@@ -718,7 +726,7 @@ struct EngineCore {
                 },
                 maxToks, true, attemptTemp, attemptRp, attemptSeed);
 
-            if (userCancelled) return 200;
+            if (userCancelled || llama->isStreamCancelled()) return 200;
 
             if (!loopErr.empty()) {
                 if (attempt < maxAttempts) {

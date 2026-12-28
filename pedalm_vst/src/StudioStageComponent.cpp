@@ -218,7 +218,14 @@ StudioStageComponent::StudioStageComponent() {
 
     chatSendBtn.setActive(true);
     chatSendBtn.setCornerRadius(10.0f); // Match generous rounded input corners!
-    chatSendBtn.onClick = [this]() { submitChatInput(); };
+    chatSendBtn.onClick = [this]() {
+        if (aiThinking) {
+            if (onStopGeneration)
+                onStopGeneration();
+        } else {
+            submitChatInput();
+        }
+    };
     addChildComponent(chatSendBtn);
 
     collapseThoughtBtn.onClick = [this]() { setThoughtExpanded(false); };
@@ -230,6 +237,19 @@ StudioStageComponent::StudioStageComponent() {
 StudioStageComponent::~StudioStageComponent() {
     stopTimer();
     chatViewport.getVerticalScrollBar().setLookAndFeel(nullptr);
+}
+
+void StudioStageComponent::syncSendStopButton() {
+    if (aiThinking) {
+        chatSendBtn.setIcon(IconKind::Stop);
+        chatSendBtn.setTooltip("Stop generating");
+        chatSendBtn.setAccentColour(juce::Colour(0xffe05252));
+    } else {
+        chatSendBtn.setIcon(IconKind::Send);
+        chatSendBtn.setTooltip("Send");
+        chatSendBtn.setAccentColour(art::colAmber());
+    }
+    chatSendBtn.repaint();
 }
 
 void StudioStageComponent::submitChatInput() {
@@ -420,9 +440,23 @@ void StudioStageComponent::appendAnimatedBlock(StageBlockVisual block) {
     repaint();
 }
 
+void StudioStageComponent::bakeActiveDodgeIntoWorldPos() {
+    for (auto& b : stageBlocks) {
+        b.worldCenter += b.dodgeOffset;
+        b.dodgeOffset = {};
+        b.targetDodgeOffset = {};
+    }
+    inWorldCenter += inDodgeOffset;
+    outWorldCenter += outDodgeOffset;
+    inDodgeOffset = targetInDodgeOffset = {};
+    outDodgeOffset = targetOutDodgeOffset = {};
+    extHasPartedGhostCenter = false;
+}
+
 void StudioStageComponent::insertAnimatedBlock(int insertIndex, StageBlockVisual block) {
+    bakeActiveDodgeIntoWorldPos();
     const int pos = juce::jlimit(0, static_cast<int>(stageBlocks.size()), insertIndex);
-    block.spawnAnim = 0.01f;
+    block.spawnAnim = 0.45f; // Smoothly solidify right where the translucent ghost hovered
     block.pulseAnim = 1.0f;
     block.hasWorldPosInit = false;
     block.hasCustomWorldPos = false;
@@ -493,6 +527,7 @@ juce::Point<float> StudioStageComponent::computeNaturalBlockWorldSize(const Hard
 void StudioStageComponent::spawnBlockAtWorldPos(StageBlockVisual block,
                                                 juce::Point<float> worldPos,
                                                 const std::vector<std::pair<int, int>>& updatedEdges) {
+    bakeActiveDodgeIntoWorldPos();
     // Lock all existing blocks at their current world positions so nothing jumps when adding a Blueprint node!
     for (auto& b : stageBlocks) {
         b.targetWorldCenter = b.worldCenter;
@@ -609,7 +644,9 @@ StudioStageComponent::ExternalDropTarget StudioStageComponent::updateExternalDra
     if (insideStage) {
         juce::Point<float> snapPt;
         int wSrc = -1, wDst = -2;
-        const int edgeIdx = findNearestWireForInsert(stageLocalPt, 34.0f, snapPt, wSrc, wDst);
+        // Generous wire capture radius with smooth hysteresis against stable undodged base positions
+        const float captureDist = (extDragActive && extDropTarget.snapToWire) ? 58.0f : 42.0f;
+        const int edgeIdx = findNearestWireForInsert(stageLocalPt, captureDist, snapPt, wSrc, wDst);
         if (edgeIdx != -1) {
             dt.snapToWire = true;
             dt.wireEdgeIndex = edgeIdx;
@@ -622,15 +659,182 @@ StudioStageComponent::ExternalDropTarget StudioStageComponent::updateExternalDra
 
     extDragActive = insideStage;
     extDropTarget = dt;
+    if (extDragActive && extDropTarget.snapToWire) {
+        updateMagneticDodgeTargets();
+        if (extHasPartedGhostCenter) {
+            extDropTarget.worldPos = extPartedGhostWorldCenter;
+            extDropTarget.snapPointScreen = worldToScreen(extPartedGhostWorldCenter);
+            dt = extDropTarget;
+        }
+    } else {
+        resetMagneticDodgeTargets();
+    }
     repaint();
     return dt;
 }
 
 void StudioStageComponent::clearExternalDrag() {
-    if (extDragActive) {
+    if (extDragActive || hasActiveMagneticDodge()) {
         extDragActive = false;
         extDropTarget = {};
+        resetMagneticDodgeTargets();
         repaint();
+    }
+}
+
+bool StudioStageComponent::hasActiveMagneticDodge() const {
+    if (targetInDodgeOffset.getDistanceFromOrigin() > 0.5f || targetOutDodgeOffset.getDistanceFromOrigin() > 0.5f)
+        return true;
+    for (const auto& b : stageBlocks) {
+        if (b.targetDodgeOffset.getDistanceFromOrigin() > 0.5f || b.dodgeOffset.getDistanceFromOrigin() > 0.5f)
+            return true;
+    }
+    return false;
+}
+
+void StudioStageComponent::resetMagneticDodgeTargets() {
+    targetInDodgeOffset = {};
+    targetOutDodgeOffset = {};
+    extHasPartedGhostCenter = false;
+    for (auto& b : stageBlocks)
+        b.targetDodgeOffset = {};
+}
+
+void StudioStageComponent::updateMagneticDodgeTargets() {
+    resetMagneticDodgeTargets();
+    if (!extDragActive || !extDropTarget.snapToWire)
+        return;
+
+    const float w = static_cast<float>(getWidth());
+    const float h = static_cast<float>(getHeight());
+    if (w < 60.0f || h < 60.0f)
+        return;
+
+    const auto ghostNat = computeNaturalBlockWorldSize(extDragVisual, false);
+    const float chainMidY = h * 0.52f;
+
+    // Empty stage dry wire (IN -> OUT): part IN left and OUT right to frame the translucent hardware!
+    if (stageBlocks.empty()) {
+        const float halfSpan = ghostNat.x * 0.5f + 96.0f;
+        const float ioY = juce::jlimit(28.0f, h * 0.44f, (chainMidY - ghostNat.y * 0.5f) - 8.0f);
+        const juce::Point<float> hypIn  { std::max(46.0f, w * 0.5f - halfSpan), ioY };
+        const juce::Point<float> hypOut { std::min(w - 46.0f, w * 0.5f + halfSpan), ioY };
+        targetInDodgeOffset = hypIn - inWorldCenter;
+        targetOutDodgeOffset = hypOut - outWorldCenter;
+        extPartedGhostWorldCenter = { w * 0.5f, chainMidY };
+        extHasPartedGhostCenter = true;
+        return;
+    }
+
+    const bool isSimpleSerial = !customEdgesEdited && !hasAnyCustomBlockPos() && !hasParallelBranches;
+    if (isSimpleSerial) {
+        const int n = static_cast<int>(stageBlocks.size());
+        int insertIdx = 0;
+        if (extDropTarget.wireSrcNode == -1)
+            insertIdx = 0;
+        else if (extDropTarget.wireSrcNode >= 0)
+            insertIdx = juce::jlimit(0, n, extDropTarget.wireSrcNode + 1);
+        else
+            insertIdx = n;
+
+        // Compute exact hypothetical (N + 1)-column layout so existing units part smoothly into their
+        // EXACT post-drop positions (including comfortably sliding left when inserting before OUT!)
+        std::vector<float> colW((size_t)(n + 1), 78.0f);
+        std::vector<float> colH((size_t)(n + 1), 100.0f);
+        for (int i = 0; i < n; ++i) {
+            const int dstCol = (i < insertIdx) ? i : (i + 1);
+            const auto sz = computeNaturalBlockWorldSize(stageBlocks[(size_t)i].visual, false);
+            colW[(size_t)dstCol] = sz.x;
+            colH[(size_t)dstCol] = sz.y;
+        }
+        colW[(size_t)insertIdx] = ghostNat.x;
+        colH[(size_t)insertIdx] = ghostNat.y;
+
+        float gap = 56.0f;
+        float sumW = 0.0f;
+        for (float cw : colW) sumW += cw;
+        const float maxUsableW = std::max(220.0f, w - 310.0f);
+        float totalW = sumW + gap * static_cast<float>(n);
+        if (totalW > maxUsableW) {
+            const float shrink = maxUsableW / totalW;
+            gap = std::max(22.0f, gap * shrink);
+            for (float& cw : colW) cw *= shrink;
+            for (float& ch : colH) ch *= shrink;
+            sumW *= shrink;
+            totalW = sumW + gap * static_cast<float>(n);
+        }
+
+        std::vector<float> colCX((size_t)(n + 1), w * 0.5f);
+        float cx = w * 0.5f - totalW * 0.5f;
+        for (int c = 0; c <= n; ++c) {
+            colCX[(size_t)c] = cx + colW[(size_t)c] * 0.5f;
+            cx += colW[(size_t)c] + gap;
+        }
+
+        for (int i = 0; i < n; ++i) {
+            const int dstCol = (i < insertIdx) ? i : (i + 1);
+            stageBlocks[(size_t)i].targetDodgeOffset = { colCX[(size_t)dstCol] - stageBlocks[(size_t)i].worldCenter.x, 0.0f };
+        }
+
+        const float hypMinX = colCX[0] - colW[0] * 0.5f;
+        const float hypMaxX = colCX[(size_t)n] + colW[(size_t)n] * 0.5f;
+        const float leftTopY  = chainMidY - colH[0] * 0.5f;
+        const float rightTopY = chainMidY - colH[(size_t)n] * 0.5f;
+        const float ioOffsetX = 96.0f;
+        const juce::Point<float> hypIn  { std::max(46.0f, hypMinX - ioOffsetX),  juce::jlimit(28.0f, h * 0.44f, leftTopY - 8.0f) };
+        const juce::Point<float> hypOut { std::min(w - 46.0f, hypMaxX + ioOffsetX), juce::jlimit(28.0f, h * 0.44f, rightTopY - 8.0f) };
+        targetInDodgeOffset  = hypIn  - inWorldCenter;
+        targetOutDodgeOffset = hypOut - outWorldCenter;
+        extPartedGhostWorldCenter = { colCX[(size_t)insertIdx], chainMidY };
+        extHasPartedGhostCenter = true;
+        return;
+    }
+
+    // Custom Blueprint DAG / parallel layout: part upstream & downstream neighbors symmetrically around splice point
+    const float halfPush = ghostNat.x * 0.5f + 34.0f;
+    const int srcId = extDropTarget.wireSrcNode;
+    const int dstId = extDropTarget.wireDstNode;
+
+    if (dstId == -2 && srcId >= 0 && srcId < static_cast<int>(stageBlocks.size())) {
+        const auto& srcB = stageBlocks[(size_t)srcId];
+        const float srcRight = srcB.worldCenter.x + srcB.worldSize.x * 0.5f;
+        const float desiredGhostX = srcRight + 32.0f + ghostNat.x * 0.5f;
+        const float overflowR = std::max(0.0f, (desiredGhostX + ghostNat.x * 0.5f + 96.0f) - (w - 46.0f));
+        if (overflowR > 1.0f) {
+            for (auto& b : stageBlocks)
+                b.targetDodgeOffset.x = -overflowR;
+            targetInDodgeOffset.x = -overflowR;
+        }
+        const float ghostX = desiredGhostX - overflowR;
+        const float hypOutX = std::min(w - 46.0f, ghostX + ghostNat.x * 0.5f + 96.0f);
+        targetOutDodgeOffset = { hypOutX - outWorldCenter.x, 0.0f };
+        extPartedGhostWorldCenter = { ghostX, srcB.worldCenter.y };
+        extHasPartedGhostCenter = true;
+    } else if (srcId == -1 && dstId >= 0 && dstId < static_cast<int>(stageBlocks.size())) {
+        const auto& dstB = stageBlocks[(size_t)dstId];
+        const float dstLeft = dstB.worldCenter.x - dstB.worldSize.x * 0.5f;
+        const float desiredGhostX = dstLeft - 32.0f - ghostNat.x * 0.5f;
+        const float overflowL = std::max(0.0f, 46.0f - (desiredGhostX - ghostNat.x * 0.5f - 96.0f));
+        if (overflowL > 1.0f) {
+            for (auto& b : stageBlocks)
+                b.targetDodgeOffset.x = overflowL;
+            targetOutDodgeOffset.x = overflowL;
+        }
+        const float ghostX = desiredGhostX + overflowL;
+        const float hypInX = std::max(46.0f, ghostX - ghostNat.x * 0.5f - 96.0f);
+        targetInDodgeOffset = { hypInX - inWorldCenter.x, 0.0f };
+        extPartedGhostWorldCenter = { ghostX, dstB.worldCenter.y };
+        extHasPartedGhostCenter = true;
+    } else {
+        const float splitX = extDropTarget.worldPos.x;
+        for (int i = 0; i < static_cast<int>(stageBlocks.size()); ++i) {
+            const bool isLeft = (i == srcId) || (i != dstId && stageBlocks[(size_t)i].worldCenter.x <= splitX);
+            stageBlocks[(size_t)i].targetDodgeOffset.x = isLeft ? (-halfPush * 0.72f) : (halfPush * 0.72f);
+        }
+        targetInDodgeOffset.x = -halfPush * 0.72f;
+        targetOutDodgeOffset.x = halfPush * 0.72f;
+        extPartedGhostWorldCenter = extDropTarget.worldPos;
+        extHasPartedGhostCenter = true;
     }
 }
 
@@ -689,6 +893,7 @@ void StudioStageComponent::beginAiTurn(const juce::String& userPrompt, bool rese
     headCommitIdx = static_cast<int>(commits.size()) - 1;
     hoveredCommitIdx = -1;
 
+    syncSendStopButton();
     updateThoughtCardBounds();
     rebuildChatFeed(true);
     repaint();
@@ -720,6 +925,23 @@ void StudioStageComponent::finalizeAiTurn(const juce::String& fullThink,
         c.isStreaming = false;
     }
     thoughtExpanded = keepExpanded;
+    syncSendStopButton();
+    updateThoughtCardBounds();
+    rebuildChatFeed(true);
+    repaint();
+}
+
+void StudioStageComponent::stopAiTurn() {
+    aiThinking = false;
+    if (headCommitIdx >= 0 && headCommitIdx < static_cast<int>(commits.size())) {
+        auto& c = commits[(size_t)headCommitIdx];
+        c.isStreaming = false;
+        if (c.thinkText.trim().isEmpty())
+            c.thinkText = "Stopped.";
+        else
+            c.thinkText += "\n[Stopped]";
+    }
+    syncSendStopButton();
     updateThoughtCardBounds();
     rebuildChatFeed(true);
     repaint();
@@ -732,6 +954,7 @@ void StudioStageComponent::abortAiTurn() {
         headCommitIdx = static_cast<int>(commits.size()) - 1;
     }
     thoughtExpanded = false;
+    syncSendStopButton();
     updateThoughtCardBounds();
     rebuildChatFeed(true);
     repaint();
@@ -743,6 +966,7 @@ void StudioStageComponent::clearConversation() {
     headCommitIdx = -1;
     hoveredCommitIdx = -1;
     thoughtExpanded = false;
+    syncSendStopButton();
     updateThoughtCardBounds();
     rebuildChatFeed(false);
     repaint();
@@ -904,12 +1128,13 @@ void StudioStageComponent::updateIoTargetsFromBlocks(bool snapImmediate) {
             }
         }
 
-        // Hang IN & OUT snugly beside & just above the nearest outer blocks (zero excessive reach!)
-        const float snugOffsetX = 52.0f;
+        // Comfortable IN & OUT lead wires beside & slightly above the outer blocks
+        // (~69px clear wire span on both ends so inserting before first or after last block is effortless!)
+        const float snugOffsetX = 96.0f;
         const float inY  = juce::jlimit(28.0f, h * 0.44f, leftTopY - 8.0f);
         const float outY = juce::jlimit(28.0f, h * 0.44f, rightTopY - 8.0f);
-        targetInWorldCenter  = { std::max(78.0f, minBlockX - snugOffsetX), inY };
-        targetOutWorldCenter = { std::min(w - 38.0f, maxBlockX + snugOffsetX), outY };
+        targetInWorldCenter  = { std::max(46.0f, minBlockX - snugOffsetX), inY };
+        targetOutWorldCenter = { std::min(w - 46.0f, maxBlockX + snugOffsetX), outY };
     }
 
     if (snapImmediate || !ioPosInitialized) {
@@ -968,7 +1193,7 @@ void StudioStageComponent::layoutChainGeometry(bool resetWorldPositions, bool an
     float sumColW = 0.0f;
     for (float cw : colW)
         sumColW += cw;
-    const float maxUsableChainW = std::max(220.0f, w - 260.0f);
+    const float maxUsableChainW = std::max(220.0f, w - 310.0f);
     float totalW = sumColW + gap * static_cast<float>(std::max(0, nCols - 1));
     if (totalW > maxUsableChainW) {
         const float shrink = maxUsableChainW / totalW;
@@ -1040,15 +1265,42 @@ void StudioStageComponent::layoutChainGeometry(bool resetWorldPositions, bool an
 }
 
 void StudioStageComponent::updateScreenRects() {
-    inJackRect  = worldToScreenRect(inWorldCenter, ioWorldSize);
-    outJackRect = worldToScreenRect(outWorldCenter, ioWorldSize);
+    inJackRect  = worldToScreenRect(inWorldCenter + inDodgeOffset, ioWorldSize);
+    outJackRect = worldToScreenRect(outWorldCenter + outDodgeOffset, ioWorldSize);
     for (auto& b : stageBlocks)
-        b.paintedRect = worldToScreenRect(b.worldCenter, b.worldSize);
+        b.paintedRect = worldToScreenRect(b.worldCenter + b.dodgeOffset, b.worldSize);
 }
 
 // ---------------------------------------------------------------------------
 // Blueprint Port Pin Positions & Hit Testing
 // ---------------------------------------------------------------------------
+juce::Point<float> StudioStageComponent::getBaseInputPinScreen(int nodeIdx) const {
+    if (nodeIdx == -2) {
+        const auto r = worldToScreenRect(outWorldCenter, ioWorldSize);
+        return { r.getX(), r.getCentreY() };
+    }
+    if (nodeIdx >= 0 && nodeIdx < static_cast<int>(stageBlocks.size())) {
+        const auto r = worldToScreenRect(stageBlocks[(size_t)nodeIdx].worldCenter, stageBlocks[(size_t)nodeIdx].worldSize);
+        return { r.getX(), r.getCentreY() };
+    }
+    return {};
+}
+
+juce::Point<float> StudioStageComponent::getBaseOutputPinScreen(int nodeIdx, int slotIdx) const {
+    if (nodeIdx == -1) {
+        const auto r = worldToScreenRect(inWorldCenter, ioWorldSize);
+        return { r.getRight(), r.getCentreY() };
+    }
+    if (nodeIdx >= 0 && nodeIdx < static_cast<int>(stageBlocks.size())) {
+        const auto r = worldToScreenRect(stageBlocks[(size_t)nodeIdx].worldCenter, stageBlocks[(size_t)nodeIdx].worldSize);
+        if (slotIdx == 0)
+            return { r.getRight(), r.getCentreY() };
+        const float dy = std::min(r.getHeight() * 0.28f, 15.0f * canvasZoom);
+        return { r.getRight(), r.getCentreY() + dy };
+    }
+    return {};
+}
+
 juce::Point<float> StudioStageComponent::getInputPinScreen(int nodeIdx) const {
     if (nodeIdx == -2)
         return { outJackRect.getX(), outJackRect.getCentreY() };
@@ -1163,7 +1415,7 @@ int StudioStageComponent::findNearestWireForInsert(juce::Point<float> pt,
     };
 
     if (graphEdges.empty()) {
-        sampleCurve(getOutputPinScreen(-1, 0), getInputPinScreen(-2), -2, -1, -2);
+        sampleCurve(getBaseOutputPinScreen(-1, 0), getBaseInputPinScreen(-2), -2, -1, -2);
         return bestIdx;
     }
 
@@ -1178,8 +1430,41 @@ int StudioStageComponent::findNearestWireForInsert(juce::Point<float> pt,
         const size_t si = mapIdx(edge.first);
         const int outSlot = (si < srcSeen.size() && srcSeen[si] > 0) ? 1 : 0;
         if (si < srcSeen.size()) srcSeen[si]++;
-        sampleCurve(getOutputPinScreen(edge.first, outSlot), getInputPinScreen(edge.second),
-                    ei, edge.first, edge.second);
+        const auto p1 = getBaseOutputPinScreen(edge.first, outSlot);
+        const auto p2 = getBaseInputPinScreen(edge.second);
+        sampleCurve(p1, p2, ei, edge.first, edge.second);
+
+        // Generous magnetic landing corridors at BOTH chain ends (IN -> first block & last block -> OUT)
+        // so inserting at the very start or very end of the chain feels effortless!
+        if (edge.second == -2 && edge.first >= 0) {
+            const float zoneX0 = p1.x - 6.0f;
+            const float zoneX1 = std::max(p2.x + 56.0f, p1.x + 120.0f);
+            const float dy = std::abs(pt.y - p1.y);
+            if (pt.x >= zoneX0 && pt.x <= zoneX1 && dy <= 66.0f) {
+                const float effD = dy * 0.45f;
+                if (effD < bestDist) {
+                    bestDist = effD;
+                    bestIdx = ei;
+                    outSnapScreen = { (p1.x + p2.x) * 0.5f, p1.y };
+                    outSrc = edge.first;
+                    outDst = edge.second;
+                }
+            }
+        } else if (edge.first == -1 && edge.second >= 0) {
+            const float zoneX0 = std::min(p1.x - 56.0f, p2.x - 120.0f);
+            const float zoneX1 = p2.x + 6.0f;
+            const float dy = std::abs(pt.y - p2.y);
+            if (pt.x >= zoneX0 && pt.x <= zoneX1 && dy <= 66.0f) {
+                const float effD = dy * 0.45f;
+                if (effD < bestDist) {
+                    bestDist = effD;
+                    bestIdx = ei;
+                    outSnapScreen = { (p1.x + p2.x) * 0.5f, p2.y };
+                    outSrc = edge.first;
+                    outDst = edge.second;
+                }
+            }
+        }
     }
     return bestIdx;
 }
@@ -1237,10 +1522,13 @@ void StudioStageComponent::timerCallback() {
     };
     lerpPt(inWorldCenter, targetInWorldCenter);
     lerpPt(outWorldCenter, targetOutWorldCenter);
+    lerpPt(inDodgeOffset, targetInDodgeOffset);
+    lerpPt(outDodgeOffset, targetOutDodgeOffset);
 
     for (auto& b : stageBlocks) {
         if (!b.hasCustomWorldPos)
             lerpPt(b.worldCenter, b.targetWorldCenter);
+        lerpPt(b.dodgeOffset, b.targetDodgeOffset);
         if (b.spawnAnim < 1.0f) {
             b.spawnAnim = std::min(1.0f, b.spawnAnim + 0.085f);
             dirty = true;
@@ -1527,10 +1815,12 @@ void StudioStageComponent::paint(juce::Graphics& g) {
 
             const bool isHovWire = (ei == hoveredWireIdx);
             const bool isSnapWire = (extDragActive && extDropTarget.snapToWire && extDropTarget.wireEdgeIndex == ei);
+            if (isSnapWire)
+                continue; // Replaced cleanly by live amber splice preview wires (src -> ghost -> dst)!
             drawDelicateWire(g, p1, p2,
-                             (isHovWire || isSnapWire) ? art::colAmber() : lineCol,
-                             (isHovWire || isSnapWire) ? 1.0f : alpha,
-                             isSnapWire ? 2.7f : (isHovWire ? 2.2f : 1.55f));
+                             isHovWire ? art::colAmber() : lineCol,
+                             isHovWire ? 1.0f : alpha,
+                             isHovWire ? 2.2f : 1.55f);
         }
     }
 
@@ -1617,10 +1907,14 @@ void StudioStageComponent::paint(juce::Graphics& g) {
         g.drawText(b.visual.labelText(), lblRect.toNearestInt(), juce::Justification::centred, true);
     }
 
-    // 5) Live External Drag-Out Ghost Preview (Wire-Snap Insertion OR Free-Canvas Standalone Drop!)
+    // 5) Live External Drag-Out Ghost Preview (Magnetic Parting Insertion OR Free-Canvas Standalone Drop!)
     if (extDragActive) {
         const auto natSize = computeNaturalBlockWorldSize(extDragVisual, false);
-        const auto ghostCenter = extDropTarget.snapToWire ? extDropTarget.snapPointScreen : extDropTarget.stageLocalPos;
+        const auto partedScreen = extHasPartedGhostCenter ? worldToScreen(extPartedGhostWorldCenter) : extDropTarget.snapPointScreen;
+        // When snapping to a wire, sit right inside the magnetically parted gap with a subtle 14% cursor tug
+        const auto ghostCenter = extDropTarget.snapToWire
+            ? (partedScreen * 0.86f + extDropTarget.stageLocalPos * 0.14f)
+            : extDropTarget.stageLocalPos;
         const float w = std::max(100.0f, static_cast<float>(getWidth()));
         const float vw = std::max(120.0f, w - getStageOriginX());
         const float effZoom = canvasZoom * std::min(1.0f, vw / w);
@@ -1635,11 +1929,16 @@ void StudioStageComponent::paint(juce::Graphics& g) {
             drawDelicateWire(g, srcPt, { ghostRect.getX(), ghostRect.getCentreY() }, art::colAmber(), 0.92f, 2.0f, true);
             drawDelicateWire(g, { ghostRect.getRight(), ghostRect.getCentreY() }, dstPt, art::colAmber(), 0.92f, 2.0f, true);
 
-            // Subtle amber snap halo
-            g.setColour(art::colAmber().withAlpha(0.18f));
+            // Subtle amber ghost slot halo
+            g.setColour(art::colAmber().withAlpha(0.11f));
             g.fillRoundedRectangle(ghostRect.expanded(6.0f), 10.0f);
+            juce::Path haloPath;
+            haloPath.addRoundedRectangle(ghostRect.expanded(3.5f), 8.5f);
+            const float dashLens[2] = { 6.0f, 4.0f };
+            juce::Path dashedHalo;
+            juce::PathStrokeType(1.6f).createDashedStroke(dashedHalo, haloPath, dashLens, 2);
             g.setColour(art::colAmber().withAlpha(0.85f));
-            g.drawRoundedRectangle(ghostRect.expanded(3.0f), 8.5f, 1.8f);
+            g.fillPath(dashedHalo);
         } else {
             // Subtle dashed Blueprint outline indicating standalone free-drop node
             juce::Path borderPath;
@@ -1653,7 +1952,8 @@ void StudioStageComponent::paint(juce::Graphics& g) {
 
         {
             juce::Graphics::ScopedSaveState ssGhost(g);
-            g.setOpacity(0.84f);
+            // Keep dragged hardware unmistakably translucent/ghosted until mouse release commits the insert!
+            g.setOpacity(extDropTarget.snapToWire ? 0.62f : 0.78f);
             HardwareVisualSpec gVis = extDragVisual;
             gVis.selected = false;
             gVis.aiFocused = false;

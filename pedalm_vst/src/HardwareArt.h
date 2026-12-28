@@ -32,6 +32,7 @@ enum class IconKind {
     Save,
     Check,
     Send,
+    Stop,
     Reset,
     Info,
     AudioDevice

@@ -534,6 +534,14 @@ void PedaLMProcessor::setStateInformation(const void* data, int sizeInBytes) {
             setInputTrimDb(static_cast<float>(obj->getProperty("input_trim_db")));
         if (obj->hasProperty("output_gain_db"))
             setOutputGainDb(static_cast<float>(obj->getProperty("output_gain_db")));
+
+        // Standalone ALWAYS opens cleanly into the empty Init preset (preserving user I/O trim/gain);
+        // DAW VST3 hosts continue to restore saved per-track project chains cleanly.
+        if (wrapperType == wrapperType_Standalone)
+            return;
+
+        if (obj->hasProperty("dsl") && obj->getProperty("dsl").toString().trim().isNotEmpty())
+            initRigBootstrapped.store(true, std::memory_order_release);
         const auto dsl = obj->getProperty("dsl").toString();
         const auto think = obj->getProperty("think").toString();
         const auto graphV = obj->getProperty("graph");
@@ -885,6 +893,11 @@ bool PedaLMProcessor::setComputeDeviceAt(const juce::String& url, const juce::St
 
 bool PedaLMProcessor::requestSetComputeDevice(const juce::String& device, juce::String& statusOut) {
     return setComputeDeviceAt(backendUrl, device, statusOut);
+}
+
+void PedaLMProcessor::cancelStreamAt(const juce::String& url) {
+    auto req = std::make_unique<juce::DynamicObject>();
+    httpPostJson(url + "/api/cancel_stream", juce::var(req.release()), 2000);
 }
 
 bool PedaLMProcessor::setTemperatureAt(const juce::String& url, float temp) {
@@ -1378,6 +1391,7 @@ juce::AudioProcessorGraph::NodeID PedaLMProcessor::buildSubTree(const juce::var&
 bool PedaLMProcessor::applyCompiledGraph(const juce::var& graphVar,
                                          const juce::String& dslText,
                                          const juce::String& thinkText) {
+    initRigBootstrapped.store(true, std::memory_order_release);
     // Fast-Path: If the new graph is a flat serial chain with the EXACT SAME plugin topology as the
     // currently loaded live graph (typical multi-turn surgical edit!), update all parameters IN-PLACE
     // with ZERO plugin reload, ZERO audio glitch, and keeping open native GUIs alive!
@@ -1575,6 +1589,7 @@ bool PedaLMProcessor::applyCompiledGraph(const juce::var& graphVar,
 }
 
 void PedaLMProcessor::clearChain() {
+    initRigBootstrapped.store(true, std::memory_order_release);
     closeAllPluginWindows();
     const float savedTrim = getInputTrimDb();
     const float savedOut = getOutputGainDb();

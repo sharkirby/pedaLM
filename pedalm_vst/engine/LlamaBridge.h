@@ -88,6 +88,10 @@ public:
                              double repeatPenalty = 1.05,
                              int seed = -1);
 
+    /** Immediately abort any in-flight streaming generation (even mid-prefill). */
+    void cancelActiveStream();
+    bool isStreamCancelled() const { return streamCancelRequested.load(); }
+
     bool isReady() const { return ready.load(); }
     bool isLoading() const { return loading.load(); }
     std::string getLoadError() const;
@@ -166,6 +170,10 @@ private:
 
     void* childProcessHandle = nullptr;
     void* jobObjectHandle = nullptr;
+
+    mutable std::mutex streamCancelMtx;
+    mutable void* activeStreamReqHandle = nullptr;
+    std::atomic<bool> streamCancelRequested{ false };
 };
 
 } // namespace pedalm::engine
