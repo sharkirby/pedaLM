@@ -19,11 +19,17 @@ namespace pedalm {
 static std::atomic<int> gActiveProcessorCount{ 0 };
 static std::function<void()> gStandaloneOpenAudioSettingsFn;
 static std::function<juce::String()> gStandaloneAudioSummaryFn;
+static std::function<bool()> gStandaloneIsInputMutedFn;
+static std::function<void()> gStandaloneUnmuteInputFn;
 
 void PedaLMProcessor::registerStandaloneAudioSettingsHook(std::function<void()> openDialogFn,
-                                                          std::function<juce::String()> summaryFn) {
+                                                          std::function<juce::String()> summaryFn,
+                                                          std::function<bool()> isInputMutedFn,
+                                                          std::function<void()> unmuteInputFn) {
     gStandaloneOpenAudioSettingsFn = std::move(openDialogFn);
     gStandaloneAudioSummaryFn = std::move(summaryFn);
+    gStandaloneIsInputMutedFn = std::move(isInputMutedFn);
+    gStandaloneUnmuteInputFn = std::move(unmuteInputFn);
 }
 
 bool PedaLMProcessor::isStandaloneAudioSettingsAvailable() {
@@ -39,6 +45,15 @@ juce::String PedaLMProcessor::getStandaloneAudioSummary() {
     if (gStandaloneAudioSummaryFn)
         return gStandaloneAudioSummaryFn();
     return {};
+}
+
+bool PedaLMProcessor::isStandaloneInputMuted() {
+    return gStandaloneIsInputMutedFn ? gStandaloneIsInputMutedFn() : false;
+}
+
+void PedaLMProcessor::unmuteStandaloneInput() {
+    if (gStandaloneUnmuteInputFn)
+        gStandaloneUnmuteInputFn();
 }
 
 static juce::File getCurrentModuleFile() {

@@ -669,6 +669,16 @@ void PedaLMEditor::mouseDown(const juce::MouseEvent& e) {
     if (aboutModalOpen && !aboutModalBox.getBounds().toFloat().contains(e.position))
         toggleAboutModal(false);
 
+    if (PedaLMProcessor::isStandaloneInputMuted()) {
+        auto inMuteZone = juce::Rectangle<float>(8.0f, bottomBarRect.getY(), 44.0f, bottomBarRect.getHeight() - 12.0f);
+        if (inMuteZone.contains(e.position)) {
+            PedaLMProcessor::unmuteStandaloneInput();
+            showToast("Audio input unmuted");
+            repaint(bottomBarRect.toNearestInt());
+            return;
+        }
+    }
+
     // Clicking inside Preset Selector text region:
     //   - Before Turn 1 (`!aiSessionStarted`): stretches horizontally into AI Prompt Input mode!
     //   - After Turn 1 (`aiSessionStarted == true`): stretches horizontally into Rename-Only mode (NO AI chat)!
@@ -960,7 +970,15 @@ void PedaLMEditor::paint(juce::Graphics& g) {
             g.fillRoundedRectangle(mRect.withWidth(fillW), 2.2f);
         }
     };
-    drawMeter(inTrimSlider.getBounds().toFloat(), inMeter, "IN");
+    const bool standInMuted = PedaLMProcessor::isStandaloneInputMuted();
+    drawMeter(inTrimSlider.getBounds().toFloat(), standInMuted ? 0.0f : inMeter, standInMuted ? "" : "IN");
+    if (standInMuted) {
+        auto slB = inTrimSlider.getBounds().toFloat();
+        g.setColour(art::colAmber());
+        g.setFont(art::displayFont(9.4f, true, 0.06f));
+        g.drawText("MUTE", static_cast<int>(slB.getX()) - 38, static_cast<int>(bottomBarRect.getY()), 34,
+                   static_cast<int>(bottomBarRect.getHeight()) - 12, juce::Justification::centredRight);
+    }
     drawMeter(outGainSlider.getBounds().toFloat(), processor.isOutputMuted() ? 0.0f : outMeter, "OUT");
 
     // Subtle bottom micro-telemetry strip (VRAM + Audio Latency + Engine status)
@@ -1203,8 +1221,15 @@ void PedaLMEditor::timerCallback() {
         }
     }
 
-    inMeter = 0.78f * inMeter + 0.22f * processor.getInputPeak();
-    outMeter = 0.78f * outMeter + 0.22f * processor.getOutputPeak();
+    auto peakToMeter01 = [](float peak) -> float {
+        if (peak <= 1e-5f) return 0.0f;
+        const float db = 20.0f * std::log10(peak);
+        return juce::jlimit(0.0f, 1.0f, (db + 54.0f) / 54.0f);
+    };
+    const float inTarget = peakToMeter01(processor.getInputPeak());
+    const float outTarget = peakToMeter01(processor.getOutputPeak());
+    inMeter  = (inTarget  > inMeter)  ? (0.35f * inMeter  + 0.65f * inTarget)  : (0.84f * inMeter  + 0.16f * inTarget);
+    outMeter = (outTarget > outMeter) ? (0.35f * outMeter + 0.65f * outTarget) : (0.84f * outMeter + 0.16f * outTarget);
     if ((pollTick & 1) == 0)
         repaint(bottomBarRect.toNearestInt());
 

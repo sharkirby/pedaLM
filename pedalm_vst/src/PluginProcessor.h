@@ -124,10 +124,14 @@ public:
 
     // Standalone-only ASIO/Audio device settings bridge (populated ONLY in RigBot.exe; VST3 stays DAW-native!)
     static void registerStandaloneAudioSettingsHook(std::function<void()> openDialogFn,
-                                                    std::function<juce::String()> summaryFn = {});
+                                                    std::function<juce::String()> summaryFn = {},
+                                                    std::function<bool()> isInputMutedFn = {},
+                                                    std::function<void()> unmuteInputFn = {});
     static bool isStandaloneAudioSettingsAvailable();
     static void openStandaloneAudioSettings();
     static juce::String getStandaloneAudioSummary();
+    static bool isStandaloneInputMuted();
+    static void unmuteStandaloneInput();
     void setStandaloneMonoInput(bool monoIn) { standaloneMonoIn.store(monoIn, std::memory_order_relaxed); }
 
     bool startLocalBackend();

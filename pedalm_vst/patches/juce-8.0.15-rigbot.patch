@@ -1,8 +1,74 @@
+diff --git a/modules/juce_audio_devices/audio_io/juce_AudioDeviceManager.cpp b/modules/juce_audio_devices/audio_io/juce_AudioDeviceManager.cpp
+index 13e09bf..613ff23 100644
+--- a/modules/juce_audio_devices/audio_io/juce_AudioDeviceManager.cpp
++++ b/modules/juce_audio_devices/audio_io/juce_AudioDeviceManager.cpp
+@@ -870,8 +870,10 @@ String AudioDeviceManager::setAudioDeviceSetup (const AudioDeviceSetup& newSetup
+ 
+     currentSetup = newSetup;
+ 
+-    if (! currentSetup.useDefaultInputChannels)    numInputChansNeeded  = currentSetup.inputChannels.countNumberOfSetBits();
+-    if (! currentSetup.useDefaultOutputChannels)   numOutputChansNeeded = currentSetup.outputChannels.countNumberOfSetBits();
++    if (! currentSetup.useDefaultInputChannels && currentSetup.inputChannels.countNumberOfSetBits() > 0)
++        numInputChansNeeded  = currentSetup.inputChannels.countNumberOfSetBits();
++    if (! currentSetup.useDefaultOutputChannels && currentSetup.outputChannels.countNumberOfSetBits() > 0)
++        numOutputChansNeeded = currentSetup.outputChannels.countNumberOfSetBits();
+ 
+     updateSetupChannels (currentSetup, numInputChansNeeded, numOutputChansNeeded);
+ 
 diff --git a/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h b/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
-index a4ddcf2..c0fc7d2 100644
+index a4ddcf2..c772e48 100644
 --- a/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
 +++ b/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
-@@ -280,9 +280,18 @@ public:
+@@ -97,6 +97,8 @@ public:
+ 
+         shouldMuteInput.addListener (this);
+         shouldMuteInput = ! isInterAppAudioConnected();
++        monoSumInputsValue.addListener (this);
++        monoSumInputsValue = true;
+ 
+         handleCreatePlugin();
+ 
+@@ -175,8 +177,38 @@ public:
+ 
+     //==============================================================================
+     Value& getMuteInputValue()                           { return shouldMuteInput; }
++    Value& getMonoSumInputsValue()                       { return monoSumInputsValue; }
++    float getRawInputPeak() const noexcept               { return rawInputPeak.load (std::memory_order_relaxed); }
+     bool getProcessorHasPotentialFeedbackLoop() const    { return processorHasPotentialFeedbackLoop; }
+-    void valueChanged (Value& value) override            { muteInput = (bool) value.getValue(); }
++    void valueChanged (Value& value) override
++    {
++        if (value.refersToSameSourceAs (monoSumInputsValue))
++            monoSumInputs.store ((bool) value.getValue(), std::memory_order_relaxed);
++        else
++            muteInput.store ((bool) value.getValue(), std::memory_order_relaxed);
++    }
++
++    static bool isLikelyBuiltInFeedbackPair (const AudioDeviceManager& dm)
++    {
++        auto* dev = dm.getCurrentAudioDevice();
++        if (dev == nullptr)
++            return false;
++        const auto typeName = dev->getTypeName();
++        // Dedicated ASIO drivers & WASAPI Exclusive interfaces are used with audio interfaces / headphones
++        if (typeName.containsIgnoreCase ("ASIO") || typeName.containsIgnoreCase ("Exclusive"))
++            return false;
++
++        const auto setup = dm.getAudioDeviceSetup();
++        const auto inName  = setup.inputDeviceName;
++        const auto outName = setup.outputDeviceName;
++        const bool builtInMic = inName.containsIgnoreCase ("Microphone Array")
++                             || inName.containsIgnoreCase ("Internal Mic")
++                             || inName.containsIgnoreCase ("Built-in Mic")
++                             || inName.contains (CharPointer_UTF8 ("\xe9\xba\xa6\xe5\x85\x8b\xe9\xa3\x8e\xe9\x98\xb5\xe5\x88\x97")); // 麦克风阵列
++        const bool builtInSpk = outName.containsIgnoreCase ("Speaker")
++                             || outName.contains (CharPointer_UTF8 ("\xe6\x89\xac\xe5\xa3\xb0\xe5\x99\xa8")); // 扬声器
++        return builtInMic && builtInSpk;
++    }
+ 
+     //==============================================================================
+     File getLastFile() const
+@@ -280,9 +312,18 @@ public:
      }
  
      //==============================================================================
@@ -21,7 +87,69 @@ index a4ddcf2..c0fc7d2 100644
          DialogWindow::LaunchOptions o;
  
          int maxNumInputs = 0, maxNumOutputs = 0;
-@@ -471,9 +480,9 @@ private:
+@@ -326,6 +367,7 @@ public:
+ 
+            #if ! (JUCE_IOS || JUCE_ANDROID)
+             settings->setValue ("shouldMuteInput", (bool) shouldMuteInput.getValue());
++            settings->setValue ("monoSumInputs", (bool) monoSumInputsValue.getValue());
+            #endif
+         }
+     }
+@@ -341,7 +383,7 @@ public:
+             savedState = settings->getXmlValue ("audioSetup");
+ 
+            #if ! (JUCE_IOS || JUCE_ANDROID)
+-            shouldMuteInput.setValue (settings->getBoolValue ("shouldMuteInput", true));
++            monoSumInputsValue.setValue (settings->getBoolValue ("monoSumInputs", true));
+            #endif
+         }
+ 
+@@ -360,6 +402,27 @@ public:
+                                   true,
+                                   preferredDefaultDeviceName,
+                                   preferredSetupOptions);
++
++       #if ! (JUCE_IOS || JUCE_ANDROID)
++        // Smart anti-feedback default: NEVER mute dedicated ASIO / WASAPI Exclusive / USB guitar interfaces!
++        // Only default to muted when built-in laptop microphone array + built-in speakers are paired.
++        const bool defaultMute = isLikelyBuiltInFeedbackPair (deviceManager);
++        if (auto* dev = deviceManager.getCurrentAudioDevice();
++            dev != nullptr && (dev->getTypeName().containsIgnoreCase ("ASIO") || dev->getTypeName().containsIgnoreCase ("Exclusive")))
++        {
++            shouldMuteInput.setValue (false);
++        }
++        else if (settings != nullptr && settings->containsKey ("shouldMuteInput"))
++        {
++            // If user previously had default mute from an older build on an external USB interface, unmute it.
++            const bool savedMute = settings->getBoolValue ("shouldMuteInput", defaultMute);
++            shouldMuteInput.setValue (defaultMute ? savedMute : false);
++        }
++        else
++        {
++            shouldMuteInput.setValue (defaultMute);
++        }
++       #endif
+     }
+ 
+     //==============================================================================
+@@ -427,11 +490,15 @@ public:
+     AudioProcessorPlayer player;
+     Array<PluginInOuts> channelConfiguration;
+ 
+-    // avoid feedback loop by default
++    // avoid feedback loop by default (only for laptop mic + speaker pairs)
+     bool processorHasPotentialFeedbackLoop = true;
+     std::atomic<bool> muteInput { true };
+     Value shouldMuteInput;
++    std::atomic<bool> monoSumInputs { true };
++    Value monoSumInputsValue;
++    std::atomic<float> rawInputPeak { 0.0f };
+     AudioBuffer<float> emptyBuffer;
++    AudioBuffer<float> routedInputBuffer;
+     bool autoOpenMidiDevices;
+ 
+     std::unique_ptr<AudioDeviceManager::AudioDeviceSetup> options;
+@@ -471,9 +538,9 @@ private:
                deviceSelector (deviceManagerToUse,
                                0, maxAudioInputChannels,
                                0, maxAudioOutputChannels,
@@ -33,7 +161,93 @@ index a4ddcf2..c0fc7d2 100644
                shouldMuteLabel  ("Feedback Loop:", "Feedback Loop:"),
                shouldMuteButton ("Mute audio input")
          {
-@@ -832,7 +841,7 @@ private:
+@@ -560,10 +627,58 @@ private:
+                                            int numSamples,
+                                            const AudioIODeviceCallbackContext& context) override
+     {
+-        if (muteInput)
++        // Measure live hardware input peak across ALL active channels (works for ASIO, WASAPI & DirectSound)
++        float hwPeak = 0.0f;
++        if (inputChannelData != nullptr && numInputChannels > 0 && numSamples > 0)
++        {
++            for (int ch = 0; ch < numInputChannels; ++ch)
++            {
++                if (const float* src = inputChannelData[ch])
++                {
++                    for (int i = 0; i < numSamples; ++i)
++                    {
++                        const float a = std::abs (src[i]);
++                        if (a > hwPeak)
++                            hwPeak = a;
++                    }
++                }
++            }
++        }
++        rawInputPeak.store (hwPeak, std::memory_order_relaxed);
++
++        if (muteInput.load (std::memory_order_relaxed))
++        {
++            if (emptyBuffer.getNumChannels() >= numInputChannels && emptyBuffer.getNumSamples() >= numSamples)
++            {
++                emptyBuffer.clear();
++                inputChannelData = emptyBuffer.getArrayOfReadPointers();
++            }
++            else
++            {
++                inputChannelData = nullptr;
++                numInputChannels = 0;
++            }
++        }
++        else if (monoSumInputs.load (std::memory_order_relaxed)
++                 && inputChannelData != nullptr
++                 && numInputChannels >= 1
++                 && numSamples > 0
++                 && routedInputBuffer.getNumChannels() >= 2
++                 && routedInputBuffer.getNumSamples() >= numSamples)
+         {
+-            emptyBuffer.clear();
+-            inputChannelData = emptyBuffer.getArrayOfReadPointers();
++            // Guitar-first Mono Sum routing: sum ALL active hardware inputs (e.g. Hi-Z Input 2,
++            // or Input 3/4 on multi-channel ASIO interfaces) cleanly into dual-mono L+R!
++            float* dstL = routedInputBuffer.getWritePointer (0);
++            float* dstR = routedInputBuffer.getWritePointer (1);
++            FloatVectorOperations::clear (dstL, numSamples);
++            for (int ch = 0; ch < numInputChannels; ++ch)
++            {
++                if (const float* src = inputChannelData[ch])
++                    FloatVectorOperations::add (dstL, src, numSamples);
++            }
++            FloatVectorOperations::copy (dstR, dstL, numSamples);
++            inputChannelData = routedInputBuffer.getArrayOfReadPointers();
++            numInputChannels = 2;
+         }
+ 
+         player.audioDeviceIOCallbackWithContext (inputChannelData,
+@@ -576,8 +691,12 @@ private:
+ 
+     void audioDeviceAboutToStart (AudioIODevice* device) override
+     {
+-        emptyBuffer.setSize (device->getActiveInputChannels().countNumberOfSetBits(), device->getCurrentBufferSizeSamples());
++        const int maxBuf = jmax (4096, device->getCurrentBufferSizeSamples() * 4);
++        emptyBuffer.setSize (jmax (2, device->getActiveInputChannels().countNumberOfSetBits()), maxBuf);
+         emptyBuffer.clear();
++        routedInputBuffer.setSize (2, maxBuf);
++        routedInputBuffer.clear();
++        rawInputPeak.store (0.0f, std::memory_order_relaxed);
+ 
+         player.audioDeviceAboutToStart (device);
+         player.setMidiOutput (deviceManager.getDefaultMidiOutput());
+@@ -587,7 +706,9 @@ private:
+     {
+         player.setMidiOutput (nullptr);
+         player.audioDeviceStopped();
++        rawInputPeak.store (0.0f, std::memory_order_relaxed);
+         emptyBuffer.setSize (0, 0);
++        routedInputBuffer.setSize (0, 0);
+     }
+ 
+     //==============================================================================
+@@ -832,7 +953,7 @@ private:
      void buttonClicked (Button* button) override
      {
          PopupMenu m;
@@ -42,7 +256,7 @@ index a4ddcf2..c0fc7d2 100644
          m.addSeparator();
          m.addItem (2, TRANS ("Save current state..."));
          m.addItem (3, TRANS ("Load a saved state..."));
-@@ -851,7 +860,8 @@ private:
+@@ -851,7 +972,8 @@ private:
      {
      public:
          MainContentComponent (StandaloneFilterWindow& filterWindow)
@@ -52,7 +266,7 @@ index a4ddcf2..c0fc7d2 100644
                editor (owner.getAudioProcessor()->hasEditor() ? owner.getAudioProcessor()->createEditorAndMakeActive()
                                                               : new GenericAudioProcessorEditor (*owner.getAudioProcessor()))
          {
-@@ -919,47 +929,65 @@ private:
+@@ -919,47 +1041,65 @@ private:
          class NotificationArea : public Component
          {
          public:
@@ -76,11 +290,11 @@ index a4ddcf2..c0fc7d2 100644
 -                notification.setColour (Label::textColourId, Colours::black);
 +                notification.setColour (Label::textColourId, Colour (0xffc9d1df));
 +                notification.setFont (FontOptions (12.0f));
-+
+ 
 +                unmuteButton.setColour (TextButton::buttonColourId, Colour (0xff232936));
 +                unmuteButton.setColour (TextButton::textColourOffId, Colour (0xffe5a93b));
 +                unmuteButton.onClick = std::move (onUnmuteCb);
- 
++
 +                settingsButton.setColour (TextButton::buttonColourId, Colour (0xff1d222d));
 +                settingsButton.setColour (TextButton::textColourOffId, Colour (0xffd5dce8));
                  settingsButton.addListener (settingsButtonListener);
@@ -130,6 +344,25 @@ index a4ddcf2..c0fc7d2 100644
          };
  
          //==============================================================================
+diff --git a/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp b/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp
+index bfaf7e6..ef2b1c0 100644
+--- a/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp
++++ b/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp
+@@ -430,9 +430,12 @@ public:
+                                                                                   : inputDeviceDropDown->getText();
+ 
+             if (! type.hasSeparateInputsAndOutputs())
++            {
+                 config.inputDeviceName = config.outputDeviceName;
+-
+-            if (updateInputDevice)
++                config.useDefaultInputChannels = true;
++                config.useDefaultOutputChannels = true;
++            }
++            else if (updateInputDevice)
+                 config.useDefaultInputChannels = true;
+             else
+                 config.useDefaultOutputChannels = true;
 diff --git a/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp b/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp
 index e1c9708..ce4c6e7 100644
 --- a/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp

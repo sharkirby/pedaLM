@@ -3,6 +3,15 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.1.0-alpha.2] - 2026-12-28
+
+### Fixed
+- **Standalone Audio Interface Input & Silence Fixes**:
+  - Smart anti-feedback auto-unmute: `shouldMuteInput` no longer forces silence on dedicated **ASIO**, **WASAPI Exclusive**, or external USB guitar interfaces (only defaults to muted on built-in laptop microphone array + speaker pairs); switching to ASIO or a new external input device automatically unmutes live input.
+  - Patched JUCE `AudioDeviceSelectorComponent` & `AudioDeviceManager` (saved in `pedalm_vst/patches/juce-8.0.15-rigbot.patch`) so selecting an ASIO driver always activates default input channels (`useDefaultInputChannels = true`) and never latches `numInputChansNeeded = 0`; added zero-input auto-recovery in `StandaloneAudioHook.cpp`.
+  - Added guitar-first **Mono guitar (sum active inputs)** routing (enabled by default, persisted in `RigBot.settings`) so plugging into Input 1, Hi-Z Input 2, or Input 3/4+ on multi-channel ASIO interfaces always feeds centered dual-mono signal into both mono and stereo chains.
+  - Added a real-time perceptual dB **Input Level Meter & Status Strip** inside `Audio & ASIO Settings` (works on ASIO, WASAPI, and DirectSound, with 1-click unmute), perceptual `-54..0 dBFS` IN/OUT meters on the main bar, and clickable amber `MUTE` indicator when Standalone input is muted.
+
 ## [0.1.0-alpha.1] - 2026-12-28
 
 > Early Alpha preview release for internal testing and iterative feedback.
