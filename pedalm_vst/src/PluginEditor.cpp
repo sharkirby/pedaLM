@@ -268,7 +268,7 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
             else
                 omnibarInput.grabKeyboardFocus();
         } else {
-            setOmnibarMode(OmnibarMode::PromptInput);
+            requestStartAiGenerate();
         }
     };
     addAndMakeVisible(makeToneBtn);
@@ -398,12 +398,16 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     lowerDeck.onDetailKnobChanged = [this](int bi, int pi, float raw) {
         processor.setBlockParamRaw(bi, pi, raw);
         studioStage.updateBlockKnobRaw(bi, pi, raw, false);
+        if (dslPopoverOpen)
+            dslEditor.setText(processor.getCurrentDsl(), false);
         hasUnsavedTone = true;
         presetSaveBtn.setActive(true);
     };
     lowerDeck.onDetailBypassToggled = [this](int bi, bool byp) {
         processor.setBlockBypassed(bi, byp);
         studioStage.updateBlockBypass(bi, byp);
+        hasUnsavedTone = true;
+        presetSaveBtn.setActive(true);
     };
     lowerDeck.onDetailOpenNativeGui = [this](int bi) {
         processor.openNativePluginWindow(bi);
@@ -598,7 +602,10 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
         g.setColour(juce::Colour(0xfff1f4f9));
         g.setFont(art::displayFont(14.0f, true, 0.04f));
         const bool isReset = (pendingGuardAction == GuardAction::ResetToInit);
-        g.drawText(isReset ? "Reset Rig" : "Unsaved Changes",
+        const bool isNewAi = (pendingGuardAction == GuardAction::NewAiPreset);
+        const juce::String title = isNewAi ? "New AI Preset"
+                                           : (isReset ? "Reset Rig" : "Unsaved Changes");
+        g.drawText(title,
                    in.removeFromTop(22.0f).toNearestInt(), juce::Justification::centredLeft);
 
         in.removeFromTop(8.0f);
@@ -608,9 +615,13 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
 
         g.setColour(juce::Colour(0xff9ba4b4));
         g.setFont(art::uiFont(11.8f));
+        const juce::String body = isNewAi
+                                      ? "AI tone generation creates a new preset.\nSave current rig first?"
+                                      : (isReset ? "Save current rig before resetting?"
+                                                 : "Save current rig before switching?");
         g.drawFittedText(
-            isReset ? "Save current rig before resetting?" : "Save current rig before switching?",
-            in.removeFromTop(26.0f).toNearestInt(), juce::Justification::centredLeft, 1);
+            body,
+            in.removeFromTop(40.0f).toNearestInt(), juce::Justification::centredLeft, 2);
     };
     addChildComponent(guardModalBox);
 
@@ -620,9 +631,17 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
         const auto action = pendingGuardAction;
         const int targetIdx = pendingGuardPresetIdx;
         closeGuardModal();
+        if (action == GuardAction::NewAiPreset
+            || currentPresetName.trim().isEmpty()
+            || currentPresetName.equalsIgnoreCase("Init")) {
+            afterRenameGuardAction = action;
+            afterRenamePresetIdx = targetIdx;
+            setOmnibarMode(OmnibarMode::RenameSave);
+            return;
+        }
         const auto defName = currentPresetName.isNotEmpty()
                                  ? currentPresetName
-                                 : (firstTurnQuery.isNotEmpty() ? firstTurnQuery.substring(0, 28) : juce::String("My Tone"));
+                                 : (firstTurnQuery.isNotEmpty() ? firstTurnQuery.substring(0, 28) : juce::String("Custom Rig"));
         savePresetWithName(defName, [this, action, targetIdx]() {
             pendingGuardAction = action;
             pendingGuardPresetIdx = targetIdx;
@@ -849,12 +868,15 @@ void PedaLMEditor::mouseDown(const juce::MouseEvent& e) {
     }
 
     // Clicking inside Preset Selector text region:
-    //   - Before Turn 1 (`!aiSessionStarted`): stretches horizontally into AI Prompt Input mode!
+    //   - Before Turn 1 (`!aiSessionStarted`): starts AI prompt flow (guarded if stage is non-empty)!
     //   - After Turn 1 (`aiSessionStarted == true`): stretches horizontally into Rename-Only mode (NO AI chat)!
     if (omnibarMode == OmnibarMode::Preset && !busy.load()) {
         auto clickZone = presetBoxRect.withTrimmedRight(106.0f);
         if (clickZone.contains(e.position)) {
-            setOmnibarMode(aiSessionStarted ? OmnibarMode::RenameSave : OmnibarMode::PromptInput);
+            if (aiSessionStarted)
+                setOmnibarMode(OmnibarMode::RenameSave);
+            else
+                requestStartAiGenerate();
             return;
         }
     } else if (omnibarMode != OmnibarMode::Preset && !presetBoxRect.contains(e.position)) {
@@ -882,6 +904,10 @@ void PedaLMEditor::setOmnibarMode(OmnibarMode mode) {
     }
 
     omnibarMode = mode;
+    if (mode != OmnibarMode::RenameSave) {
+        afterRenameGuardAction = GuardAction::None;
+        afterRenamePresetIdx = -1;
+    }
     const bool isPrompt = (mode == OmnibarMode::PromptInput);
     const bool isRename = (mode == OmnibarMode::RenameSave);
     const bool isPreset = (mode == OmnibarMode::Preset);
@@ -906,10 +932,12 @@ void PedaLMEditor::setOmnibarMode(OmnibarMode mode) {
     } else if (isRename) {
         toggleDslPopover(false);
         toggleSettingsPopover(false);
-        // Default initial preset name to the user's Turn 1 query (or current preset name), editable!
-        const auto initName = (firstTurnQuery.isNotEmpty() && currentPresetCategory == "AI")
-                                  ? firstTurnQuery
-                                  : currentPresetName;
+        // Default initial preset name to the user's Turn 1 query (or current preset name), avoiding reserved "Init"!
+        auto initName = (firstTurnQuery.isNotEmpty() && currentPresetCategory == "AI")
+                            ? firstTurnQuery
+                            : currentPresetName;
+        if (initName.trim().isEmpty() || initName.equalsIgnoreCase("Init"))
+            initName = "Custom Rig";
         renameInput.setText(initName, false);
         renameInput.selectAll();
         renameInput.grabKeyboardFocus();
@@ -931,17 +959,55 @@ void PedaLMEditor::submitOmnibarPrompt() {
 }
 
 void PedaLMEditor::confirmRenameSavePreset() {
+    const auto nextAction = afterRenameGuardAction;
+    const int nextIdx = afterRenamePresetIdx;
+    afterRenameGuardAction = GuardAction::None;
+    afterRenamePresetIdx = -1;
+
     auto nm = renameInput.getText().trim();
-    if (nm.isEmpty())
-        nm = firstTurnQuery.isNotEmpty() ? firstTurnQuery
-                                         : (currentPresetName.isNotEmpty() ? currentPresetName : "My Tone");
+    if (nm.isEmpty() || nm.equalsIgnoreCase("Init")) {
+        nm = (firstTurnQuery.isNotEmpty() && !firstTurnQuery.equalsIgnoreCase("Init"))
+                 ? firstTurnQuery
+                 : ((currentPresetName.isNotEmpty() && !currentPresetName.equalsIgnoreCase("Init"))
+                        ? currentPresetName
+                        : juce::String("Custom Rig"));
+    }
     setOmnibarMode(OmnibarMode::Preset);
-    savePresetWithName(nm);
+    auto safeThis = juce::Component::SafePointer<PedaLMEditor>(this);
+    savePresetWithName(nm, [safeThis, nextAction, nextIdx]() {
+        if (safeThis == nullptr || nextAction == GuardAction::None)
+            return;
+        safeThis->pendingGuardAction = nextAction;
+        safeThis->pendingGuardPresetIdx = nextIdx;
+        safeThis->executePendingGuardAction();
+    });
 }
 
 // ---------------------------------------------------------------------------
 // One-Click Reset/Init & Unsaved Preset Guard Modal
 // ---------------------------------------------------------------------------
+void PedaLMEditor::requestStartAiGenerate() {
+    if (busy.load() || aiSessionStarted)
+        return;
+
+    const bool hasRigOnStage = processor.getCurrentDsl().trim().isNotEmpty()
+                            || !processor.getActiveBlocksSnapshot().empty();
+    if (!hasRigOnStage) {
+        setOmnibarMode(OmnibarMode::PromptInput);
+        return;
+    }
+
+    // Loaded preset with no manual edits -> clear straight to Init and open AI prompt input
+    if (!hasUnsavedTone) {
+        executeInitReset(false);
+        setOmnibarMode(OmnibarMode::PromptInput);
+        return;
+    }
+
+    // Non-empty manually edited rig with no AI conversation context -> prompt to save before starting a new AI preset
+    openGuardModal(GuardAction::NewAiPreset);
+}
+
 void PedaLMEditor::requestInitReset() {
     if (busy.load())
         return;
@@ -952,7 +1018,7 @@ void PedaLMEditor::requestInitReset() {
     }
 }
 
-void PedaLMEditor::executeInitReset() {
+void PedaLMEditor::executeInitReset(bool showResetToast) {
     const auto curDsl = processor.getCurrentDsl().trim();
     if (curDsl.isNotEmpty())
         pushUndoState(curDsl);
@@ -972,7 +1038,8 @@ void PedaLMEditor::executeInitReset() {
     studioStage.resetCamera();
     lowerDeck.showGearPool();
     processor.clearChain();
-    showToast("Reset to Init", 140);
+    if (showResetToast)
+        showToast("Reset to Init", 140);
     repaint();
 }
 
@@ -1012,7 +1079,10 @@ void PedaLMEditor::executePendingGuardAction() {
 
     if (act == GuardAction::ResetToInit)
         executeInitReset();
-    else if (act == GuardAction::StepPresetPrev)
+    else if (act == GuardAction::NewAiPreset) {
+        executeInitReset(false);
+        setOmnibarMode(OmnibarMode::PromptInput);
+    } else if (act == GuardAction::StepPresetPrev)
         stepPreset(-1);
     else if (act == GuardAction::StepPresetNext)
         stepPreset(1);
@@ -1905,6 +1975,10 @@ void PedaLMEditor::loadPresetAt(int index) {
         return;
     activePresetIdx = index;
     const auto& p = presets[(size_t)index];
+    aiSessionStarted = false;
+    firstTurnQuery.clear();
+    makeToneBtn.setRegenerateMode(false);
+    studioStage.clearConversation();
     currentPresetCategory = p.category;
     currentPresetName = p.name;
     hasUnsavedTone = false;
@@ -1992,12 +2066,21 @@ void PedaLMEditor::submitBotFollowUp(const juce::String& followUpPrompt) {
     if (followUpPrompt.isEmpty() || busy.load())
         return;
 
-    juce::Array<juce::var> hist;
     const auto& commits = studioStage.getCommits();
     const int headIdx = studioStage.getHeadCommitIndex();
-    juce::String headDsl = processor.getCurrentDsl().trim();
+    const juce::String liveDsl = studioStage.hasCustomEdges()
+                                     ? processor.exportLiveSpDsl(studioStage.getGraphEdges()).trim()
+                                     : processor.getCurrentDsl().trim();
 
-    if (headIdx >= 0 && headIdx < static_cast<int>(commits.size())) {
+    const bool hasHeadCommit = (headIdx >= 0 && headIdx < static_cast<int>(commits.size()));
+    const bool manualDiverged = liveDsl.isNotEmpty()
+        && (!hasHeadCommit || commits[(size_t)headIdx].dsl.trim() != liveDsl);
+
+    juce::Array<juce::var> hist;
+    // Only forward prior AI turns when the stage still matches the head commit;
+    // whenever the user manually built or tweaked the rig (with or without prior chat),
+    // inject the live SP-DSL directly as the single source of truth so AI edits the exact current chain.
+    if (hasHeadCommit && !manualDiverged) {
         const int startIdx = std::max(0, headIdx - 2);
         for (int i = startIdx; i <= headIdx; ++i) {
             const auto& c = commits[(size_t)i];
@@ -2013,11 +2096,9 @@ void PedaLMEditor::submitBotFollowUp(const juce::String& followUpPrompt) {
                 hist.add(juce::var(aObj.release()));
             }
         }
-        if (commits[(size_t)headIdx].dsl.isNotEmpty())
-            headDsl = commits[(size_t)headIdx].dsl;
     }
 
-    runStreamOrchestrateAsync(followUpPrompt, headDsl.isNotEmpty(), hist, headDsl);
+    runStreamOrchestrateAsync(followUpPrompt, liveDsl.isNotEmpty(), hist, liveDsl);
 }
 
 void PedaLMEditor::revertToCommit(int commitIndex) {

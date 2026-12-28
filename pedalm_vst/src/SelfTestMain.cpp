@@ -665,6 +665,35 @@ int main(int argc, char* argv[]) {
             return 9;
         }
 
+        // 7c2. Live Manual Knob Edit -> SP-DSL Sync & Custom DAG Topological Export Check
+        {
+            const auto beforeDsl = proc.getCurrentDsl();
+            const auto snaps = proc.getActiveBlocksSnapshot();
+            int gainIdx = -1;
+            if (!snaps.empty()) {
+                for (size_t pi = 0; pi < snaps[0].params.size(); ++pi) {
+                    if (snaps[0].params[pi].symbol.equalsIgnoreCase("GAIN")) {
+                        gainIdx = static_cast<int>(pi);
+                        break;
+                    }
+                }
+            }
+            if (gainIdx >= 0) {
+                proc.setBlockParamRaw(0, gainIdx, 0.90f);
+                const auto afterDsl = proc.getCurrentDsl();
+                const auto swappedDagDsl = proc.exportLiveSpDsl({ { -1, 1 }, { 1, 0 }, { 0, -2 } });
+                const bool knobSynced = (afterDsl != beforeDsl) && afterDsl.contains("GAIN=0.9");
+                const bool dagOrdered = swappedDagDsl.startsWith("GxUltraCab(") && swappedDagDsl.contains("GxBottleRocket(");
+                std::cout << "      Live DSL Sync Check: KnobSynced=" << knobSynced
+                          << " | DagOrdered=" << dagOrdered
+                          << " | LiveDsl=" << afterDsl.replace("\n", " | ") << std::endl;
+                if (!knobSynced || !dagOrdered) {
+                    std::cerr << "FAIL: Live manual knob/DAG SP-DSL sync check failed!" << std::endl;
+                    return 9;
+                }
+            }
+        }
+
         // 7d. Headless StudioStageComponent UI Check: Wire-Snap Drag, Free-Drop Spawn, Manual Rewire & ESC DAG Delete
         pedalm::StudioStageComponent stage;
         stage.setBounds(0, 0, 1280, 340);

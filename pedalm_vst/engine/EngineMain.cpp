@@ -162,7 +162,7 @@ struct EngineCore {
         if (!curDsl.empty()) {
             out.messages.emplace_back(
                 "user",
-                "当前效果器链：\n```dsl\n" + curDsl + "\n```\n\n微调需求：" + prompt);
+                "当前效果器链：\n```dsl\n" + curDsl + "\n```\n\n修改需求：" + prompt);
         } else {
             out.messages.emplace_back("user", prompt);
         }

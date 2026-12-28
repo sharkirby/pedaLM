@@ -18,9 +18,11 @@ struct ActiveKnobState {
     juce::String vstKey;
     juce::String juceName;
     float value = 0.0f;
+    float defaultVal = 0.0f;
     float minVal = 0.0f;
     float maxVal = 1.0f;
     float rawValue = 0.0f;
+    bool isToggled = false;
     bool tuned = false;
 };
 
@@ -213,6 +215,7 @@ public:
     // --- State inspection for UI ---
     std::vector<ActiveBlockInfo> getActiveBlocksSnapshot() const;
     juce::String getCurrentDsl() const;
+    juce::String exportLiveSpDsl(const std::vector<std::pair<int, int>>& customEdges = {}) const;
     juce::String getLastThink() const;
     juce::String getLastMetrics() const;
     juce::String getStatusText() const;

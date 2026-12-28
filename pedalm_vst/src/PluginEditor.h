@@ -38,7 +38,7 @@ public:
 
 private:
     enum class OmnibarMode { Preset, PromptInput, RenameSave };
-    enum class GuardAction { None, ResetToInit, StepPresetPrev, StepPresetNext, LoadPresetIndex };
+    enum class GuardAction { None, ResetToInit, StepPresetPrev, StepPresetNext, LoadPresetIndex, NewAiPreset };
 
     struct ChoreoStep {
         enum class Kind { ResetStageForDsl, FocusAndSpawn, HighlightRemove, RemoveBlock, InsertBlock, TuneParam, FinalizeGraph };
@@ -72,8 +72,9 @@ private:
     void confirmRenameSavePreset();
 
     // One-Click Reset/Init & Unsaved Preset Guard Modal
+    void requestStartAiGenerate();
     void requestInitReset();
-    void executeInitReset();
+    void executeInitReset(bool showResetToast = true);
     void openGuardModal(GuardAction action, int targetPresetIndex = -1);
     void closeGuardModal();
     void executePendingGuardAction();
@@ -387,6 +388,8 @@ private:
     bool guardModalOpen = false;
     GuardAction pendingGuardAction = GuardAction::None;
     int pendingGuardPresetIdx = -1;
+    GuardAction afterRenameGuardAction = GuardAction::None;
+    int afterRenamePresetIdx = -1;
     FrostedOverlayBox guardModalBox;
     PillToggleButton guardSaveBtn{ "Save" };
     PillToggleButton guardDiscardBtn{ "Reset" };

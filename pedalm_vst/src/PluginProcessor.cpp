@@ -1341,9 +1341,11 @@ juce::AudioProcessorGraph::NodeID PedaLMProcessor::buildSubTree(const juce::var&
                         ks.vstKey = po->getProperty("vst_key").toString();
                         ks.juceName = po->getProperty("juce_name").toString();
                         ks.value = static_cast<float>(po->getProperty("value"));
+                        ks.defaultVal = po->hasProperty("default") ? static_cast<float>(po->getProperty("default")) : ks.value;
                         ks.minVal = static_cast<float>(po->getProperty("min"));
                         ks.maxVal = static_cast<float>(po->getProperty("max"));
                         ks.rawValue = static_cast<float>(po->getProperty("raw_value"));
+                        ks.isToggled = static_cast<bool>(po->getProperty("is_toggled"));
                         ks.tuned = static_cast<bool>(po->getProperty("tuned"));
                         info.params.push_back(std::move(ks));
                     }
@@ -1445,9 +1447,11 @@ bool PedaLMProcessor::applyCompiledGraph(const juce::var& graphVar,
                                     ks.vstKey = po->getProperty("vst_key").toString();
                                     ks.juceName = po->getProperty("juce_name").toString();
                                     ks.value = static_cast<float>(po->getProperty("value"));
+                                    ks.defaultVal = po->hasProperty("default") ? static_cast<float>(po->getProperty("default")) : ks.value;
                                     ks.minVal = static_cast<float>(po->getProperty("min"));
                                     ks.maxVal = static_cast<float>(po->getProperty("max"));
                                     ks.rawValue = static_cast<float>(po->getProperty("raw_value"));
+                                    ks.isToggled = static_cast<bool>(po->getProperty("is_toggled"));
                                     ks.tuned = static_cast<bool>(po->getProperty("tuned"));
                                     blk.params.push_back(std::move(ks));
                                 }
@@ -1717,6 +1721,72 @@ void PedaLMProcessor::setBlockBypassed(int index, bool bypassed) {
         node->setBypassed(bypassed);
 }
 
+namespace {
+
+juce::String formatDslNumber(float v) {
+    if (!std::isfinite(v) || std::abs(v) < 1e-4f)
+        return "0";
+    auto s = juce::String(v, 3);
+    if (s.containsChar('.')) {
+        while (s.endsWithChar('0'))
+            s = s.dropLastCharacters(1);
+        if (s.endsWithChar('.'))
+            s = s.dropLastCharacters(1);
+    }
+    if (s == "-0" || s.isEmpty())
+        return "0";
+    return s;
+}
+
+juce::String formatBlockDslCall(const ActiveBlockInfo& blk) {
+    juce::StringArray args;
+    for (const auto& ks : blk.params) {
+        if (ks.symbol.isEmpty())
+            continue;
+        const float span = std::max(std::abs(ks.maxVal - ks.minVal), 1e-5f);
+        const bool deviates = std::abs(ks.value - ks.defaultVal) > (0.005f * span);
+        if (ks.tuned || deviates)
+            args.add(ks.symbol + "=" + formatDslNumber(ks.value));
+    }
+    return blk.pluginName + "(" + args.joinIntoString(", ") + ")";
+}
+
+juce::String replaceBlockCallInDsl(const juce::String& dsl, int targetIdx, const ActiveBlockInfo& blk) {
+    const auto call = formatBlockDslCall(blk);
+    const auto needle = blk.pluginName + "(";
+    int seen = 0;
+    int pos = 0;
+    while (pos < dsl.length()) {
+        const int openPos = dsl.indexOfChar(pos, '(');
+        if (openPos < 0)
+            break;
+        const int closePos = dsl.indexOfChar(openPos + 1, ')');
+        if (closePos < 0)
+            break;
+        // Walk backwards from '(' to capture plugin call token
+        int tokStart = openPos;
+        while (tokStart > 0) {
+            const auto ch = dsl[tokStart - 1];
+            if (ch == '\n' || ch == '\r' || ch == ':' || ch == '>')
+                break;
+            --tokStart;
+        }
+        const auto head = dsl.substring(tokStart, openPos).trim();
+        if (head.isNotEmpty() && !head.equalsIgnoreCase("split") && !head.containsChar('=')) {
+            if (seen == targetIdx) {
+                const int leadWs = dsl.substring(tokStart, openPos).indexOf(head);
+                const int replStart = tokStart + std::max(0, leadWs);
+                return dsl.substring(0, replStart) + call + dsl.substring(closePos + 1);
+            }
+            ++seen;
+        }
+        pos = closePos + 1;
+    }
+    return dsl;
+}
+
+} // namespace
+
 void PedaLMProcessor::setBlockParamRaw(int blockIndex, int paramIndex, float newRawValue) {
     juce::AudioProcessorGraph::NodeID nid;
     ActiveKnobState ks;
@@ -1727,9 +1797,24 @@ void PedaLMProcessor::setBlockParamRaw(int blockIndex, int paramIndex, float new
         auto& blk = activeBlocks[(size_t)blockIndex];
         if (paramIndex < 0 || paramIndex >= static_cast<int>(blk.params.size()))
             return;
-        blk.params[(size_t)paramIndex].rawValue = juce::jlimit(0.0f, 1.0f, newRawValue);
-        ks = blk.params[(size_t)paramIndex];
+        auto& p = blk.params[(size_t)paramIndex];
+        p.rawValue = juce::jlimit(0.0f, 1.0f, newRawValue);
+        p.value = p.isToggled
+                      ? (p.rawValue >= 0.5f ? 1.0f : 0.0f)
+                      : (p.minVal + p.rawValue * (p.maxVal - p.minVal));
+        p.tuned = true;
+        ks = p;
         nid = blk.nodeId;
+
+        // Keep currentDsl continuously synchronized with live user knob edits!
+        if (currentDsl.containsIgnoreCase("split")) {
+            currentDsl = replaceBlockCallInDsl(currentDsl, blockIndex, blk);
+        } else {
+            juce::StringArray lines;
+            for (const auto& ab : activeBlocks)
+                lines.add(formatBlockDslCall(ab));
+            currentDsl = lines.joinIntoString("\n");
+        }
     }
     if (auto* node = mainGraph.getNodeForId(nid)) {
         if (auto* inst = unwrapNodeProcessor(node->getProcessor())) {
@@ -1810,6 +1895,93 @@ std::vector<ActiveBlockInfo> PedaLMProcessor::getActiveBlocksSnapshot() const {
 juce::String PedaLMProcessor::getCurrentDsl() const {
     std::lock_guard<std::mutex> lk(stateMutex);
     return currentDsl;
+}
+
+juce::String PedaLMProcessor::exportLiveSpDsl(const std::vector<std::pair<int, int>>& customEdges) const {
+    std::vector<ActiveBlockInfo> blocksCopy;
+    juce::String fallbackDsl;
+    {
+        std::lock_guard<std::mutex> lk(stateMutex);
+        blocksCopy = activeBlocks;
+        fallbackDsl = currentDsl;
+    }
+    if (blocksCopy.empty())
+        return fallbackDsl.trim();
+    if (customEdges.empty())
+        return fallbackDsl.trim();
+
+    const int n = static_cast<int>(blocksCopy.size());
+    std::vector<std::vector<int>> adj((size_t)n);
+    std::vector<bool> fromIn((size_t)n, false);
+    for (const auto& e : customEdges) {
+        if (e.first == -1 && e.second >= 0 && e.second < n) {
+            fromIn[(size_t)e.second] = true;
+        } else if (e.first >= 0 && e.first < n && e.second >= 0 && e.second < n && e.first != e.second) {
+            adj[(size_t)e.first].push_back(e.second);
+        }
+    }
+
+    // Collect nodes reachable from IN (-1)
+    std::vector<bool> reachable((size_t)n, false);
+    std::vector<int> bfs;
+    for (int i = 0; i < n; ++i) {
+        if (fromIn[(size_t)i]) {
+            reachable[(size_t)i] = true;
+            bfs.push_back(i);
+        }
+    }
+    for (size_t bi = 0; bi < bfs.size(); ++bi) {
+        for (int v : adj[(size_t)bfs[bi]]) {
+            if (!reachable[(size_t)v]) {
+                reachable[(size_t)v] = true;
+                bfs.push_back(v);
+            }
+        }
+    }
+
+    // If user dropped blocks freely without wiring IN yet, include all blocks in placement order
+    bool anyReachable = !bfs.empty();
+    if (!anyReachable) {
+        for (int i = 0; i < n; ++i)
+            reachable[(size_t)i] = true;
+    }
+
+    std::vector<int> indeg((size_t)n, 0);
+    for (int u = 0; u < n; ++u) {
+        if (!reachable[(size_t)u]) continue;
+        for (int v : adj[(size_t)u])
+            if (reachable[(size_t)v])
+                indeg[(size_t)v]++;
+    }
+
+    std::vector<int> ordered;
+    ordered.reserve((size_t)n);
+    std::vector<bool> emitted((size_t)n, false);
+    for (int step = 0; step < n; ++step) {
+        int pick = -1;
+        for (int i = 0; i < n; ++i) {
+            if (reachable[(size_t)i] && !emitted[(size_t)i] && indeg[(size_t)i] == 0) {
+                pick = i;
+                break;
+            }
+        }
+        if (pick < 0)
+            break;
+        emitted[(size_t)pick] = true;
+        ordered.push_back(pick);
+        for (int v : adj[(size_t)pick])
+            if (reachable[(size_t)v])
+                indeg[(size_t)v]--;
+    }
+    // Append any remaining reachable nodes (defensive fallback)
+    for (int i = 0; i < n; ++i)
+        if (reachable[(size_t)i] && !emitted[(size_t)i])
+            ordered.push_back(i);
+
+    juce::StringArray lines;
+    for (int idx : ordered)
+        lines.add(formatBlockDslCall(blocksCopy[(size_t)idx]));
+    return lines.joinIntoString("\n").trim();
 }
 juce::String PedaLMProcessor::getLastThink() const {
     std::lock_guard<std::mutex> lk(stateMutex);

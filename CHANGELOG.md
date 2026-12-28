@@ -3,6 +3,20 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.2.0-alpha.11] - 2026-12-29
+
+### Added
+- **Non-Empty Stage Guard for Top `Generate` & Save-via-Rename Continuation (`PluginEditor`)**:
+  - Clicking `Generate` (or the top preset Omnibar) on a non-empty, manually edited rig with no active AI session now opens a unified `New AI Preset` confirmation modal asking whether to save the current rig first (`Save` / `Discard` / `Cancel`).
+  - Choosing `Save` switches cleanly into inline top `RenameSave` (pre-filling `"Custom Rig"` when on `Init` to avoid colliding with built-in `Init`), and upon saving automatically resets to a clean `Init` stage and opens AI `PromptInput`; canceling rename preserves the current rig untouched.
+  - Clicking `Generate` on a cleanly loaded, unmodified preset clears directly to `Init` and opens `PromptInput`.
+
+### Fixed
+- **Live Manual Knob & Custom DAG → SP-DSL Synchronization for Multi-Turn Bot Drawer (`PluginProcessor`, `PluginEditor`, `EngineMain`, `SelfTestMain`)**:
+  - Synchronized manual knob adjustments (`setBlockParamRaw`) back into physical parameter values and live `currentDsl` (preserving both serial chains and `split:` parallel trees), and added `exportLiveSpDsl()` for topological export of custom Blueprint DAG wiring.
+  - Fixed `submitBotFollowUp()` overriding live manual rig edits with stale `commits[headIdx].dsl`; sending a message in the Bot Drawer on any non-empty stage (with or without prior AI history) now always injects the live SP-DSL into the prompt (`修改需求：`) and suppresses conflicting stale chat turns when the rig has diverged manually.
+  - Added automated live knob & custom-DAG SP-DSL synchronization verification to `PedaLMSelfTest`.
+
 ## [0.2.0-alpha.10] - 2026-12-29
 
 ### Added
