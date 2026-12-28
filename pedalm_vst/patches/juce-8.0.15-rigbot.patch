@@ -1,0 +1,170 @@
+diff --git a/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h b/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
+index a4ddcf2..c0fc7d2 100644
+--- a/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
++++ b/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
+@@ -280,9 +280,18 @@ public:
+     }
+ 
+     //==============================================================================
++    /** Optional custom dark Audio & ASIO dialog override registered by the app. */
++    inline static std::function<void()> customAudioSettingsDialogHook;
++
+     /** Shows an audio properties dialog box modally. */
+     void showAudioSettingsDialog()
+     {
++        if (customAudioSettingsDialogHook != nullptr)
++        {
++            customAudioSettingsDialogHook();
++            return;
++        }
++
+         DialogWindow::LaunchOptions o;
+ 
+         int maxNumInputs = 0, maxNumOutputs = 0;
+@@ -471,9 +480,9 @@ private:
+               deviceSelector (deviceManagerToUse,
+                               0, maxAudioInputChannels,
+                               0, maxAudioOutputChannels,
+-                              true,
++                              false,
+                               (pluginHolder.processor.get() != nullptr && pluginHolder.processor->producesMidi()),
+-                              true, false),
++                              false, false),
+               shouldMuteLabel  ("Feedback Loop:", "Feedback Loop:"),
+               shouldMuteButton ("Mute audio input")
+         {
+@@ -832,7 +841,7 @@ private:
+     void buttonClicked (Button* button) override
+     {
+         PopupMenu m;
+-        m.addItem (1, TRANS ("Audio/MIDI Settings..."));
++        m.addItem (1, TRANS ("Audio / ASIO Settings..."));
+         m.addSeparator();
+         m.addItem (2, TRANS ("Save current state..."));
+         m.addItem (3, TRANS ("Load a saved state..."));
+@@ -851,7 +860,8 @@ private:
+     {
+     public:
+         MainContentComponent (StandaloneFilterWindow& filterWindow)
+-            : owner (filterWindow), notification (this),
++            : owner (filterWindow),
++              notification (this, [this]() { owner.pluginHolder->getMuteInputValue().setValue (false); }),
+               editor (owner.getAudioProcessor()->hasEditor() ? owner.getAudioProcessor()->createEditorAndMakeActive()
+                                                              : new GenericAudioProcessorEditor (*owner.getAudioProcessor()))
+         {
+@@ -919,47 +929,65 @@ private:
+         class NotificationArea : public Component
+         {
+         public:
+-            enum { height = 30 };
++            enum { height = 28 };
+ 
+-            NotificationArea (Button::Listener* settingsButtonListener)
+-                : notification ("notification", "Audio input is muted to avoid feedback loop"),
++            NotificationArea (Button::Listener* settingsButtonListener, std::function<void()> onUnmuteCb = {})
++                : notification ("notification", "Audio input muted to prevent feedback"),
+                  #if JUCE_IOS || JUCE_ANDROID
+                   settingsButton ("Unmute Input")
+                  #else
+-                  settingsButton ("Settings...")
++                  settingsButton ("Audio / ASIO")
+                  #endif
++                  , unmuteButton ("Unmute")
+             {
+                 setOpaque (true);
+ 
+-                notification.setColour (Label::textColourId, Colours::black);
++                notification.setColour (Label::textColourId, Colour (0xffc9d1df));
++                notification.setFont (FontOptions (12.0f));
++
++                unmuteButton.setColour (TextButton::buttonColourId, Colour (0xff232936));
++                unmuteButton.setColour (TextButton::textColourOffId, Colour (0xffe5a93b));
++                unmuteButton.onClick = std::move (onUnmuteCb);
+ 
++                settingsButton.setColour (TextButton::buttonColourId, Colour (0xff1d222d));
++                settingsButton.setColour (TextButton::textColourOffId, Colour (0xffd5dce8));
+                 settingsButton.addListener (settingsButtonListener);
+ 
+                 addAndMakeVisible (notification);
++               #if ! JUCE_IOS && ! JUCE_ANDROID
++                addAndMakeVisible (unmuteButton);
++               #endif
+                 addAndMakeVisible (settingsButton);
+             }
+ 
+             void paint (Graphics& g) override
+             {
+                 auto r = getLocalBounds();
+-
+-                g.setColour (Colours::darkgoldenrod);
++                g.setColour (Colour (0xff161a22));
++                g.fillRect (r);
++                g.setColour (Colour (0xff272e3c));
+                 g.fillRect (r.removeFromBottom (1));
+ 
+-                g.setColour (Colours::lightgoldenrodyellow);
+-                g.fillRect (r);
++                // Quiet amber status indicator dot
++                g.setColour (Colour (0xffe5a93b));
++                g.fillEllipse (12.0f, static_cast<float> (getHeight()) * 0.5f - 3.0f, 6.0f, 6.0f);
+             }
+ 
+             void resized() override
+             {
+-                auto r = getLocalBounds().reduced (5);
+-
+-                settingsButton.setBounds (r.removeFromRight (70));
++                auto r = getLocalBounds().reduced (8, 4);
++                settingsButton.setBounds (r.removeFromRight (92));
++               #if ! JUCE_IOS && ! JUCE_ANDROID
++                r.removeFromRight (6);
++                unmuteButton.setBounds (r.removeFromRight (66));
++               #endif
++                r.removeFromLeft (18);
+                 notification.setBounds (r);
+             }
+         private:
+             Label notification;
+             TextButton settingsButton;
++            TextButton unmuteButton;
+         };
+ 
+         //==============================================================================
+diff --git a/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp b/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp
+index e1c9708..ce4c6e7 100644
+--- a/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp
++++ b/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp
+@@ -1028,6 +1028,7 @@ extern bool juce_isRunningInWine();
+ //==============================================================================
+ ImagePixelData::Ptr NativeImageType::create (Image::PixelFormat format, int width, int height, bool clearImage) const
+ {
++#ifndef PEDALM_FORCE_GDI_RENDERER
+     if (! juce_isRunningInWine())
+     {
+         SharedResourcePointer<DirectX> directX;
+@@ -1039,6 +1040,7 @@ ImagePixelData::Ptr NativeImageType::create (Image::PixelFormat format, int widt
+         if (directX->adapters.getFactory() != nullptr)
+             return new Direct2DPixelData (format, width, height, clearImage);
+     }
++#endif
+ 
+     return new SoftwarePixelData { format, width, height, clearImage };
+ }
+diff --git a/modules/juce_gui_basics/native/juce_Windowing_windows.cpp b/modules/juce_gui_basics/native/juce_Windowing_windows.cpp
+index 98859c5..05de943 100644
+--- a/modules/juce_gui_basics/native/juce_Windowing_windows.cpp
++++ b/modules/juce_gui_basics/native/juce_Windowing_windows.cpp
+@@ -4603,7 +4603,13 @@ extern bool juce_isRunningInWine();
+ 
+ ComponentPeer* Component::createNewPeer (int styleFlags, void* parentHWND)
+ {
++#ifdef PEDALM_FORCE_GDI_RENDERER
++    // Use GDI/Software renderer so VST3 DLL unload (FreeLibrary/DllMain) never deadlocks
++    // releasing a D3D11/Direct2D device inside Intel Iris Xe / Optimus graphics drivers!
++    const auto renderer = 0;
++#else
+     const auto renderer = juce_isRunningInWine() ? 0 : 1;
++#endif
+     return new HWNDComponentPeer { *this, styleFlags, (HWND) parentHWND, false, renderer };
+ }
+ 

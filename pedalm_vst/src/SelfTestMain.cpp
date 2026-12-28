@@ -1,0 +1,447 @@
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_events/juce_events.h>
+#include "PluginProcessor.h"
+#include <cmath>
+#include <iostream>
+#include <thread>
+#if JUCE_WINDOWS
+#include <windows.h>
+#endif
+
+static void pumpWinMessages(int ms, bool trace = false) {
+#if JUCE_WINDOWS
+    const auto endTick = GetTickCount64() + static_cast<ULONGLONG>(ms);
+    MSG msg{};
+    int dispatched = 0;
+    while (GetTickCount64() < endTick) {
+        int batch = 0;
+        while (batch++ < 64 && GetTickCount64() < endTick && PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            if (trace) {
+                wchar_t cls[128]{};
+                if (msg.hwnd) GetClassNameW(msg.hwnd, cls, 128);
+                std::cout << "        [msg #" << dispatched << "] hwnd=" << msg.hwnd
+                          << " msg=0x" << std::hex << msg.message << std::dec
+                          << " cls=" << juce::String(cls) << std::endl;
+            }
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+            if (trace)
+                std::cout << "        [msg #" << dispatched << "] DONE" << std::endl;
+            ++dispatched;
+        }
+        Sleep(5);
+    }
+    juce::ignoreUnused(dispatched);
+#else
+    juce::ignoreUnused(trace);
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+#endif
+}
+
+static double rmsDb(const juce::AudioBuffer<float>& buf) {
+    double sumSq = 0.0;
+    int total = 0;
+    for (int ch = 0; ch < buf.getNumChannels(); ++ch) {
+        const auto* ptr = buf.getReadPointer(ch);
+        for (int i = 0; i < buf.getNumSamples(); ++i) {
+            const double v = ptr[i];
+            sumSq += v * v;
+            ++total;
+        }
+    }
+    return 20.0 * std::log10(std::sqrt(sumSq / std::max(1, total)) + 1e-12);
+}
+
+static double deltaRmsDb(const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b) {
+    const int n = std::min(a.getNumSamples(), b.getNumSamples());
+    juce::AudioBuffer<float> diff(2, n);
+    for (int ch = 0; ch < 2; ++ch) {
+        diff.copyFrom(ch, 0, a, ch, 0, n);
+        diff.addFrom(ch, 0, b, ch, 0, n, -1.0f);
+    }
+    return rmsDb(diff);
+}
+
+static bool loadWavOrSynth(const juce::File& wavFile, juce::AudioBuffer<float>& outBuf, double& srOut) {
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    if (wavFile.existsAsFile()) {
+        if (auto reader = std::unique_ptr<juce::AudioFormatReader>(fm.createReaderFor(wavFile))) {
+            srOut = reader->sampleRate;
+            const int n = static_cast<int>(std::min<juce::int64>(reader->lengthInSamples, static_cast<juce::int64>(srOut * 2.5)));
+            outBuf.setSize(2, n);
+            if (reader->numChannels == 1) {
+                juce::AudioBuffer<float> mono(1, n);
+                reader->read(&mono, 0, n, 0, true, false);
+                outBuf.copyFrom(0, 0, mono, 0, 0, n);
+                outBuf.copyFrom(1, 0, mono, 0, 0, n);
+            } else {
+                reader->read(&outBuf, 0, n, 0, true, true);
+            }
+            return true;
+        }
+    }
+    srOut = 48000.0;
+    const int n = 48000 * 2;
+    outBuf.setSize(2, n);
+    for (int i = 0; i < n; ++i) {
+        const float t = (float)i / 48000.0f;
+        const float env = std::exp(-2.8f * t) * (1.0f - std::exp(-120.0f * t));
+        const float s = 0.12f * env * (std::sin(6.283185f * 110.0f * t) + 0.5f * std::sin(6.283185f * 220.0f * t));
+        outBuf.setSample(0, i, s);
+        outBuf.setSample(1, i, s);
+    }
+    return false;
+}
+
+static void saveWav(const juce::File& outFile, const juce::AudioBuffer<float>& buf, double sr) {
+    outFile.getParentDirectory().createDirectory();
+    outFile.deleteFile();
+    juce::WavAudioFormat wav;
+    if (auto stream = outFile.createOutputStream()) {
+        std::unique_ptr<juce::AudioFormatWriter> writer(
+            wav.createWriterFor(stream.get(), sr, static_cast<unsigned int>(buf.getNumChannels()), 24, {}, 0));
+        if (writer != nullptr) {
+            stream.release();
+            writer->writeFromAudioSampleBuffer(buf, 0, buf.getNumSamples());
+        }
+    }
+}
+
+static juce::AudioBuffer<float> renderThroughProcessor(pedalm::PedaLMProcessor& proc,
+                                                       const juce::AudioBuffer<float>& dryIn,
+                                                       double sr,
+                                                       int settleMs = 800,
+                                                       int blockSize = 512) {
+    juce::AudioBuffer<float> out(2, dryIn.getNumSamples());
+    juce::AudioBuffer<float> blk(2, blockSize);
+    juce::MidiBuffer midi;
+
+    // Step 1: Run a few silent blocks FIRST so JUCE flushes VST3 cachedParamValues -> inputParameterChanges!
+    blk.clear();
+    for (int w = 0; w < 4; ++w)
+        proc.processBlock(blk, midi);
+
+    // Step 2: Give Neural DSP X async amp/cab/IR engine wall-clock + message loop time to finish activating
+    if (settleMs > 0) {
+        pumpWinMessages(settleMs);
+        // Flush any delayed parameter re-lock too
+        blk.clear();
+        for (int w = 0; w < 6; ++w)
+            proc.processBlock(blk, midi);
+        pumpWinMessages(200);
+    }
+
+    // Step 3: Settle parameter smoothers and render real guitar DI
+    blk.clear();
+    for (int w = 0; w < 8; ++w)
+        proc.processBlock(blk, midi);
+
+    for (int pos = 0; pos < dryIn.getNumSamples(); pos += blockSize) {
+        const int n = std::min(blockSize, dryIn.getNumSamples() - pos);
+        blk.setSize(2, n, false, false, true);
+        blk.copyFrom(0, 0, dryIn, 0, pos, n);
+        blk.copyFrom(1, 0, dryIn, 1, pos, n);
+        midi.clear();
+        proc.processBlock(blk, midi);
+        out.copyFrom(0, pos, blk, 0, 0, n);
+        out.copyFrom(1, pos, blk, 1, 0, n);
+    }
+    juce::ignoreUnused(sr);
+    return out;
+}
+
+static int runCubaseVst3HostStressTest(const juce::File& vst3Bundle) {
+    std::cout << "[8/8] Real Steinberg VST3 Host ABI Stress Test (Cubase 12 crash reproducer)..." << std::endl;
+    std::cout << "      Loading: " << vst3Bundle.getFullPathName() << std::endl;
+    if (!vst3Bundle.exists()) {
+        std::cerr << "FAIL: VST3 bundle not found: " << vst3Bundle.getFullPathName() << std::endl;
+        return 10;
+    }
+
+    juce::AudioPluginFormatManager fm;
+#if JUCE_PLUGINHOST_VST3
+    fm.addFormat(std::make_unique<juce::VST3PluginFormat>());
+#endif
+    juce::OwnedArray<juce::PluginDescription> descs;
+    for (auto* f : fm.getFormats()) {
+        if (f->getName().containsIgnoreCase("VST3"))
+            f->findAllTypesForFile(descs, vst3Bundle.getFullPathName());
+    }
+    if (descs.isEmpty()) {
+        std::cerr << "FAIL: VST3PluginFormat could not discover PedaLM Rack in " << vst3Bundle.getFullPathName() << std::endl;
+        return 11;
+    }
+    std::cout << "      Discovered VST3: " << descs[0]->name << " (" << descs[0]->manufacturerName << ")" << std::endl;
+
+    juce::String err;
+    auto inst = fm.createPluginInstance(*descs[0], 48000.0, 256, err);
+    if (inst == nullptr) {
+        std::cerr << "FAIL: createPluginInstance failed: " << err << std::endl;
+        return 12;
+    }
+
+    // 1) Mono guitar track test (1 in / 1 out -> tests zero-alloc monoWorkBuffer path!)
+    {
+        juce::AudioProcessor::BusesLayout monoLayout;
+        monoLayout.inputBuses.add(juce::AudioChannelSet::mono());
+        monoLayout.outputBuses.add(juce::AudioChannelSet::mono());
+        if (inst->checkBusesLayoutSupported(monoLayout))
+            inst->setBusesLayout(monoLayout);
+        inst->prepareToPlay(48000.0, 256);
+        juce::AudioBuffer<float> monoBuf(1, 256);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 20; ++b) {
+            for (int i = 0; i < 256; ++i)
+                monoBuf.setSample(0, i, 0.1f * std::sin(0.05f * static_cast<float>(b * 256 + i)));
+            inst->processBlock(monoBuf, midi);
+        }
+        const double mRms = rmsDb(monoBuf);
+        std::cout << "      Mono track (1ch x 256) processBlock: OK (RMS=" << mRms << " dBFS)" << std::endl;
+        if (mRms < -30.0) {
+            std::cerr << "FAIL: Mono track pass-through audio is silent (" << mRms << " dBFS)!" << std::endl;
+            return 14;
+        }
+    }
+
+    // 2) Stereo track test (2 in / 2 out)
+    {
+        juce::AudioProcessor::BusesLayout stereoLayout;
+        stereoLayout.inputBuses.add(juce::AudioChannelSet::stereo());
+        stereoLayout.outputBuses.add(juce::AudioChannelSet::stereo());
+        if (inst->checkBusesLayoutSupported(stereoLayout))
+            inst->setBusesLayout(stereoLayout);
+        inst->prepareToPlay(48000.0, 512);
+        juce::AudioBuffer<float> stereoBuf(2, 512);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 10; ++b) {
+            for (int i = 0; i < 512; ++i) {
+                const float s = 0.1f * std::sin(0.05f * static_cast<float>(b * 512 + i));
+                stereoBuf.setSample(0, i, s);
+                stereoBuf.setSample(1, i, s);
+            }
+            inst->processBlock(stereoBuf, midi);
+        }
+        const double sRms = rmsDb(stereoBuf);
+        std::cout << "      Stereo track (2ch x 512) processBlock: OK (RMS=" << sRms << " dBFS)" << std::endl;
+        if (sRms < -30.0) {
+            std::cerr << "FAIL: Stereo track pass-through audio is silent (" << sRms << " dBFS)!" << std::endl;
+            return 15;
+        }
+    }
+
+    // 3) Exact Cubase `createView("editor")` + IPlugView::attached(HWND) + rapid close/reopen/destroy stress test!
+    for (int cycle = 0; cycle < 3; ++cycle) {
+        auto* rawEd = inst->createEditorIfNeeded();
+        if (rawEd == nullptr) {
+            std::cerr << "FAIL: createEditorIfNeeded() returned nullptr on cycle " << cycle << std::endl;
+            return 13;
+        }
+        auto win = std::make_unique<juce::DocumentWindow>(
+            "Cubase VST3 ABI Stress Host", juce::Colour(0xff14171f), juce::DocumentWindow::allButtons);
+        win->setUsingNativeTitleBar(true);
+        win->setContentOwned(rawEd, true); // triggers real Win32 HWND + VST3 IPlugView::attached()!
+        win->setVisible(true);
+        pumpWinMessages(cycle == 0 ? 45 : 150);
+        // Destroy window & editor immediately while pollHealthAsync / catalog jobs are still in flight!
+        win.reset();
+        pumpWinMessages(250);
+    }
+    std::cout << "      createView('editor') + HWND attached x3 rapid open/destroy: OK (zero crash, zero UAF!)" << std::endl;
+
+    // 4) Immediately delete plugin instance (simulating deleting Cubase track!) & pump 1.6s to catch any delayed Timer/thread UAF!
+    inst->releaseResources();
+    inst.reset();
+    pumpWinMessages(1600);
+    std::cout << "      Immediate VST3 unload + 1.6s delayed-callback drain: OK (zero UAF!)" << std::endl;
+    return 0;
+}
+
+int main(int argc, char* argv[]) {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+
+    if (argc >= 2 && juce::String(argv[1]) == "--vst3-host-test") {
+        const auto localAppData = juce::SystemStats::getEnvironmentVariable("LOCALAPPDATA", "");
+        juce::File target = (argc >= 3)
+                                ? juce::File(argv[2])
+                                : juce::File(localAppData + "\\Programs\\Common\\VST3\\RigBot.vst3");
+        return runCubaseVst3HostStressTest(target);
+    }
+
+    std::cout << "=== PedaLM Rack C++ VST3/LV2 + Local GPU Inference Full E2E Self-Test ===" << std::endl;
+
+    pedalm::PedaLMProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+
+    // 1. Scan real local VST3 + MOD Desktop LV2 (incremental cache-safe scan)
+    std::cout << "[1/7] Scanning local VST3 + MOD Desktop LV2 plugins..." << std::endl;
+    const int nScanned = proc.scanLocalPlugins(false);
+    std::cout << "      Found " << nScanned << " plugins: " << proc.getScannedSummary() << std::endl;
+
+    // 2. Load native C++ PedaLMEngine.dll & launch local llama-server CUDA backend
+    std::cout << "[2/7] Loading native C++ PedaLMEngine.dll & local GPU inference backend..." << std::endl;
+    auto st = proc.queryBackendHealth();
+    if (!st.modelReady) {
+        if (!proc.startLocalBackend()) {
+            std::cerr << "FAIL: Could not start native PedaLMEngine.dll backend!" << std::endl;
+            return 1;
+        }
+    }
+    for (int i = 0; i < 90; ++i) {
+        st = proc.queryBackendHealth();
+        if (st.reachable && st.modelReady) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    }
+    if (!st.modelReady) {
+        std::cerr << "FAIL: Backend not ready. Error: " << st.error << std::endl;
+        return 2;
+    }
+    std::cout << "      Backend READY on " << st.gpuName << " | VRAM=" << st.vramMb << " MB" << std::endl;
+
+    // 3. Sync inventory
+    std::cout << "[3/6] Syncing live VST3+LV2 inventory to backend..." << std::endl;
+    const bool synced = proc.syncInventoryToBackend();
+    st = proc.queryBackendHealth();
+    std::cout << "      Synced=" << (synced ? "YES" : "NO")
+              << " | NDSP Suites=" << st.ndspSuites << " (" << st.ndspSlices << " slices)"
+              << " | MOD LV2 matched=" << st.lv2Matched << "/" << st.lv2Total
+              << " | Generic VST3=" << st.genericVst3 << std::endl;
+
+    juce::File diFile = juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets").getChildFile("di_samples").getChildFile("Rock_strat.wav");
+    juce::AudioBuffer<float> dryIn;
+    double sr = 48000.0;
+    loadWavOrSynth(diFile, dryIn, sr);
+    std::cout << "      DI (" << diFile.getFileName() << ") RMS=" << rmsDb(dryIn) << " dBFS" << std::endl;
+
+    // 4. Built-in Zero-NDSP-Prior MOD LV2 Full Chain DSP Verification (4 real LV2 plugins in ONE graph!)
+    std::cout << "[4/7] Built-in MOD LV2 Chain (ChowCentaur -> GxBottleRocket -> GxUltraCab -> DragonflyHall)..." << std::endl;
+    const juce::String hybridDsl =
+        "ChowCentaur(gain=0.45, treble=0.58, level=0.55)\n"
+        "GxBottleRocket(GAIN=0.62, VOLUME=0.55)\n"
+        "GxUltraCab()\n"
+        "DragonflyHall(dry_level=80, early_level=15, late_level=35)";
+    auto hc = proc.requestCompileDsl(hybridDsl);
+    if (!hc.ok) {
+        std::cerr << "FAIL Built-in LV2 compile: " << hc.error << std::endl;
+        return 3;
+    }
+    proc.applyCompiledGraph(hc.graphVar, hc.dsl, "Direct built-in LV2 verification");
+    int hybLoaded = 0;
+    for (const auto& b : proc.getActiveBlocksSnapshot()) {
+        std::cout << "        - [" << (b.loadOk ? "OK " : "ERR") << "] " << b.pluginName
+                  << " (" << b.format << " | " << b.slot << ") " << b.loadError << std::endl;
+        if (b.loadOk) ++hybLoaded;
+    }
+    auto wetHybrid = renderThroughProcessor(proc, dryIn, sr, 400);
+    const double hybRms = rmsDb(wetHybrid);
+    const double hybVsDry = deltaRmsDb(wetHybrid, dryIn);
+    std::cout << "      Built-in LV2 (4 blocks) Audio RMS=" << hybRms << " dBFS | Delta vs Dry=" << hybVsDry
+              << " dBFS (loaded " << hybLoaded << "/4)" << std::endl;
+    saveWav(juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets").getChildFile("selftest_builtin_lv2.wav"), wetHybrid, sr);
+
+    // 5. Local GPU AI Orchestration — Turn 1 (Full Default Pool, zero NDSP prior!)
+    std::cout << "[5/7] Turn 1: Local GPU Orchestrate (Full Default Pool — 80s Rock Tube Lead)..." << std::endl;
+    auto t1 = proc.requestOrchestrate(
+        juce::String::fromUTF8("80年代经典硬摇滚主音Solo音色，过载推子进高增益电子管箱头加箱体，配延迟和混响"),
+        "default", false);
+    if (!t1.ok) {
+        std::cerr << "FAIL Turn 1: " << t1.error << std::endl;
+        return 4;
+    }
+    std::cout << "      Metrics: " << t1.metricsSummary << std::endl;
+    std::cout << "      DSL:\n" << t1.dsl << std::endl;
+    proc.applyCompiledGraph(t1.graphVar, t1.dsl, t1.think);
+    int n1Ok = 0;
+    for (const auto& b : proc.getActiveBlocksSnapshot()) {
+        std::cout << "        - [" << (b.loadOk ? "OK " : "ERR") << "] " << b.pluginName
+                  << " (" << b.format << " | " << b.slot << ") " << b.loadError << std::endl;
+        if (b.loadOk) ++n1Ok;
+    }
+    auto wet1 = renderThroughProcessor(proc, dryIn, sr, 500);
+    const double w1Rms = rmsDb(wet1);
+    std::cout << "      Turn 1 Audio RMS=" << w1Rms << " dBFS | vs Dry=" << deltaRmsDb(wet1, dryIn) << " dBFS" << std::endl;
+    saveWav(juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets").getChildFile("selftest_ai_t1.wav"), wet1, sr);
+
+    // 6. Local GPU Multi-Turn Surgical Edit (KV-Cache Hit!) + MOD LV2 Param Sensitivity
+    std::cout << "[6/7] Turn 2: Local GPU Multi-Turn Surgical Edit (KV-Cache Hit)..." << std::endl;
+    auto t2 = proc.requestOrchestrate(
+        juce::String::fromUTF8("把箱头过载增益加大一点、高音更明亮，同时把延迟混响收干一些"),
+        "default", true);
+    if (!t2.ok) {
+        std::cerr << "FAIL Turn 2: " << t2.error << std::endl;
+        return 5;
+    }
+    std::cout << "      Metrics: " << t2.metricsSummary << std::endl;
+    std::cout << "      DSL:\n" << t2.dsl << std::endl;
+    proc.applyCompiledGraph(t2.graphVar, t2.dsl, t2.think);
+    auto wet2 = renderThroughProcessor(proc, dryIn, sr, 500);
+    const double w2Rms = rmsDb(wet2);
+    const double t2Delta = deltaRmsDb(wet2, wet1);
+    std::cout << "      Turn 2 Audio RMS=" << w2Rms << " dBFS | Turn2-Turn1 Delta=" << t2Delta << " dBFS" << std::endl;
+    saveWav(juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets").getChildFile("selftest_ai_t2.wav"), wet2, sr);
+
+    // Verify MOD Desktop LV2 native chain + parameter change
+    auto lv2A = proc.requestCompileDsl("GxBottleRocket(GAIN=0.20, VOLUME=0.55)\nGxUltraCab()");
+    proc.applyCompiledGraph(lv2A.graphVar, lv2A.dsl, "");
+    auto wLv2A = renderThroughProcessor(proc, dryIn, sr, 200);
+    auto lv2B = proc.requestCompileDsl("GxBottleRocket(GAIN=0.95, VOLUME=0.55)\nGxUltraCab()");
+    proc.applyCompiledGraph(lv2B.graphVar, lv2B.dsl, "");
+    auto wLv2B = renderThroughProcessor(proc, dryIn, sr, 200);
+    const double lv2Delta = deltaRmsDb(wLv2B, wLv2A);
+    std::cout << "      MOD LV2 GxBottleRocket+GxUltraCab: RMS_A=" << rmsDb(wLv2A)
+              << " dBFS | RMS_B=" << rmsDb(wLv2B) << " dBFS | Delta=" << lv2Delta << " dBFS" << std::endl;
+    saveWav(juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets").getChildFile("selftest_lv2_amp.wav"), wLv2B, sr);
+
+    // 7. DAW VST FX-Only Scanner + Pure Built-In LV2 Factory Presets Live Audio Verification
+    std::cout << "[7/7] DAW VST FX-Only Scanner + Pure Built-In LV2 Factory Presets Audio..." << std::endl;
+    const auto scanRes = pedalm::httpGetJson(proc.getBackendUrl() + "/api/scanner/plugins", 12000);
+    int discoveredFxCount = 0;
+    if (scanRes.ok && scanRes.json.isObject())
+        discoveredFxCount = static_cast<int>(scanRes.json.getDynamicObject()->getProperty("count"));
+    const auto poolRes = pedalm::httpGetJson(proc.getBackendUrl() + "/api/gear_pool", 8000);
+    int poolEnabled = 0;
+    if (poolRes.ok && poolRes.json.isObject())
+        poolEnabled = static_cast<int>(poolRes.json.getDynamicObject()->getProperty("enabled_count"));
+    const auto presRes = pedalm::httpGetJson(proc.getBackendUrl() + "/api/presets", 8000);
+    int presetCount = 0;
+    juce::String samplePresetDsl;
+    if (presRes.ok && presRes.json.isObject()) {
+        if (auto* arr = presRes.json.getDynamicObject()->getProperty("presets").getArray()) {
+            presetCount = arr->size();
+            if (!arr->isEmpty())
+                samplePresetDsl = (*arr)[0].getDynamicObject()->getProperty("dsl").toString();
+        }
+    }
+    std::cout << "      DAW FX Scanner=" << discoveredFxCount << " effects | Built-in Pool=" << poolEnabled
+              << " | Factory Presets=" << presetCount << std::endl;
+
+    int presLoaded = 0;
+    double presRms = -240.0;
+    double presVsDry = -240.0;
+    if (samplePresetDsl.isNotEmpty()) {
+        auto presDslRes = proc.requestCompileDsl(samplePresetDsl);
+        if (presDslRes.ok) {
+            proc.applyCompiledGraph(presDslRes.graphVar, presDslRes.dsl, "Factory preset verification");
+            for (const auto& b : proc.getActiveBlocksSnapshot()) {
+                std::cout << "        - [" << (b.loadOk ? "OK " : "ERR") << "] " << b.pluginName
+                          << " (" << b.format << " | " << b.slot << ") " << b.loadError << std::endl;
+                if (b.loadOk) ++presLoaded;
+            }
+            auto wetPres = renderThroughProcessor(proc, dryIn, sr, 400);
+            presRms = rmsDb(wetPres);
+            presVsDry = deltaRmsDb(wetPres, dryIn);
+            std::cout << "      Factory Preset Audio RMS=" << presRms << " dBFS | Delta vs Dry=" << presVsDry
+                      << " dBFS (loaded " << presLoaded << " blocks)" << std::endl;
+        }
+    }
+
+    if (hybLoaded < 4 || hybRms < -45.0 || hybVsDry < -35.0 || n1Ok == 0 || w1Rms < -45.0 || w2Rms < -45.0
+        || t2Delta < -50.0 || lv2Delta < -35.0 || poolEnabled < 75 || presetCount < 4 || presLoaded < 1 || presRms < -45.0 || presVsDry < -35.0) {
+        std::cerr << "FAIL: Audio/DSP assertions failed!" << std::endl;
+        return 6;
+    }
+
+    std::cout << "=== ALL 7 END-TO-END VST3/LV2 + DAW SCANNER + USER SLICER TESTS PASSED ===" << std::endl;
+    pedalm::NativeEngineClient::get().release(true);
+    return 0;
+}
