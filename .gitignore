@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 *.pyo
 .venv/
+.venv_*/
 venv/
 .pytest_cache/
 
@@ -12,6 +13,7 @@ venv/
 *.key
 *.pem
 .astra_channel_conn.json
+.deepseek_channel_conn.json
 cf/
 creds.json
 *_creds.json
@@ -21,6 +23,8 @@ hf_stage/
 ms_stage/
 hf_export_*/
 *.tar.gz
+*.gguf
+*.kvstate
 lv2_env/*.so
 lv2_env/lv2_isolated_runner
 lv2_env/lv2_port_index_linux.json
@@ -28,12 +32,24 @@ lv2_env/lv2_port_index_linux.json
 # Large Models, Checkpoints & Training Logs
 checkpoints/
 models/
+local_assets/
+pedalm_vst/third_party/
+pedalm_vst/build/
+pedalm_vst/dist/
+pedalm_vst/release/
+release/
 *.safetensors
 *.pt
 *.pth
 *.bin
 *.onnx
 *.log
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.exp
+*.lib
 tb_logs/
 wandb/
 
@@ -44,6 +60,8 @@ di_bank_ood_public/
 human_eval_*/
 astra_zeroshot_*/
 compare_4way_studio/
+mushra_eval/bundle/
+mushra_eval/data/
 *.wav
 *.flac
 *.mp3
