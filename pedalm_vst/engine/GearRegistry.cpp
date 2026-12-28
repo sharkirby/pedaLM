@@ -2362,11 +2362,37 @@ juce::var GearRegistry::getGearPoolJson() const {
         const std::string dispName = (std::string(kind) == "lv2") ? getDisplayName(nm) : nm;
         const std::string hwOrig = (std::string(kind) == "lv2") ? getHardwareOrigin(nm) : offName;
         const std::string pkName = (std::string(kind) == "lv2") ? getPackName(nm) : std::string("user");
+
+        // Classify engine/format source cleanly for UI source filter (lv2 | aida | nam | vst)
+        std::string srcTag = "lv2";
+        if (std::string(kind) != "lv2") {
+            srcTag = "vst";
+        } else {
+            auto toLow = [](std::string s) {
+                std::transform(s.begin(), s.end(), s.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                return s;
+            };
+            auto itU = canonicalToUri.find(nm);
+            const std::string uriLow = (itU != canonicalToUri.end()) ? toLow(itU->second) : std::string();
+            auto itA = canonicalToLv2Asset.find(nm);
+            const std::string assetLow = (itA != canonicalToLv2Asset.end()) ? toLow(itA->second.relPath) : std::string();
+            if (uriLow.find("rt-neural-generic") != std::string::npos
+                || uriLow.find("aida") != std::string::npos
+                || assetLow.find("aidax/") != std::string::npos) {
+                srcTag = "aida";
+            } else if (uriLow.find("neural-amp-modeler") != std::string::npos
+                       || assetLow.find(".nam") != std::string::npos) {
+                srcTag = "nam";
+            }
+        }
+
         it->setProperty("name", juce::String::fromUTF8(nm.c_str()));
         it->setProperty("display_name", juce::String::fromUTF8(dispName.c_str()));
         it->setProperty("official_name", juce::String::fromUTF8(dispName.c_str()));
         it->setProperty("hardware_model", juce::String::fromUTF8(hwOrig.c_str()));
         it->setProperty("pack", juce::String::fromUTF8(pkName.c_str()));
+        it->setProperty("source", juce::String::fromUTF8(srcTag.c_str()));
         it->setProperty("kind", kind);
         it->setProperty("slot", po ? po->getProperty("slot") : juce::var(""));
         it->setProperty("category", juce::String::fromUTF8(cat.c_str()));

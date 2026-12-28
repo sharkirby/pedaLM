@@ -23,8 +23,27 @@ static const CategoryDef kCategories[] = {
     { "mod_pitch", "MOD" },
     { "delay",     "DELAY" },
     { "reverb",    "REVERB" },
-    { "user",      "USER" },
 };
+
+static const CategoryDef kSources[] = {
+    { "all",  "ALL" },
+    { "lv2",  "LV2" },
+    { "aida", "AIDA" },
+    { "nam",  "NAM" },
+    { "vst",  "VST" },
+};
+
+static juce::String inferGearSource(const GearPoolItem& g) {
+    if (g.source.isNotEmpty())
+        return g.source.toLowerCase();
+    if (g.kind == "user_vst3_slice" || g.kind == "ndsp" || g.kind.containsIgnoreCase("vst"))
+        return "vst";
+    if (g.name.startsWithIgnoreCase("Aida") || g.hardwareModel.containsIgnoreCase("AIDA-X"))
+        return "aida";
+    if (g.name.startsWithIgnoreCase("Nam") || g.hardwareModel.containsIgnoreCase("NAM"))
+        return "nam";
+    return "lv2";
+}
 
 } // namespace
 
@@ -37,8 +56,9 @@ public:
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
     }
 
-    void setItems(const std::vector<GearPoolItem>& items) {
+    void setItems(const std::vector<GearPoolItem>& items, const juce::String& emptyMsg = {}) {
         entries = items;
+        emptyHint = emptyMsg;
         hoveredIdx = -1;
         updateLayout(getWidth());
         repaint();
@@ -90,6 +110,14 @@ public:
     }
 
     void paint(juce::Graphics& g) override {
+        if (entries.empty()) {
+            auto r = getLocalBounds().toFloat().withHeight(std::min(160.0f, static_cast<float>(getHeight())));
+            g.setColour(juce::Colour(0xff5f687a));
+            g.setFont(art::uiFont(11.8f, false, 0.02f));
+            g.drawText(emptyHint.isNotEmpty() ? emptyHint : juce::String("No matching gears"),
+                       r.toNearestInt(), juce::Justification::centred, true);
+            return;
+        }
         const auto clip = g.getClipBounds().toFloat();
         for (size_t i = 0; i < entries.size() && i < tileRects.size(); ++i) {
             const auto& r = tileRects[i];
@@ -219,6 +247,7 @@ private:
     bool isDraggingOut = false;
     juce::Point<float> pressLocalPos;
     juce::String aiFocusPlugin;
+    juce::String emptyHint;
     float aiPulse = 0.0f;
 };
 
@@ -656,6 +685,103 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+// Restrained Monochrome Hairline Source Filter (ALL | LV2 | AIDA | NAM | VST)
+// ---------------------------------------------------------------------------
+class LowerDeckComponent::SourceFilterStrip final : public juce::Component {
+public:
+    SourceFilterStrip() {
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
+
+    void setSelectedKey(const juce::String& k) {
+        if (selectedKey != k) {
+            selectedKey = k;
+            repaint();
+        }
+    }
+
+    void resized() override {
+        segRects.clear();
+        auto r = getLocalBounds().toFloat().reduced(2.5f, 2.5f);
+        constexpr int n = static_cast<int>(sizeof(kSources) / sizeof(kSources[0]));
+        const float weights[n] = { 0.94f, 0.94f, 1.08f, 1.04f, 0.96f };
+        float sumW = 0.0f;
+        for (float w : weights) sumW += w;
+        float x = r.getX();
+        for (int i = 0; i < n; ++i) {
+            const float sw = (i == n - 1) ? (r.getRight() - x) : (r.getWidth() * (weights[i] / sumW));
+            segRects.emplace_back(x, r.getY(), sw, r.getHeight());
+            x += sw;
+        }
+    }
+
+    void paint(juce::Graphics& g) override {
+        auto b = getLocalBounds().toFloat();
+        // Whisper-quiet recessed dark hairline capsule
+        g.setColour(juce::Colour(0x700a0d13));
+        g.fillRoundedRectangle(b, 6.0f);
+        g.setColour(juce::Colour(0x16ffffff));
+        g.drawRoundedRectangle(b.reduced(0.5f), 6.0f, 0.9f);
+
+        constexpr int n = static_cast<int>(sizeof(kSources) / sizeof(kSources[0]));
+        for (int i = 0; i < n && i < static_cast<int>(segRects.size()); ++i) {
+            const auto& sr = segRects[(size_t)i];
+            const bool isSel = (selectedKey == kSources[i].key);
+            const bool isHov = (hoveredIdx == i && !isSel);
+
+            if (isSel) {
+                g.setColour(juce::Colour(0x1effffff));
+                g.fillRoundedRectangle(sr, 4.5f);
+                g.setColour(juce::Colour(0x28ffffff));
+                g.drawRoundedRectangle(sr.reduced(0.4f), 4.5f, 0.85f);
+            } else if (isHov) {
+                g.setColour(juce::Colour(0x0cffffff));
+                g.fillRoundedRectangle(sr, 4.5f);
+            }
+
+            g.setColour(isSel ? juce::Colour(0xfff1f4f9)
+                              : (isHov ? juce::Colour(0xffc9d1df) : juce::Colour(0xff778091)));
+            g.setFont(art::displayFont(10.2f, isSel, 0.08f));
+            g.drawText(kSources[i].label, sr.toNearestInt(), juce::Justification::centred, false);
+        }
+    }
+
+    void mouseMove(const juce::MouseEvent& e) override {
+        int nh = -1;
+        for (size_t i = 0; i < segRects.size(); ++i)
+            if (segRects[i].contains(e.position)) { nh = static_cast<int>(i); break; }
+        if (nh != hoveredIdx) { hoveredIdx = nh; repaint(); }
+    }
+
+    void mouseExit(const juce::MouseEvent&) override {
+        if (hoveredIdx != -1) { hoveredIdx = -1; repaint(); }
+    }
+
+    void mouseDown(const juce::MouseEvent& e) override {
+        constexpr int n = static_cast<int>(sizeof(kSources) / sizeof(kSources[0]));
+        for (int i = 0; i < n && i < static_cast<int>(segRects.size()); ++i) {
+            if (segRects[(size_t)i].contains(e.position)) {
+                const juce::String key(kSources[i].key);
+                if (selectedKey != key) {
+                    selectedKey = key;
+                    repaint();
+                    if (onSourceSelected)
+                        onSourceSelected(key);
+                }
+                return;
+            }
+        }
+    }
+
+    std::function<void(const juce::String&)> onSourceSelected;
+
+private:
+    juce::String selectedKey{ "all" };
+    std::vector<juce::Rectangle<float>> segRects;
+    int hoveredIdx = -1;
+};
+
+// ---------------------------------------------------------------------------
 // LowerDeckComponent (Sliding Dual-Page Container)
 // ---------------------------------------------------------------------------
 LowerDeckComponent::LowerDeckComponent() {
@@ -682,6 +808,10 @@ LowerDeckComponent::LowerDeckComponent() {
     searchInput.onTextChange = [this]() { rebuildFilteredGrid(); };
     searchInput.onEscapeKey = [this]() { unfocusAllComponents(); };
     poolPage.addAndMakeVisible(searchInput);
+
+    sourceStrip = std::make_unique<SourceFilterStrip>();
+    sourceStrip->onSourceSelected = [this](const juce::String& srcKey) { selectSource(srcKey); };
+    poolPage.addAndMakeVisible(*sourceStrip);
 
     gridCanvas = std::make_unique<GearGridCanvas>();
     gridCanvas->onTileClicked = [this](const juce::String& nm) {
@@ -803,6 +933,11 @@ void LowerDeckComponent::aiFocusGearInPool(const juce::String& pluginName, const
     // 1) Make sure Gear Pool page is visible so user sees the AI pick the pedal off the shelf!
     targetSlide = 0.0f;
     searchInput.setText("", false);
+    if (activeSource != "all") {
+        activeSource = "all";
+        if (sourceStrip != nullptr)
+            sourceStrip->setSelectedKey("all");
+    }
 
     // 2) Switch left category sidebar to the pedal's exact slot
     juce::String targetCat = slot.isNotEmpty() ? slot : "all";
@@ -840,6 +975,13 @@ void LowerDeckComponent::selectCategory(const juce::String& catKey) {
     rebuildFilteredGrid();
 }
 
+void LowerDeckComponent::selectSource(const juce::String& srcKey) {
+    activeSource = srcKey.isNotEmpty() ? srcKey.toLowerCase() : juce::String("all");
+    if (sourceStrip != nullptr)
+        sourceStrip->setSelectedKey(activeSource);
+    rebuildFilteredGrid();
+}
+
 void LowerDeckComponent::rebuildFilteredGrid() {
     for (auto& cb : catButtons)
         cb.btn->setSelected(cb.key == activeCat);
@@ -847,6 +989,9 @@ void LowerDeckComponent::rebuildFilteredGrid() {
     const auto q = searchInput.getText().trim().toLowerCase();
     filteredGear.clear();
     for (const auto& g : allGear) {
+        if (activeSource != "all" && inferGearSource(g) != activeSource)
+            continue;
+
         if (activeCat == "user") {
             if (g.kind != "user_vst3_slice") continue;
         } else if (activeCat.startsWith("cat:")) {
@@ -860,7 +1005,8 @@ void LowerDeckComponent::rebuildFilteredGrid() {
             && !g.name.toLowerCase().contains(q)
             && !g.hardwareModel.toLowerCase().contains(q)
             && !g.slot.toLowerCase().contains(q)
-            && !g.category.toLowerCase().contains(q))
+            && !g.category.toLowerCase().contains(q)
+            && !inferGearSource(g).contains(q))
             continue;
         filteredGear.push_back(g);
     }
@@ -869,7 +1015,33 @@ void LowerDeckComponent::rebuildFilteredGrid() {
         return a.label().compareIgnoreCase(b.label()) < 0;
     });
 
-    gridCanvas->setItems(filteredGear);
+    juce::String emptyMsg;
+    if (filteredGear.empty()) {
+        bool hasAnyOfSource = (activeSource == "all");
+        if (!hasAnyOfSource) {
+            for (const auto& g : allGear) {
+                if (inferGearSource(g) == activeSource) { hasAnyOfSource = true; break; }
+            }
+        }
+        if (q.isNotEmpty())
+            emptyMsg = "No matching gears";
+        else if (activeSource == "vst" && !hasAnyOfSource)
+            emptyMsg = "No VST gears imported (click + to add)";
+        else if (activeSource == "nam" && !hasAnyOfSource)
+            emptyMsg = "No NAM models loaded";
+        else if (activeSource == "aida")
+            emptyMsg = "No AIDA gears in this category";
+        else if (activeSource == "lv2")
+            emptyMsg = "No LV2 gears in this category";
+        else if (activeSource == "vst")
+            emptyMsg = "No VST gears in this category";
+        else if (activeSource == "nam")
+            emptyMsg = "No NAM gears in this category";
+        else
+            emptyMsg = "No gears in this category";
+    }
+
+    gridCanvas->setItems(filteredGear, emptyMsg);
     if (gridViewport.getWidth() > 0)
         gridCanvas->updateLayout(gridViewport.getWidth() - 10);
     repaint();
@@ -939,7 +1111,11 @@ void LowerDeckComponent::layoutPages() {
 
     auto right = pArea.reduced(12, 9);
     auto topBar = right.removeFromTop(30);
-    searchInput.setBounds(topBar.withWidth(std::min(300, topBar.getWidth())));
+    const int stripW = std::min(256, std::max(180, topBar.getWidth() - 170));
+    if (sourceStrip != nullptr)
+        sourceStrip->setBounds(topBar.removeFromRight(stripW).reduced(0, 1));
+    topBar.removeFromRight(12);
+    searchInput.setBounds(topBar.withWidth(std::min(290, topBar.getWidth())));
     right.removeFromTop(8);
     gridViewport.setBounds(right);
     gridCanvas->updateLayout(std::max(360, right.getWidth() - 10));

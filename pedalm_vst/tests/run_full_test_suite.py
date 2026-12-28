@@ -319,6 +319,15 @@ def test_t04_kv_cache_refresh_after_gear_change(eng: NativeEngineSession) -> str
         assert canon in by_name, f"Missing expected Curated gear {canon}"
         assert by_name[canon].get("display_name") == hw_disp, f"Expected {canon} -> '{hw_disp}', got {by_name[canon]}"
 
+    # Verify engine/source tags ("lv2" | "aida" | "nam" | "vst")
+    valid_sources = {"lv2", "aida", "nam", "vst"}
+    for it in items:
+        assert it.get("source") in valid_sources, f"Invalid source tag on {it.get('name')}: {it.get('source')}"
+    assert by_name["ChowCentaur"].get("source") == "lv2", by_name["ChowCentaur"]
+    assert by_name["GxPlexi"].get("source") == "lv2", by_name["GxPlexi"]
+    assert by_name["AidaFenderTwin"].get("source") == "aida", by_name["AidaFenderTwin"]
+    assert by_name["AidaMesaDualRec"].get("source") == "aida", by_name["AidaMesaDualRec"]
+
     # Verify pluggable user directory auto-discovery (%APPDATA%\PedaLM\lv2\): move 1 .lv2 bundle out & back!
     user_lv2_dir = Path(os.environ.get("APPDATA", "")) / "PedaLM" / "lv2"
     plug_note = ""

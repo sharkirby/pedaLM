@@ -3,6 +3,15 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.2.0-alpha.5] - 2026-12-28
+
+### Added
+- **Minimalist Engine / Source Filter in Lower Deck Gear Pool (`LowerDeckComponent`, `GearRegistry`, `PluginEditor`)**:
+  - Added an understated monochrome hairline segmented source filter (`ALL | LV2 | AIDA | NAM | VST`, defaulting to `ALL`) integrated flush-right onto the existing `Search...` row — zero extra vertical bar, zero height taken from the gear grid, and orthogonal to the left Signal-Type sidebar (`ALL`, `AMP`, `CAB`, `DRIVE`, `COMP`, `GATE`, `EQ`, `MOD`, `DELAY`, `REVERB`).
+  - Removed the redundant `USER` item from the left Signal-Type sidebar (custom user categories remain supported) so signal role and gear engine/source never overlap.
+  - Tagged every item returned by `/api/gear_pool` with its exact `"source"` engine (`"lv2"`, `"aida"`, `"nam"`, or `"vst"` for user-imported third-party VST3 plugins such as Neural DSP).
+  - Automatically resets the active source filter back to `ALL` during AI greedy choreography (`aiFocusGearInPool`) so auto-selected gears are always visible, and displays a quiet single-line empty-state prompt when an unused source category (e.g., `NAM` or `VST` before importing third-party plugins) has zero gears.
+
 ## [0.2.0-alpha.4] - 2026-12-28
 
 ### Added

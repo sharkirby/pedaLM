@@ -1816,6 +1816,7 @@ void PedaLMEditor::fetchGearPoolAndPresetsAsync() {
                         if (g.displayName.isEmpty()) g.displayName = g.name;
                         g.slot = io->getProperty("slot").toString();
                         g.kind = io->getProperty("kind").toString();
+                        g.source = io->getProperty("source").toString();
                         g.category = io->getProperty("category").toString();
                         g.imagePath = io->getProperty("image_path").toString();
                         g.enabled = static_cast<bool>(io->getProperty("enabled"));

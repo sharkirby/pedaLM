@@ -15,6 +15,7 @@ struct GearPoolItem {
     juce::String hardwareModel;  // Full hardware origin description for search
     juce::String slot;           // amp | cab | drive | comp | gate | eq_filter | mod_pitch | delay | reverb
     juce::String kind;           // lv2 | user_vst3_slice
+    juce::String source;         // lv2 | aida | nam | vst
     juce::String category;       // "" for built-in, "User" or custom category for imported
     juce::String imagePath;      // optional real MOD Desktop PNG path
     bool enabled = true;
@@ -60,11 +61,13 @@ private:
     class GearGridCanvas;
     class HardwareDetailPane;
     class SidebarCatButton;
+    class SourceFilterStrip;
 
     void timerCallback() override;
     void layoutPages();
     void rebuildCategorySidebar();
     void selectCategory(const juce::String& catKey);
+    void selectSource(const juce::String& srcKey);
     void rebuildFilteredGrid();
 
     // Slide animation state (0.0 = Gear Pool, 1.0 = Hardware Detail)
@@ -77,6 +80,7 @@ private:
     // --- Page 0: Gear Pool Selector ---
     juce::Component poolPage;
     juce::String activeCat{ "all" };
+    juce::String activeSource{ "all" };
     juce::StringArray extraCategories;
     std::vector<GearPoolItem> allGear;
     std::vector<GearPoolItem> filteredGear;
@@ -89,6 +93,7 @@ private:
     std::vector<CatButtonEntry> catButtons;
 
     juce::TextEditor searchInput;
+    std::unique_ptr<SourceFilterStrip> sourceStrip;
     ThinAmberScrollLookAndFeel scrollLnf;
     juce::Viewport gridViewport;
     std::unique_ptr<GearGridCanvas> gridCanvas;
