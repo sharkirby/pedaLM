@@ -3,7 +3,9 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
-## [1.0.0] - 2026-12-28
+## [0.1.0-alpha.1] - 2026-12-28
+
+> Early Alpha preview release for internal testing and iterative feedback.
 
 ### Added
 - **Native C++20 Zero-Python Engine (`PedaLMEngine.dll` & `PedaLMProbeWorker.exe`)**: Replaces all Python runtime dependencies with in-process C ABI orchestration, BPE-safe SP-DSL Trie constrained decoding with automatic deadlock recovery, crash-isolated VST3 audio probing, and live GPU/CPU `llama-server` lifecycle management.

@@ -8,13 +8,16 @@
 ; =============================================================================
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "0.1.0-alpha.1"
+#endif
+#ifndef MyAppNumericVersion
+  #define MyAppNumericVersion "0.1.0.0"
 #endif
 #ifndef StageDir
   #define StageDir "..\..\pedalm_vst\dist"
 #endif
 #ifndef OutputDir
-  #define OutputDir "..\..\release\v1.0.0"
+  #define OutputDir "..\..\release\v0.1.0-alpha.1"
 #endif
 #ifndef RepoRoot
   #define RepoRoot "..\.."
@@ -30,6 +33,8 @@ AppId={{8F5E3B72-41C9-4D62-9A2E-9F6049A7B301}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
+VersionInfoVersion={#MyAppNumericVersion}
+VersionInfoTextVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}

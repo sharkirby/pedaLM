@@ -34,8 +34,8 @@ Version is controlled by the single source of truth `VERSION` at the repository 
 # 4. Fast dev loop (skip Inno Setup compression, build & stage VST3 + Standalone only)
 .\build.ps1 -SkipInstaller
 
-# 5. Bump version (patch | minor | major), rebuild, test, and package new release
-.\build.ps1 -BumpVersion patch -Clean -Test
+# 5. Bump version (alpha | patch | minor | major), rebuild, test, and package new release
+.\build.ps1 -BumpVersion alpha -Test
 
 # 6. Run automated tests standalone
 .\test.ps1           # Native C++ 7-stage E2E + T02 + T11

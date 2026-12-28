@@ -1,13 +1,18 @@
 cmake_minimum_required(VERSION 3.22)
 
-# Single source of truth for RigBot semantic version (root VERSION file)
+# Single source of truth for RigBot semantic version (root VERSION file, e.g. 0.1.0-alpha.1)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" RIGBOT_VERSION_RAW)
 string(STRIP "${RIGBOT_VERSION_RAW}" RIGBOT_VERSION)
 if (NOT RIGBOT_VERSION)
-    set(RIGBOT_VERSION "1.0.0")
+    set(RIGBOT_VERSION "0.1.0-alpha.1")
+endif()
+# CMake project(VERSION) requires strictly numeric MAJOR.MINOR.PATCH
+string(REGEX REPLACE "-.*$" "" RIGBOT_VERSION_NUMERIC "${RIGBOT_VERSION}")
+if (NOT RIGBOT_VERSION_NUMERIC MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    set(RIGBOT_VERSION_NUMERIC "0.1.0")
 endif()
 
-project(RigBot VERSION ${RIGBOT_VERSION} LANGUAGES C CXX)
+project(RigBot VERSION ${RIGBOT_VERSION_NUMERIC} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

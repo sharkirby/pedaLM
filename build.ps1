@@ -23,7 +23,7 @@ param(
     [switch]$FullTest,
     [switch]$SkipInstaller,
     [switch]$NoSyncSystemVst3,
-    [ValidateSet("", "patch", "minor", "major")]
+    [ValidateSet("", "alpha", "patch", "minor", "major")]
     [string]$BumpVersion = "",
     [string]$SetVersion = ""
 )
@@ -71,30 +71,38 @@ function Copy-MirrorDir([string]$Src, [string]$Dst) {
 }
 
 # ---------------------------------------------------------------------------
-# 0) Semantic Version Management (VERSION file)
+# 0) Semantic Version Management (VERSION file, supports pre-release e.g. 0.1.0-alpha.1)
 # ---------------------------------------------------------------------------
 if (-not (Test-Path $VersionFile)) {
-    Set-Content -Path $VersionFile -Value "1.0.0" -Encoding ASCII
+    Set-Content -Path $VersionFile -Value "0.1.0-alpha.1" -Encoding ASCII
 }
 $Version = (Get-Content -Raw $VersionFile).Trim()
 if ($SetVersion) {
-    if ($SetVersion -notmatch '^\d+\.\d+\.\d+$') {
-        throw "Invalid semantic version '$SetVersion' (expected MAJOR.MINOR.PATCH)"
+    if ($SetVersion -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+        throw "Invalid semantic version '$SetVersion' (expected e.g. 0.1.0-alpha.1 or 0.1.0)"
     }
     $Version = $SetVersion
     Set-Content -Path $VersionFile -Value $Version -Encoding ASCII
     Write-Host "[VERSION] Set VERSION -> $Version"
 } elseif ($BumpVersion) {
-    $parts = $Version.Split('.') | ForEach-Object { [int]$_ }
+    $coreVer = ($Version -replace '-.*$', '')
+    $parts = $coreVer.Split('.') | ForEach-Object { [int]$_ }
     switch ($BumpVersion) {
-        "major" { $parts[0]++; $parts[1] = 0; $parts[2] = 0 }
-        "minor" { $parts[1]++; $parts[2] = 0 }
-        "patch" { $parts[2]++ }
+        "alpha" {
+            if ($Version -match '^(\d+\.\d+\.\d+)-alpha\.(\d+)$') {
+                $Version = "$($Matches[1])-alpha.$([int]$Matches[2] + 1)"
+            } else {
+                $Version = "$coreVer-alpha.1"
+            }
+        }
+        "major" { $parts[0]++; $parts[1] = 0; $parts[2] = 0; $Version = "$($parts[0]).$($parts[1]).$($parts[2])" }
+        "minor" { $parts[1]++; $parts[2] = 0; $Version = "$($parts[0]).$($parts[1]).$($parts[2])" }
+        "patch" { $parts[2]++; $Version = "$($parts[0]).$($parts[1]).$($parts[2])" }
     }
-    $Version = "$($parts[0]).$($parts[1]).$($parts[2])"
     Set-Content -Path $VersionFile -Value $Version -Encoding ASCII
     Write-Host "[VERSION] Bumped ($BumpVersion) -> $Version"
 }
+$NumericVersion = (($Version -replace '-.*$', '') + ".0")
 
 $GitCommit = (git -C $RepoRoot rev-parse --short HEAD 2>$null)
 if (-not $GitCommit) { $GitCommit = "uncommitted" }
@@ -194,7 +202,7 @@ if (-not $SkipInstaller) {
     }
     $IssFile = Join-Path $VstRoot "installer\RigBot.iss"
     Write-Host "      Compiling Windows Installer    -> $SetupExe"
-    & $ISCC "/DMyAppVersion=$Version" "/DStageDir=$DistDir" "/DOutputDir=$ReleaseDir" "/DRepoRoot=$RepoRoot" $IssFile
+    & $ISCC "/DMyAppVersion=$Version" "/DMyAppNumericVersion=$NumericVersion" "/DStageDir=$DistDir" "/DOutputDir=$ReleaseDir" "/DRepoRoot=$RepoRoot" $IssFile
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed ($LASTEXITCODE)" }
     if (-not (Test-Path $SetupExe)) { throw "Expected installer not produced: $SetupExe" }
     $InstallerBuilt = $true
