@@ -21,6 +21,7 @@ struct RigPresetItem {
 };
 
 class PedaLMEditor final : public juce::AudioProcessorEditor,
+                           private juce::KeyListener,
                            private juce::Timer {
 public:
     explicit PedaLMEditor(PedaLMProcessor& p);
@@ -29,7 +30,9 @@ public:
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
     void resized() override;
+    void parentHierarchyChanged() override;
     bool keyPressed(const juce::KeyPress& key) override;
+    bool keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseMove(const juce::MouseEvent& e) override;
 
@@ -97,8 +100,13 @@ private:
 
     // Manual rig actions
     void spawnGearManually(const juce::String& pluginName);
+    void spawnGearFromDrop(const GearPoolItem& item, const StudioStageComponent::ExternalDropTarget& drop);
     void removeBlockAt(int blockIndex);
-    void applyDslAsync(const juce::String& dsl, const juce::String& titleOverride = {}, bool pushUndo = true);
+    void applyDslAsync(const juce::String& dsl,
+                       const juce::String& titleOverride = {},
+                       bool pushUndo = true,
+                       bool applyCustomEdges = false,
+                       std::vector<std::pair<int, int>> customEdges = {});
     void pushUndoState(const juce::String& dsl);
     void performUndo();
     void performRedo();
@@ -388,6 +396,13 @@ private:
     // --- Transient Studio Toast Banner ---
     juce::String toastText;
     int toastTicksLeft = 0;
+
+    // --- Drag-Out Ghost Preview State (from Lower Deck -> Upper Blueprint Stage) ---
+    bool deckDragActive = false;
+    HardwareVisualSpec deckDragVisual;
+    juce::Point<float> deckDragEditorPos;
+    StudioStageComponent::ExternalDropTarget deckDropTarget;
+    juce::Component::SafePointer<juce::Component> listenedTopLevel;
 
     // --- Gear Pool & AI Streaming Choreography State ---
     std::vector<GearPoolItem> gearCatalog;

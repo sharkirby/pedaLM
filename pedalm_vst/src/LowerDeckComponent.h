@@ -47,6 +47,9 @@ public:
     void resized() override;
 
     std::function<void(const juce::String&)> onGearClickedToSpawn;
+    std::function<void(const GearPoolItem&, juce::Component*, juce::Point<float>)> onGearDragStart;
+    std::function<void(const GearPoolItem&, juce::Component*, juce::Point<float>)> onGearDragMove;
+    std::function<void(const GearPoolItem&, juce::Component*, juce::Point<float>)> onGearDragEnd;
     std::function<void()> onBackToGearPool;
     std::function<void(int, int, float)> onDetailKnobChanged; // blockIdx, paramIdx, newRaw
     std::function<void(int, bool)> onDetailBypassToggled;     // blockIdx, bypassed

@@ -186,6 +186,7 @@ private:
 // StudioStageComponent (UE5 Blueprint DAG Canvas + Coding-Agent Bot Drawer)
 // ---------------------------------------------------------------------------
 StudioStageComponent::StudioStageComponent() {
+    setWantsKeyboardFocus(true);
     chatCanvas = std::make_unique<ChatFeedCanvas>();
     chatCanvas->onTurnClicked = [this](int idx) {
         if (!aiThinking && idx >= 0 && idx < static_cast<int>(commits.size()) && idx != headCommitIdx) {
@@ -209,6 +210,7 @@ StudioStageComponent::StudioStageComponent() {
     chatInput.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
     chatInput.onTextChange = [this]() { repaint(); };
     chatInput.onReturnKey = [this]() { submitChatInput(); };
+    chatInput.onEscapeKey = [this]() { unfocusAllComponents(); };
     addChildComponent(chatInput);
 
     chatSendBtn.setActive(true);
@@ -361,11 +363,13 @@ void StudioStageComponent::refreshBranchFlag() {
 
 void StudioStageComponent::setBlocks(const std::vector<StageBlockVisual>& blocks, bool preserveAnimForMatching) {
     std::vector<StageBlockVisual> prev = stageBlocks;
+    const bool hasCustomLayout = customEdgesEdited || hasAnyCustomBlockPos();
     const bool sameTopo = preserveAnimForMatching && prev.size() == blocks.size();
     bool namesMatch = sameTopo;
     if (namesMatch) {
         for (size_t i = 0; i < blocks.size(); ++i) {
-            if (prev[i].visual.name != blocks[i].visual.name || prev[i].colIndex != blocks[i].colIndex) {
+            if (prev[i].visual.name != blocks[i].visual.name
+                || (!hasCustomLayout && prev[i].colIndex != blocks[i].colIndex)) {
                 namesMatch = false;
                 break;
             }
@@ -453,6 +457,178 @@ void StudioStageComponent::removeAnimatedBlock(int removeIndex) {
     layoutChainGeometry(true, true);
     refreshBranchFlag();
     repaint();
+}
+
+bool StudioStageComponent::hasAnyCustomBlockPos() const {
+    for (const auto& b : stageBlocks)
+        if (b.hasCustomWorldPos)
+            return true;
+    return false;
+}
+
+juce::Point<float> StudioStageComponent::computeNaturalBlockWorldSize(const HardwareVisualSpec& vis, bool isParallel) const {
+    const float h = std::max(180.0f, static_cast<float>(getHeight()));
+    const float maxSerialH = juce::jlimit(92.0f, 158.0f, h * 0.48f);
+    const float maxBranchH = juce::jlimit(62.0f, 100.0f, h * 0.30f);
+    const float maxColWCap = 210.0f;
+    const float targetH = isParallel ? maxBranchH : maxSerialH;
+    const float ar = art::getHardwareAspectRatio(vis);
+    float uw = targetH * ar;
+    float uh = targetH;
+    if (vis.slot != "amp" && vis.slot != "cab" && vis.slot != "eq_filter") {
+        uh = std::min(uh, targetH * 0.90f);
+        uw = uh * ar;
+    }
+    if (uw > maxColWCap) {
+        const float sc = maxColWCap / uw;
+        uw *= sc;
+        uh *= sc;
+    }
+    return { uw, uh };
+}
+
+void StudioStageComponent::spawnBlockAtWorldPos(StageBlockVisual block,
+                                                juce::Point<float> worldPos,
+                                                const std::vector<std::pair<int, int>>& updatedEdges) {
+    // Lock all existing blocks at their current world positions so nothing jumps when adding a Blueprint node!
+    for (auto& b : stageBlocks) {
+        b.targetWorldCenter = b.worldCenter;
+        b.hasCustomWorldPos = true;
+        b.hasWorldPosInit = true;
+    }
+
+    const int newIdx = static_cast<int>(stageBlocks.size());
+    block.blockIndex = newIdx;
+    block.colIndex = newIdx;
+    block.branchRow = 0;
+    block.totalBranches = 1;
+    block.worldSize = computeNaturalBlockWorldSize(block.visual, false);
+
+    // Keep newly dropped hardware cleanly inside the visible stage bounds at default camera (never clipped at top/bottom!)
+    if (getWidth() > 160 && getHeight() > 140 && std::abs(canvasZoom - 1.0f) < 0.01f && canvasPan.isOrigin()) {
+        const float minX = block.worldSize.x * 0.5f + 18.0f;
+        const float maxX = std::max(minX, static_cast<float>(getWidth()) - block.worldSize.x * 0.5f - 18.0f);
+        const float minY = block.worldSize.y * 0.5f + 16.0f;
+        const float maxY = std::max(minY, static_cast<float>(getHeight()) - block.worldSize.y * 0.5f - 28.0f);
+        worldPos.x = juce::jlimit(minX, maxX, worldPos.x);
+        worldPos.y = juce::jlimit(minY, maxY, worldPos.y);
+    }
+
+    block.worldCenter = worldPos;
+    block.targetWorldCenter = worldPos;
+    block.hasCustomWorldPos = true;
+    block.hasWorldPosInit = true;
+    block.spawnAnim = 0.01f;
+    block.pulseAnim = 1.0f;
+
+    stageBlocks.push_back(std::move(block));
+    graphEdges = updatedEdges;
+    customEdgesEdited = true;
+
+    selectedIndex = newIdx;
+    for (int i = 0; i < static_cast<int>(stageBlocks.size()); ++i)
+        stageBlocks[(size_t)i].visual.selected = (i == selectedIndex);
+
+    updateIoTargetsFromBlocks(false);
+    updateScreenRects();
+    refreshBranchFlag();
+    grabKeyboardFocus();
+    repaint();
+}
+
+std::vector<std::pair<int, int>> StudioStageComponent::removeBlockPreservingDag(int removeIndex) {
+    if (removeIndex < 0 || removeIndex >= static_cast<int>(stageBlocks.size()))
+        return graphEdges;
+
+    std::vector<int> preds;
+    std::vector<int> succs;
+    std::vector<std::pair<int, int>> kept;
+    kept.reserve(graphEdges.size());
+    for (const auto& e : graphEdges) {
+        if (e.second == removeIndex)
+            preds.push_back(e.first);
+        else if (e.first == removeIndex)
+            succs.push_back(e.second);
+        else
+            kept.push_back(e);
+    }
+
+    // Auto-bridge a clean inline splice (1 predecessor -> removed -> 1 successor) so removing a pedal keeps audio flowing!
+    if (preds.size() == 1 && succs.size() == 1) {
+        const int u = preds[0];
+        const int v = succs[0];
+        const bool skipDryLoop = (u == -1 && v == -2 && stageBlocks.size() > 1);
+        if (u != v && !skipDryLoop) {
+            bool dup = false;
+            for (const auto& e : kept)
+                if (e.first == u && e.second == v) { dup = true; break; }
+            if (!dup)
+                kept.emplace_back(u, v);
+        }
+    }
+
+    // Shift node indices > removeIndex down by 1
+    for (auto& e : kept) {
+        if (e.first > removeIndex)  --e.first;
+        if (e.second > removeIndex) --e.second;
+    }
+
+    stageBlocks.erase(stageBlocks.begin() + removeIndex);
+    for (int i = 0; i < static_cast<int>(stageBlocks.size()); ++i) {
+        stageBlocks[(size_t)i].blockIndex = i;
+        stageBlocks[(size_t)i].colIndex = i;
+    }
+
+    if (selectedIndex == removeIndex) selectedIndex = -1;
+    else if (selectedIndex > removeIndex) --selectedIndex;
+    for (int i = 0; i < static_cast<int>(stageBlocks.size()); ++i)
+        stageBlocks[(size_t)i].visual.selected = (i == selectedIndex);
+
+    graphEdges = kept;
+    customEdgesEdited = !stageBlocks.empty();
+    updateIoTargetsFromBlocks(false);
+    updateScreenRects();
+    refreshBranchFlag();
+    repaint();
+    return graphEdges;
+}
+
+StudioStageComponent::ExternalDropTarget StudioStageComponent::updateExternalDrag(
+    const HardwareVisualSpec& spec, juce::Point<float> stageLocalPt) {
+    extDragVisual = spec;
+    ExternalDropTarget dt;
+    const bool insideStage = getLocalBounds().toFloat().contains(stageLocalPt)
+                          && !(thoughtSlide > 0.15f && thoughtCardRect.contains(stageLocalPt));
+    dt.overStage = insideStage;
+    dt.stageLocalPos = stageLocalPt;
+    dt.worldPos = screenToWorld(stageLocalPt);
+
+    if (insideStage) {
+        juce::Point<float> snapPt;
+        int wSrc = -1, wDst = -2;
+        const int edgeIdx = findNearestWireForInsert(stageLocalPt, 34.0f, snapPt, wSrc, wDst);
+        if (edgeIdx != -1) {
+            dt.snapToWire = true;
+            dt.wireEdgeIndex = edgeIdx;
+            dt.wireSrcNode = wSrc;
+            dt.wireDstNode = wDst;
+            dt.snapPointScreen = snapPt;
+            dt.worldPos = screenToWorld(snapPt);
+        }
+    }
+
+    extDragActive = insideStage;
+    extDropTarget = dt;
+    repaint();
+    return dt;
+}
+
+void StudioStageComponent::clearExternalDrag() {
+    if (extDragActive) {
+        extDragActive = false;
+        extDropTarget = {};
+        repaint();
+    }
 }
 
 void StudioStageComponent::pulseBlock(int blockIndex) {
@@ -895,7 +1071,7 @@ juce::Point<float> StudioStageComponent::getOutputPinScreen(int nodeIdx, int slo
 }
 
 int StudioStageComponent::hitTestOutputPin(juce::Point<float> pt, int& outSlotIdx) const {
-    const float hitR = 9.0f;
+    const float hitR = 12.0f;
     // Check IN pill output pin
     if (pt.getDistanceFrom(getOutputPinScreen(-1, 0)) <= hitR) {
         outSlotIdx = 0;
@@ -916,15 +1092,93 @@ int StudioStageComponent::hitTestOutputPin(juce::Point<float> pt, int& outSlotId
 }
 
 int StudioStageComponent::hitTestInputPin(juce::Point<float> pt) const {
-    const float hitR = 14.0f;
-    if (pt.getDistanceFrom(getInputPinScreen(-2)) <= hitR || outJackRect.expanded(6.0f).contains(pt))
+    const float hitR = 15.0f;
+    if (pt.getDistanceFrom(getInputPinScreen(-2)) <= hitR || outJackRect.expanded(8.0f).contains(pt))
         return -2;
     for (int i = static_cast<int>(stageBlocks.size()) - 1; i >= 0; --i) {
         if (pt.getDistanceFrom(getInputPinScreen(i)) <= hitR
-            || stageBlocks[(size_t)i].paintedRect.expanded(4.0f).contains(pt))
+            || stageBlocks[(size_t)i].paintedRect.expanded(5.0f).contains(pt))
             return i;
     }
     return -99;
+}
+
+int StudioStageComponent::hitTestInputPinExact(juce::Point<float> pt) const {
+    const float hitR = 11.0f;
+    if (pt.getDistanceFrom(getInputPinScreen(-2)) <= hitR)
+        return -2;
+    for (int i = static_cast<int>(stageBlocks.size()) - 1; i >= 0; --i) {
+        if (pt.getDistanceFrom(getInputPinScreen(i)) <= hitR)
+            return i;
+    }
+    return -99;
+}
+
+int StudioStageComponent::hitTestOutputPinOrBody(juce::Point<float> pt) const {
+    const float hitR = 15.0f;
+    if (pt.getDistanceFrom(getOutputPinScreen(-1, 0)) <= hitR || inJackRect.expanded(8.0f).contains(pt))
+        return -1;
+    for (int i = static_cast<int>(stageBlocks.size()) - 1; i >= 0; --i) {
+        if (pt.getDistanceFrom(getOutputPinScreen(i, 0)) <= hitR
+            || pt.getDistanceFrom(getOutputPinScreen(i, 1)) <= hitR
+            || stageBlocks[(size_t)i].paintedRect.expanded(5.0f).contains(pt))
+            return i;
+    }
+    return -99;
+}
+
+int StudioStageComponent::findNearestWireForInsert(juce::Point<float> pt,
+                                                   float maxDistPx,
+                                                   juce::Point<float>& outSnapScreen,
+                                                   int& outSrc,
+                                                   int& outDst) const {
+    float bestDist = maxDistPx;
+    int bestIdx = -1;
+
+    auto sampleCurve = [&](juce::Point<float> p1, juce::Point<float> p2, int edgeId, int srcId, int dstId) {
+        const float spanX = p2.x - p1.x;
+        const float absY = std::abs(p2.y - p1.y);
+        const float dx = (spanX >= 18.0f)
+                             ? juce::jlimit(24.0f, 110.0f, std::max(spanX * 0.48f, absY * 0.28f))
+                             : juce::jlimit(32.0f, 95.0f, absY * 0.42f + 26.0f);
+        const auto c1 = juce::Point<float>(p1.x + dx, p1.y);
+        const auto c2 = juce::Point<float>(p2.x - dx, p2.y);
+        for (int s = 1; s < 24; ++s) {
+            const float t = static_cast<float>(s) / 24.0f;
+            const float u = 1.0f - t;
+            const auto bp = p1 * (u * u * u) + c1 * (3.0f * u * u * t)
+                          + c2 * (3.0f * u * t * t) + p2 * (t * t * t);
+            const float d = pt.getDistanceFrom(bp);
+            if (d < bestDist) {
+                bestDist = d;
+                bestIdx = edgeId;
+                outSnapScreen = bp;
+                outSrc = srcId;
+                outDst = dstId;
+            }
+        }
+    };
+
+    if (graphEdges.empty()) {
+        sampleCurve(getOutputPinScreen(-1, 0), getInputPinScreen(-2), -2, -1, -2);
+        return bestIdx;
+    }
+
+    std::vector<int> srcSeen(stageBlocks.size() + 2, 0);
+    auto mapIdx = [&](int id) -> size_t {
+        if (id == -1) return stageBlocks.size();
+        if (id == -2) return stageBlocks.size() + 1;
+        return (size_t)id;
+    };
+    for (int ei = 0; ei < static_cast<int>(graphEdges.size()); ++ei) {
+        const auto& edge = graphEdges[(size_t)ei];
+        const size_t si = mapIdx(edge.first);
+        const int outSlot = (si < srcSeen.size() && srcSeen[si] > 0) ? 1 : 0;
+        if (si < srcSeen.size()) srcSeen[si]++;
+        sampleCurve(getOutputPinScreen(edge.first, outSlot), getInputPinScreen(edge.second),
+                    ei, edge.first, edge.second);
+    }
+    return bestIdx;
 }
 
 int StudioStageComponent::hitTestWireEdge(juce::Point<float> pt) const {
@@ -1229,9 +1483,13 @@ void StudioStageComponent::paint(juce::Graphics& g) {
     art::drawWhiteStudioBackdrop(g, getLocalBounds().toFloat());
 
     // 2) Refined, delicate, SHADOWLESS Bezier connection wires (behind units)
-    if (stageBlocks.empty()) {
+    if (graphEdges.empty()) {
+        const bool isSnapDry = (extDragActive && extDropTarget.snapToWire && extDropTarget.wireEdgeIndex == -2);
         drawDelicateWire(g, getOutputPinScreen(-1, 0), getInputPinScreen(-2),
-                         juce::Colour(0xff8e99ab), 0.65f, 1.5f);
+                         isSnapDry ? art::colAmber() : juce::Colour(0xff8e99ab),
+                         isSnapDry ? 1.0f : (stageBlocks.empty() ? 0.65f : 0.45f),
+                         isSnapDry ? 2.6f : 1.5f,
+                         !stageBlocks.empty() && !isSnapDry);
     } else {
         std::vector<int> srcSeen(stageBlocks.size() + 2, 0);
         auto mapIdx = [&](int id) -> size_t {
@@ -1265,10 +1523,11 @@ void StudioStageComponent::paint(juce::Graphics& g) {
                 lineCol = juce::Colour(0xff5294a8); // Subtle slate-teal tint for forked 2nd output!
 
             const bool isHovWire = (ei == hoveredWireIdx);
+            const bool isSnapWire = (extDragActive && extDropTarget.snapToWire && extDropTarget.wireEdgeIndex == ei);
             drawDelicateWire(g, p1, p2,
-                             isHovWire ? art::colAmber() : lineCol,
-                             isHovWire ? 1.0f : alpha,
-                             isHovWire ? 2.2f : 1.55f);
+                             (isHovWire || isSnapWire) ? art::colAmber() : lineCol,
+                             (isHovWire || isSnapWire) ? 1.0f : alpha,
+                             isSnapWire ? 2.7f : (isHovWire ? 2.2f : 1.55f));
         }
     }
 
@@ -1301,31 +1560,39 @@ void StudioStageComponent::paint(juce::Graphics& g) {
 
         // Minimalist Blueprint Port Pins (Left Input + Right Primary Output + Right Fork 2nd Output)
         const bool showForkAffordance = (i == hoveredIndex || i == selectedIndex || dragMode == DragMode::DragWire);
+        int inCount = 0;
         int outCount = 0;
-        for (const auto& e : graphEdges)
+        for (const auto& e : graphEdges) {
+            if (e.second == i) ++inCount;
             if (e.first == i) ++outCount;
+        }
+        const bool isUnwired = (inCount == 0 && outCount == 0);
 
-        const float pinR = std::max(2.6f, 3.2f * canvasZoom);
+        const float pinR = std::max(2.9f, (isUnwired ? 3.8f : 3.3f) * canvasZoom);
         const auto inPt = getInputPinScreen(i);
         const auto outPt0 = getOutputPinScreen(i, 0);
         const auto outPt1 = getOutputPinScreen(i, 1);
 
-        const bool isCycleTarget = (dragMode == DragMode::DragWire && dragWireHoverDstNode == i && dragWireCycleInvalid);
-        const bool isValidTarget = (dragMode == DragMode::DragWire && dragWireHoverDstNode == i && !dragWireCycleInvalid);
+        const bool isCycleTarget = (dragMode == DragMode::DragWire && dragWireCycleInvalid
+                                    && ((!dragWireFromInput && dragWireHoverDstNode == i)
+                                        || (dragWireFromInput && dragWireHoverSrcNode == i)));
+        const bool isValidTarget = (dragMode == DragMode::DragWire && !dragWireCycleInvalid
+                                    && ((!dragWireFromInput && dragWireHoverDstNode == i)
+                                        || (dragWireFromInput && dragWireHoverSrcNode == i)));
 
         // Input socket (left)
         g.setColour(isCycleTarget ? juce::Colour(0xffe05252)
-                                  : (isValidTarget ? art::colAmber() : juce::Colour(0xfff5f7fa)));
+                                  : ((isValidTarget && !dragWireFromInput) ? art::colAmber() : juce::Colour(0xfff5f7fa)));
         g.fillEllipse(inPt.x - pinR, inPt.y - pinR, pinR * 2.0f, pinR * 2.0f);
         g.setColour(isCycleTarget ? juce::Colour(0xffb91c1c)
-                                  : (isValidTarget ? art::colAmber() : juce::Colour(0xff8490a3)));
-        g.drawEllipse(inPt.x - pinR, inPt.y - pinR, pinR * 2.0f, pinR * 2.0f, 1.2f);
+                                  : ((isValidTarget && !dragWireFromInput) || isUnwired ? art::colAmber() : juce::Colour(0xff8490a3)));
+        g.drawEllipse(inPt.x - pinR, inPt.y - pinR, pinR * 2.0f, pinR * 2.0f, isUnwired ? 1.5f : 1.25f);
 
         // Primary Output socket (right)
-        g.setColour(juce::Colour(0xfff5f7fa));
+        g.setColour((isValidTarget && dragWireFromInput) ? art::colAmber() : juce::Colour(0xfff5f7fa));
         g.fillEllipse(outPt0.x - pinR, outPt0.y - pinR, pinR * 2.0f, pinR * 2.0f);
-        g.setColour(juce::Colour(0xff8490a3));
-        g.drawEllipse(outPt0.x - pinR, outPt0.y - pinR, pinR * 2.0f, pinR * 2.0f, 1.2f);
+        g.setColour(((isValidTarget && dragWireFromInput) || isUnwired) ? art::colAmber() : juce::Colour(0xff8490a3));
+        g.drawEllipse(outPt0.x - pinR, outPt0.y - pinR, pinR * 2.0f, pinR * 2.0f, isUnwired ? 1.5f : 1.25f);
 
         // Secondary Fork Output socket (right-lower: always visible if forked or hovered/dragging!)
         if (outCount >= 2 || showForkAffordance) {
@@ -1347,24 +1614,86 @@ void StudioStageComponent::paint(juce::Graphics& g) {
         g.drawText(b.visual.labelText(), lblRect.toNearestInt(), juce::Justification::centred, true);
     }
 
-    // 5) Live Blueprint Fork Wire Preview while dragging from an output pin (with real-time DAG cycle check!)
+    // 5) Live External Drag-Out Ghost Preview (Wire-Snap Insertion OR Free-Canvas Standalone Drop!)
+    if (extDragActive) {
+        const auto natSize = computeNaturalBlockWorldSize(extDragVisual, false);
+        const auto ghostCenter = extDropTarget.snapToWire ? extDropTarget.snapPointScreen : extDropTarget.stageLocalPos;
+        const float w = std::max(100.0f, static_cast<float>(getWidth()));
+        const float vw = std::max(120.0f, w - getStageOriginX());
+        const float effZoom = canvasZoom * std::min(1.0f, vw / w);
+        const float gw = natSize.x * effZoom;
+        const float gh = natSize.y * effZoom;
+        auto ghostRect = juce::Rectangle<float>(ghostCenter.x - gw * 0.5f, ghostCenter.y - gh * 0.5f, gw, gh);
+
+        if (extDropTarget.snapToWire) {
+            // Luminous amber splice preview wires (src -> ghost -> dst)
+            const auto srcPt = getOutputPinScreen(extDropTarget.wireSrcNode, 0);
+            const auto dstPt = getInputPinScreen(extDropTarget.wireDstNode);
+            drawDelicateWire(g, srcPt, { ghostRect.getX(), ghostRect.getCentreY() }, art::colAmber(), 0.92f, 2.0f, true);
+            drawDelicateWire(g, { ghostRect.getRight(), ghostRect.getCentreY() }, dstPt, art::colAmber(), 0.92f, 2.0f, true);
+
+            // Subtle amber snap halo
+            g.setColour(art::colAmber().withAlpha(0.18f));
+            g.fillRoundedRectangle(ghostRect.expanded(6.0f), 10.0f);
+            g.setColour(art::colAmber().withAlpha(0.85f));
+            g.drawRoundedRectangle(ghostRect.expanded(3.0f), 8.5f, 1.8f);
+        } else {
+            // Subtle dashed Blueprint outline indicating standalone free-drop node
+            juce::Path borderPath;
+            borderPath.addRoundedRectangle(ghostRect.expanded(4.0f), 8.5f);
+            const float dashLens[2] = { 5.0f, 4.0f };
+            juce::Path dashed;
+            juce::PathStrokeType(1.4f).createDashedStroke(dashed, borderPath, dashLens, 2);
+            g.setColour(juce::Colour(0x8864748b));
+            g.fillPath(dashed);
+        }
+
+        {
+            juce::Graphics::ScopedSaveState ssGhost(g);
+            g.setOpacity(0.84f);
+            HardwareVisualSpec gVis = extDragVisual;
+            gVis.selected = false;
+            gVis.aiFocused = false;
+            art::drawHardwareUnit(g, ghostRect, gVis, true, false);
+        }
+
+        // Crisp status pill above dragged hardware ghost ("Insert" when snapping onto a wire!)
+        if (extDropTarget.snapToWire) {
+            auto pill = juce::Rectangle<float>(ghostRect.getCentreX() - 32.0f, ghostRect.getY() - 24.0f, 64.0f, 18.0f);
+            g.setColour(juce::Colour(0xe812151b));
+            g.fillRoundedRectangle(pill, 9.0f);
+            g.setColour(art::colAmber().withAlpha(0.85f));
+            g.drawRoundedRectangle(pill.reduced(0.5f), 9.0f, 1.0f);
+            g.setColour(art::colAmber());
+            g.setFont(art::displayFont(9.5f, true, 0.06f));
+            g.drawText("INSERT", pill.toNearestInt(), juce::Justification::centred, false);
+        }
+    }
+
+    // 6) Live Blueprint Fork/Connect Wire Preview while dragging from an output or input pin (with real-time DAG cycle check!)
     if (dragMode == DragMode::DragWire) {
-        const auto startPt = getOutputPinScreen(dragWireSrcNode, dragWireSrcSlot);
-        const auto endPt = (dragWireHoverDstNode != -99) ? getInputPinScreen(dragWireHoverDstNode) : dragWireCurScreen;
+        juce::Point<float> startPt, endPt;
+        if (!dragWireFromInput) {
+            startPt = getOutputPinScreen(dragWireSrcNode, dragWireSrcSlot);
+            endPt = (dragWireHoverDstNode != -99) ? getInputPinScreen(dragWireHoverDstNode) : dragWireCurScreen;
+        } else {
+            startPt = (dragWireHoverSrcNode != -99) ? getOutputPinScreen(dragWireHoverSrcNode, 0) : dragWireCurScreen;
+            endPt = getInputPinScreen(dragWireFixedDstNode);
+        }
         const auto wireCol = dragWireCycleInvalid ? juce::Colour(0xffe05252) : art::colAmber();
         drawDelicateWire(g, startPt, endPt, wireCol, 0.95f, 1.9f, dragWireCycleInvalid);
 
         if (dragWireCycleInvalid) {
-            // Subtle forbidden X halo when attempting a cycle/feedback loop!
+            const auto badPt = dragWireFromInput ? startPt : endPt;
             g.setColour(juce::Colour(0x30e05252));
-            g.fillEllipse(endPt.x - 10.0f, endPt.y - 10.0f, 20.0f, 20.0f);
+            g.fillEllipse(badPt.x - 10.0f, badPt.y - 10.0f, 20.0f, 20.0f);
             g.setColour(juce::Colour(0xffe05252));
-            g.drawLine(endPt.x - 4.0f, endPt.y - 4.0f, endPt.x + 4.0f, endPt.y + 4.0f, 1.6f);
-            g.drawLine(endPt.x + 4.0f, endPt.y - 4.0f, endPt.x - 4.0f, endPt.y + 4.0f, 1.6f);
+            g.drawLine(badPt.x - 4.0f, badPt.y - 4.0f, badPt.x + 4.0f, badPt.y + 4.0f, 1.6f);
+            g.drawLine(badPt.x + 4.0f, badPt.y - 4.0f, badPt.x - 4.0f, badPt.y + 4.0f, 1.6f);
         }
     }
 
-    // 6) Resizable 3D Floating Bot Multi-Turn Coding-Agent Drawer (left edge)
+    // 7) Resizable 3D Floating Bot Multi-Turn Coding-Agent Drawer (left edge)
     drawFloatingBotDrawer(g);
 }
 
@@ -1427,10 +1756,28 @@ void StudioStageComponent::mouseDown(const juce::MouseEvent& e) {
     const int outSrc = hitTestOutputPin(pt, outSlot);
     if (outSrc != -99) {
         dragMode = DragMode::DragWire;
+        dragWireFromInput = false;
         dragWireSrcNode = outSrc;
         dragWireSrcSlot = outSlot;
+        dragWireFixedDstNode = -99;
+        dragWireHoverSrcNode = -99;
         dragWireCurScreen = pt;
         dragWireHoverDstNode = -99;
+        dragWireCycleInvalid = false;
+        return;
+    }
+
+    // 5b) Check exact Input Pin socket hit -> reverse Blueprint wire drag (Input -> Output)!
+    const int inDst = hitTestInputPinExact(pt);
+    if (inDst != -99) {
+        dragMode = DragMode::DragWire;
+        dragWireFromInput = true;
+        dragWireFixedDstNode = inDst;
+        dragWireSrcNode = -99;
+        dragWireSrcSlot = 0;
+        dragWireHoverSrcNode = -99;
+        dragWireHoverDstNode = -99;
+        dragWireCurScreen = pt;
         dragWireCycleInvalid = false;
         return;
     }
@@ -1491,13 +1838,24 @@ void StudioStageComponent::mouseDrag(const juce::MouseEvent& e) {
 
     if (dragMode == DragMode::DragWire) {
         dragWireCurScreen = pt;
-        const int cand = hitTestInputPin(pt);
-        if (cand != -99 && cand != dragWireSrcNode) {
-            dragWireHoverDstNode = cand;
-            dragWireCycleInvalid = wouldCreateCycle(dragWireSrcNode, cand);
+        if (!dragWireFromInput) {
+            const int cand = hitTestInputPin(pt);
+            if (cand != -99 && cand != dragWireSrcNode) {
+                dragWireHoverDstNode = cand;
+                dragWireCycleInvalid = wouldCreateCycle(dragWireSrcNode, cand);
+            } else {
+                dragWireHoverDstNode = -99;
+                dragWireCycleInvalid = false;
+            }
         } else {
-            dragWireHoverDstNode = -99;
-            dragWireCycleInvalid = false;
+            const int candSrc = hitTestOutputPinOrBody(pt);
+            if (candSrc != -99 && candSrc != dragWireFixedDstNode) {
+                dragWireHoverSrcNode = candSrc;
+                dragWireCycleInvalid = wouldCreateCycle(candSrc, dragWireFixedDstNode);
+            } else {
+                dragWireHoverSrcNode = -99;
+                dragWireCycleInvalid = false;
+            }
         }
         repaint();
     }
@@ -1505,11 +1863,16 @@ void StudioStageComponent::mouseDrag(const juce::MouseEvent& e) {
 
 void StudioStageComponent::mouseUp(const juce::MouseEvent&) {
     if (dragMode == DragMode::DragWire) {
-        if (dragWireHoverDstNode != -99 && !dragWireCycleInvalid) {
+        if (!dragWireFromInput && dragWireHoverDstNode != -99 && !dragWireCycleInvalid) {
             tryAddDagEdge(dragWireSrcNode, dragWireHoverDstNode);
+        } else if (dragWireFromInput && dragWireHoverSrcNode != -99 && !dragWireCycleInvalid) {
+            tryAddDagEdge(dragWireHoverSrcNode, dragWireFixedDstNode);
         }
         dragMode = DragMode::None;
+        dragWireFromInput = false;
         dragWireSrcNode = -99;
+        dragWireFixedDstNode = -99;
+        dragWireHoverSrcNode = -99;
         dragWireHoverDstNode = -99;
         dragWireCycleInvalid = false;
         repaint();
@@ -1517,8 +1880,9 @@ void StudioStageComponent::mouseUp(const juce::MouseEvent&) {
     }
 
     if (dragMode == DragMode::MoveBlock && !didExceedDragThreshold && dragBlockIdx >= 0) {
-        // Pure click (not drag) -> select block & smoothly slide lower deck to Hardware Detail!
+        // Pure click (not drag) -> select block, focus stage for ESC-delete, & slide lower deck to Hardware Detail!
         setSelectedBlock(dragBlockIdx);
+        grabKeyboardFocus();
         if (onBlockSelected)
             onBlockSelected(dragBlockIdx);
     } else if (dragMode == DragMode::PanCanvas && !didExceedDragThreshold) {
@@ -1596,10 +1960,10 @@ void StudioStageComponent::mouseMove(const juce::MouseEvent& e) {
         repaint();
     }
 
-    // 3) Hover Blueprint output pins / blocks / wires
+    // 3) Hover Blueprint output/input pins / blocks / wires
     int dummySlot = 0;
-    const bool overOutPin = !(thoughtSlide > 0.15f && thoughtCardRect.contains(pt))
-                            && (hitTestOutputPin(pt, dummySlot) != -99);
+    const bool overPin = !(thoughtSlide > 0.15f && thoughtCardRect.contains(pt))
+                         && (hitTestOutputPin(pt, dummySlot) != -99 || hitTestInputPinExact(pt) != -99);
 
     int nextHov = -1;
     int nextWire = -1;
@@ -1610,7 +1974,7 @@ void StudioStageComponent::mouseMove(const juce::MouseEvent& e) {
                 break;
             }
         }
-        if (nextHov < 0 && !overOutPin)
+        if (nextHov < 0 && !overPin)
             nextWire = hitTestWireEdge(pt);
     }
 
@@ -1621,7 +1985,7 @@ void StudioStageComponent::mouseMove(const juce::MouseEvent& e) {
     }
 
     const bool overPill = (thoughtSlide <= 0.05f && botPillRect.contains(pt));
-    if (overOutPin)
+    if (overPin)
         setMouseCursor(juce::MouseCursor::CrosshairCursor);
     else if (nextHov >= 0 || nextDot >= 0 || overPill)
         setMouseCursor(juce::MouseCursor::PointingHandCursor);

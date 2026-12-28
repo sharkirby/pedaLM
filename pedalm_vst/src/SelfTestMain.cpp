@@ -1,6 +1,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_events/juce_events.h>
 #include "PluginProcessor.h"
+#include "StudioStageComponent.h"
 #include <cmath>
 #include <iostream>
 #include <thread>
@@ -525,6 +526,68 @@ int main(int argc, char* argv[]) {
         if (maxAbs > 0.985f || maxStep > 0.09f || muteTailMax > 1e-4f) {
             std::cerr << "FAIL: OutputSafetyNode limiter/continuity/mute assertion failed!" << std::endl;
             return 7;
+        }
+    }
+
+    // 7c. Blueprint Custom DAG Check: Standalone Unwired Cab -> Live Manual Rewire -> Cycle Rejection
+    {
+        auto dagComp = proc.requestCompileDsl("GxBottleRocket(GAIN=0.65, VOLUME=0.55)\nGxUltraCab()");
+        if (!dagComp.ok || !proc.applyCompiledGraph(dagComp.graphVar, dagComp.dsl, "DAG check")) {
+            std::cerr << "FAIL: Blueprint DAG base compile failed!" << std::endl;
+            return 9;
+        }
+        const bool okUnwired = proc.applyCustomDagEdges({ { -1, 0 }, { 0, -2 } }); // Cab(1) standalone unwired
+        auto wavUnwired = renderThroughProcessor(proc, dryIn, sr, 200);
+        const bool okWired = proc.applyCustomDagEdges({ { -1, 0 }, { 0, 1 }, { 1, -2 } }); // Amp(0) -> Cab(1) -> OUT
+        auto wavWired = renderThroughProcessor(proc, dryIn, sr, 200);
+        const bool cycleRejected = !proc.applyCustomDagEdges({ { -1, 0 }, { 0, 1 }, { 1, 0 }, { 1, -2 } });
+        const double dagDelta = deltaRmsDb(wavWired, wavUnwired);
+        std::cout << "      Blueprint DAG Check: UnwiredOK=" << okUnwired << " | WiredOK=" << okWired
+                  << " | CabWireDelta=" << dagDelta << " dB | CycleRejected=" << cycleRejected << std::endl;
+        if (!okUnwired || !okWired || !cycleRejected || dagDelta < -35.0) {
+            std::cerr << "FAIL: Blueprint DAG custom wiring or cycle check failed!" << std::endl;
+            return 9;
+        }
+
+        // 7d. Headless StudioStageComponent UI Check: Wire-Snap Drag, Free-Drop Spawn, Manual Rewire & ESC DAG Delete
+        pedalm::StudioStageComponent stage;
+        stage.setBounds(0, 0, 1280, 340);
+        std::vector<pedalm::StageBlockVisual> initVis(2);
+        initVis[0].visual.name = "GxBottleRocket"; initVis[0].visual.slot = "amp"; initVis[0].colIndex = 0;
+        initVis[1].visual.name = "DragonflyRoom";  initVis[1].visual.slot = "reverb"; initVis[1].colIndex = 1;
+        stage.setBlocks(initVis, false);
+
+        pedalm::HardwareVisualSpec cabVis;
+        cabVis.name = "GxUltraCab"; cabVis.displayName = "UltraCab 4x12"; cabVis.slot = "cab";
+        // Hover right on the center wire between block 0 & block 1 -> MUST snap to wire (0 -> 1)!
+        const auto snapRes = stage.updateExternalDrag(cabVis, { 640.0f, 340.0f * 0.52f });
+        // Hover far below the chain -> MUST be overStage && !snapToWire (free drop)!
+        const auto freeRes = stage.updateExternalDrag(cabVis, { 640.0f, 305.0f });
+        stage.clearExternalDrag();
+
+        pedalm::StageBlockVisual cabBlock;
+        cabBlock.visual = cabVis;
+        auto baseEdges = stage.getGraphEdges();
+        stage.spawnBlockAtWorldPos(cabBlock, freeRes.worldPos, baseEdges); // Free-drop at idx 2 with 0 new wires!
+        const bool wiredIn = stage.tryAddDagEdge(0, 2);     // Amp(0) -> Free Cab(2)
+        const bool wiredOut = stage.tryAddDagEdge(2, -2);   // Free Cab(2) -> OUT
+        const bool cycBlocked = !stage.tryAddDagEdge(2, 0); // Cycle Cab(2) -> Amp(0) rejected!
+        const auto edgesAfterDelete = stage.removeBlockPreservingDag(2); // ESC delete free Cab(2)!
+        // Note: removing Cab(2) which had 1 pred (0) & 1 succ (-2) auto-bridges 0 -> -2!
+        bool hasAutoBridge = false;
+        for (const auto& e : edgesAfterDelete)
+            if (e.first == 0 && e.second == -2) hasAutoBridge = true;
+        std::cout << "      Stage Drag/ESC Check: WireSnap=" << (snapRes.snapToWire && snapRes.wireSrcNode == 0 && snapRes.wireDstNode == 1)
+                  << " | FreeDrop=" << (freeRes.overStage && !freeRes.snapToWire)
+                  << " | ManualWire=" << (wiredIn && wiredOut && cycBlocked)
+                  << " | PostEscBlocks=" << stage.getBlockCount()
+                  << " | AutoBridge=" << hasAutoBridge << std::endl;
+        if (!snapRes.snapToWire || snapRes.wireSrcNode != 0 || snapRes.wireDstNode != 1
+            || !freeRes.overStage || freeRes.snapToWire
+            || !wiredIn || !wiredOut || !cycBlocked
+            || stage.getBlockCount() != 2 || !hasAutoBridge) {
+            std::cerr << "FAIL: StudioStageComponent drag-to-wire / free-drop / ESC delete unit test failed!" << std::endl;
+            return 10;
         }
     }
 

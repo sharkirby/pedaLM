@@ -44,16 +44,38 @@ public:
     StudioStageComponent();
     ~StudioStageComponent() override;
 
+    struct ExternalDropTarget {
+        bool overStage = false;
+        bool snapToWire = false;
+        int wireEdgeIndex = -1; // >=0 index in graphEdges; -2 = empty-stage dry IN->OUT wire
+        int wireSrcNode = -1;   // -1 = IN, >=0 = blockIdx
+        int wireDstNode = -2;   // -2 = OUT, >=0 = blockIdx
+        juce::Point<float> stageLocalPos;
+        juce::Point<float> worldPos;
+        juce::Point<float> snapPointScreen;
+    };
+
     void setBlocks(const std::vector<StageBlockVisual>& blocks, bool preserveAnimForMatching = true);
     void appendAnimatedBlock(StageBlockVisual block);
     void insertAnimatedBlock(int insertIndex, StageBlockVisual block);
     void removeAnimatedBlock(int removeIndex);
+    void spawnBlockAtWorldPos(StageBlockVisual block,
+                              juce::Point<float> worldPos,
+                              const std::vector<std::pair<int, int>>& updatedEdges);
+    std::vector<std::pair<int, int>> removeBlockPreservingDag(int removeIndex);
     void pulseBlock(int blockIndex);
     void updateBlockKnobRaw(int blockIndex, int paramIndex, float newRaw, bool triggerPulse = true);
     void updateBlockBypass(int blockIndex, bool bypassed);
     void setSelectedBlock(int blockIndex);
     int getSelectedBlock() const { return selectedIndex; }
+    int getBlockCount() const { return static_cast<int>(stageBlocks.size()); }
     bool isDualRouting() const { return hasParallelBranches; }
+    bool hasCustomEdges() const { return customEdgesEdited; }
+    bool hasAnyCustomBlockPos() const;
+
+    // External drag-from-Gear-Pool preview & wire-snap API
+    ExternalDropTarget updateExternalDrag(const HardwareVisualSpec& spec, juce::Point<float> stageLocalPt);
+    void clearExternalDrag();
 
     // Blueprint Canvas Camera & DAG helpers
     void resetCamera();
@@ -125,7 +147,15 @@ private:
     juce::Point<float> getOutputPinScreen(int nodeIdx, int slotIdx = 0) const; // -1 = IN, >=0 = block (slot 0 primary, slot 1 fork)
     int hitTestOutputPin(juce::Point<float> pt, int& outSlotIdx) const;
     int hitTestInputPin(juce::Point<float> pt) const;
+    int hitTestInputPinExact(juce::Point<float> pt) const;
+    int hitTestOutputPinOrBody(juce::Point<float> pt) const;
     int hitTestWireEdge(juce::Point<float> pt) const;
+    int findNearestWireForInsert(juce::Point<float> pt,
+                                 float maxDistPx,
+                                 juce::Point<float>& outSnapScreen,
+                                 int& outSrc,
+                                 int& outDst) const;
+    juce::Point<float> computeNaturalBlockWorldSize(const HardwareVisualSpec& vis, bool isParallel = false) const;
 
     void drawDelicateWire(juce::Graphics& g,
                           juce::Point<float> p1,
@@ -170,10 +200,18 @@ private:
     int dragBlockIdx = -1;
     int dragWireSrcNode = -99;
     int dragWireSrcSlot = 0;
+    bool dragWireFromInput = false;
+    int dragWireFixedDstNode = -99;
+    int dragWireHoverSrcNode = -99;
     juce::Point<float> dragWireCurScreen;
     int dragWireHoverDstNode = -99;
     bool dragWireCycleInvalid = false;
     bool didExceedDragThreshold = false;
+
+    // External drag-out preview state (from Lower Deck Gear Pool)
+    bool extDragActive = false;
+    HardwareVisualSpec extDragVisual;
+    ExternalDropTarget extDropTarget;
 
     // Resizable 3D Floating Bot Coding-Agent Drawer
     bool aiThinking = false;

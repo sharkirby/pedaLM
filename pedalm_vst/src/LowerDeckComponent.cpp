@@ -163,24 +163,61 @@ public:
     }
 
     void mouseDown(const juce::MouseEvent& e) override {
+        pressedIdx = -1;
+        isDraggingOut = false;
         for (size_t i = 0; i < tileRects.size(); ++i) {
             if (tileRects[i].contains(e.position)) {
+                pressedIdx = static_cast<int>(i);
+                pressLocalPos = e.position;
                 aiFocusPlugin = entries[i].name;
                 aiPulse = 1.0f;
                 repaint();
-                if (onTileClicked)
-                    onTileClicked(entries[i].name);
                 return;
             }
         }
     }
 
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if (pressedIdx < 0 || pressedIdx >= static_cast<int>(entries.size()))
+            return;
+        if (!isDraggingOut && e.position.getDistanceFrom(pressLocalPos) >= 7.0f) {
+            isDraggingOut = true;
+            setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+            if (onTileDragStart)
+                onTileDragStart(entries[(size_t)pressedIdx], this, e.position);
+        }
+        if (isDraggingOut && onTileDragMove)
+            onTileDragMove(entries[(size_t)pressedIdx], this, e.position);
+    }
+
+    void mouseUp(const juce::MouseEvent& e) override {
+        if (pressedIdx >= 0 && pressedIdx < static_cast<int>(entries.size())) {
+            const auto item = entries[(size_t)pressedIdx];
+            if (isDraggingOut) {
+                if (onTileDragEnd)
+                    onTileDragEnd(item, this, e.position);
+            } else {
+                if (onTileClicked)
+                    onTileClicked(item.name);
+            }
+        }
+        pressedIdx = -1;
+        isDraggingOut = false;
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
+
     std::function<void(const juce::String&)> onTileClicked;
+    std::function<void(const GearPoolItem&, juce::Component*, juce::Point<float>)> onTileDragStart;
+    std::function<void(const GearPoolItem&, juce::Component*, juce::Point<float>)> onTileDragMove;
+    std::function<void(const GearPoolItem&, juce::Component*, juce::Point<float>)> onTileDragEnd;
 
 private:
     std::vector<GearPoolItem> entries;
     std::vector<juce::Rectangle<float>> tileRects;
     int hoveredIdx = -1;
+    int pressedIdx = -1;
+    bool isDraggingOut = false;
+    juce::Point<float> pressLocalPos;
     juce::String aiFocusPlugin;
     float aiPulse = 0.0f;
 };
@@ -643,12 +680,25 @@ LowerDeckComponent::LowerDeckComponent() {
     searchInput.setColour(juce::TextEditor::outlineColourId, art::colGlassBorder());
     searchInput.setColour(juce::TextEditor::focusedOutlineColourId, art::colAmber().withAlpha(0.75f));
     searchInput.onTextChange = [this]() { rebuildFilteredGrid(); };
+    searchInput.onEscapeKey = [this]() { unfocusAllComponents(); };
     poolPage.addAndMakeVisible(searchInput);
 
     gridCanvas = std::make_unique<GearGridCanvas>();
     gridCanvas->onTileClicked = [this](const juce::String& nm) {
         if (onGearClickedToSpawn)
             onGearClickedToSpawn(nm);
+    };
+    gridCanvas->onTileDragStart = [this](const GearPoolItem& item, juce::Component* src, juce::Point<float> localPt) {
+        if (onGearDragStart)
+            onGearDragStart(item, src, localPt);
+    };
+    gridCanvas->onTileDragMove = [this](const GearPoolItem& item, juce::Component* src, juce::Point<float> localPt) {
+        if (onGearDragMove)
+            onGearDragMove(item, src, localPt);
+    };
+    gridCanvas->onTileDragEnd = [this](const GearPoolItem& item, juce::Component* src, juce::Point<float> localPt) {
+        if (onGearDragEnd)
+            onGearDragEnd(item, src, localPt);
     };
     gridViewport.setViewedComponent(gridCanvas.get(), false);
     gridViewport.setScrollBarsShown(true, false);

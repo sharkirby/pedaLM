@@ -116,6 +116,31 @@ static juce::String removeBlockLineFromDsl(const juce::String& dsl, int targetBl
     return kept.joinIntoString("\n").trim();
 }
 
+static juce::String insertBlockLineInDsl(const juce::String& dsl, int insertBlockIdx, const juce::String& newLine) {
+    const auto trimmed = dsl.trim();
+    if (trimmed.isEmpty())
+        return newLine;
+    juce::StringArray lines;
+    lines.addLines(trimmed);
+    juce::StringArray out;
+    int seen = 0;
+    bool inserted = false;
+    for (const auto& line : lines) {
+        const auto t = line.trim();
+        if (!inserted && !t.isEmpty() && !t.startsWithIgnoreCase("split") && t.contains("(") && t.contains(")")) {
+            if (seen == insertBlockIdx) {
+                out.add(newLine);
+                inserted = true;
+            }
+            ++seen;
+        }
+        out.add(line);
+    }
+    if (!inserted)
+        out.add(newLine);
+    return out.joinIntoString("\n").trim();
+}
+
 static juce::StringArray extractBlockNamesFromDsl(const juce::String& dsl) {
     juce::StringArray out;
     juce::StringArray lines;
@@ -320,6 +345,38 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     // --- Lower Frosted-Glass Sliding Deck ---
     lowerDeck.onGearClickedToSpawn = [this](const juce::String& pluginName) {
         spawnGearManually(pluginName);
+    };
+    lowerDeck.onGearDragStart = [this](const GearPoolItem& item, juce::Component* src, juce::Point<float> localPt) {
+        if (busy.load() || src == nullptr) return;
+        deckDragActive = true;
+        deckDragVisual = {};
+        deckDragVisual.name = item.name;
+        deckDragVisual.displayName = item.label();
+        deckDragVisual.slot = item.slot.isNotEmpty() ? item.slot : "drive";
+        deckDragVisual.format = item.kind;
+        deckDragVisual.imagePath = item.imagePath;
+        deckDragEditorPos = getLocalPoint(src, localPt);
+        const auto stagePt = studioStage.getLocalPoint(src, localPt);
+        deckDropTarget = studioStage.updateExternalDrag(deckDragVisual, stagePt);
+        repaint();
+    };
+    lowerDeck.onGearDragMove = [this](const GearPoolItem&, juce::Component* src, juce::Point<float> localPt) {
+        if (!deckDragActive || src == nullptr) return;
+        deckDragEditorPos = getLocalPoint(src, localPt);
+        const auto stagePt = studioStage.getLocalPoint(src, localPt);
+        deckDropTarget = studioStage.updateExternalDrag(deckDragVisual, stagePt);
+        repaint();
+    };
+    lowerDeck.onGearDragEnd = [this](const GearPoolItem& item, juce::Component* src, juce::Point<float> localPt) {
+        if (!deckDragActive) return;
+        const auto stagePt = (src != nullptr) ? studioStage.getLocalPoint(src, localPt) : juce::Point<float>(-999.0f, -999.0f);
+        const auto finalTarget = studioStage.updateExternalDrag(deckDragVisual, stagePt);
+        studioStage.clearExternalDrag();
+        deckDragActive = false;
+        deckDropTarget = {};
+        repaint();
+        if (finalTarget.overStage)
+            spawnGearFromDrop(item, finalTarget);
     };
     lowerDeck.onBackToGearPool = [this]() {
         studioStage.setSelectedBlock(-1);
@@ -672,6 +729,10 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
 }
 
 PedaLMEditor::~PedaLMEditor() {
+    if (listenedTopLevel != nullptr) {
+        listenedTopLevel->removeKeyListener(this);
+        listenedTopLevel = nullptr;
+    }
     editorAlive->store(false, std::memory_order_release);
     stopTimer();
     addGearModal.reset();
@@ -679,18 +740,68 @@ PedaLMEditor::~PedaLMEditor() {
     setLookAndFeel(nullptr);
 }
 
+void PedaLMEditor::parentHierarchyChanged() {
+    auto* top = getTopLevelComponent();
+    if (top == listenedTopLevel.getComponent())
+        return;
+    if (listenedTopLevel != nullptr)
+        listenedTopLevel->removeKeyListener(this);
+    listenedTopLevel = (top != nullptr && top != this) ? top : nullptr;
+    if (listenedTopLevel != nullptr)
+        listenedTopLevel->addKeyListener(this);
+}
+
+bool PedaLMEditor::keyPressed(const juce::KeyPress& key, juce::Component*) {
+    return keyPressed(key);
+}
+
 bool PedaLMEditor::keyPressed(const juce::KeyPress& key) {
     if (key == juce::KeyPress::escapeKey) {
+        if (deckDragActive) {
+            studioStage.clearExternalDrag();
+            deckDragActive = false;
+            deckDropTarget = {};
+            repaint();
+            return true;
+        }
         if (addGearModalOpen) { toggleAddGearModal(false); return true; }
         if (guardModalOpen) { closeGuardModal(); return true; }
         if (aboutModalOpen) { toggleAboutModal(false); return true; }
         if (settingsPopoverOpen) { toggleSettingsPopover(false); return true; }
         if (omnibarMode != OmnibarMode::Preset) { setOmnibarMode(OmnibarMode::Preset); return true; }
         if (dslPopoverOpen) { toggleDslPopover(false); return true; }
+
+        // If a text input currently holds focus (e.g. Search or Chat), blur it first instead of deleting a block!
+        if (auto* focused = juce::Component::getCurrentlyFocusedComponent()) {
+            if (dynamic_cast<juce::TextEditor*>(focused) != nullptr) {
+                unfocusAllComponents();
+                return true;
+            }
+        }
+
+        // ESC shortcut: delete the currently selected hardware block on stage!
+        const int selIdx = studioStage.getSelectedBlock();
+        if (selIdx >= 0 && !busy.load()) {
+            removeBlockAt(selIdx);
+            return true;
+        }
         if (lowerDeck.isShowingDetail()) {
-            studioStage.setSelectedBlock(-1);
             lowerDeck.showGearPool();
             return true;
+        }
+        // Always consume ESC inside RigBot so Standalone DocumentWindow never quits on ESC!
+        return true;
+    }
+    if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
+        && !addGearModalOpen && !guardModalOpen && !aboutModalOpen
+        && !settingsPopoverOpen && !dslPopoverOpen && omnibarMode == OmnibarMode::Preset) {
+        auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        if (focused == nullptr || dynamic_cast<juce::TextEditor*>(focused) == nullptr) {
+            const int selIdx = studioStage.getSelectedBlock();
+            if (selIdx >= 0 && !busy.load()) {
+                removeBlockAt(selIdx);
+                return true;
+            }
         }
     }
     return false;
@@ -1052,6 +1163,19 @@ void PedaLMEditor::paint(juce::Graphics& g) {
 }
 
 void PedaLMEditor::paintOverChildren(juce::Graphics& g) {
+    // Floating translucent hardware ghost while dragging a gear out of Lower Deck before entering Stage
+    if (deckDragActive && !deckDropTarget.overStage) {
+        const float ar = art::getHardwareAspectRatio(deckDragVisual);
+        const float gh = 68.0f;
+        const float gw = juce::jlimit(52.0f, 128.0f, gh * ar);
+        auto gr = juce::Rectangle<float>(deckDragEditorPos.x - gw * 0.5f, deckDragEditorPos.y - gh * 0.5f, gw, gh);
+        juce::Graphics::ScopedSaveState ss(g);
+        g.setOpacity(0.82f);
+        art::drawHardwareUnit(g, gr, deckDragVisual, false, false);
+        g.setColour(art::colAmber().withAlpha(0.75f));
+        g.drawRoundedRectangle(gr.expanded(3.0f), 8.0f, 1.4f);
+    }
+
     // Unified quiet monochrome toast banner (zero icons, crisp subtle hairline)
     if (toastTicksLeft > 0 && toastText.isNotEmpty()) {
         const float alpha = std::min(1.0f, static_cast<float>(toastTicksLeft) / 20.0f);
@@ -2098,23 +2222,106 @@ void PedaLMEditor::spawnGearManually(const juce::String& pluginName) {
     applyDslAsync(newDsl, {}, true);
 }
 
+void PedaLMEditor::spawnGearFromDrop(const GearPoolItem& item, const StudioStageComponent::ExternalDropTarget& drop) {
+    if (item.name.isEmpty() || busy.load() || !drop.overStage)
+        return;
+
+    const auto curDsl = processor.getCurrentDsl().trim();
+    const auto dslCall = item.name + "()";
+
+    StageBlockVisual sv;
+    sv.visual.name = item.name;
+    sv.visual.displayName = item.label();
+    sv.visual.slot = item.slot.isNotEmpty() ? item.slot : "drive";
+    sv.visual.format = item.kind;
+    sv.visual.imagePath = item.imagePath;
+
+    const int oldCount = studioStage.getBlockCount();
+    const bool isSimpleSerial = !studioStage.hasCustomEdges()
+                             && !studioStage.hasAnyCustomBlockPos()
+                             && !curDsl.containsIgnoreCase("split");
+
+    // Case 1: Dropped onto a wire in a clean serial chain -> splice directly in-order!
+    if (drop.snapToWire && isSimpleSerial) {
+        int insertIdx = 0;
+        if (oldCount == 0 || drop.wireSrcNode == -1)
+            insertIdx = 0;
+        else if (drop.wireSrcNode >= 0)
+            insertIdx = juce::jlimit(0, oldCount, drop.wireSrcNode + 1);
+        else
+            insertIdx = oldCount;
+
+        const auto newDsl = insertBlockLineInDsl(curDsl, insertIdx, dslCall);
+        studioStage.insertAnimatedBlock(insertIdx, std::move(sv));
+        studioStage.grabKeyboardFocus();
+        hasUnsavedTone = true;
+        presetSaveBtn.setActive(true);
+        showToast("Inserted " + item.label(), 120);
+        applyDslAsync(newDsl, {}, true);
+        return;
+    }
+
+    // Case 2: Dropped onto a wire inside a custom Blueprint DAG, OR free-dropped anywhere on open canvas!
+    const int newIdx = oldCount;
+    std::vector<std::pair<int, int>> nextEdges = studioStage.getGraphEdges();
+    if (drop.snapToWire) {
+        if (drop.wireEdgeIndex >= 0 && drop.wireEdgeIndex < static_cast<int>(nextEdges.size()))
+            nextEdges.erase(nextEdges.begin() + drop.wireEdgeIndex);
+        nextEdges.emplace_back(drop.wireSrcNode, newIdx);
+        nextEdges.emplace_back(newIdx, drop.wireDstNode);
+    }
+    // Else (!drop.snapToWire): keep nextEdges intact so the new block spawns standalone (unwired) at exact drop coords!
+
+    const auto newDsl = curDsl.isEmpty() ? dslCall : (curDsl + "\n" + dslCall);
+    studioStage.spawnBlockAtWorldPos(std::move(sv), drop.worldPos, nextEdges);
+    hasUnsavedTone = true;
+    presetSaveBtn.setActive(true);
+    showToast(drop.snapToWire ? ("Inserted " + item.label()) : ("Placed " + item.label()), 130);
+    applyDslAsync(newDsl, {}, true, true, std::move(nextEdges));
+}
+
 void PedaLMEditor::removeBlockAt(int blockIndex) {
     const auto curDsl = processor.getCurrentDsl().trim();
     if (curDsl.isEmpty()) return;
+
+    juce::String removedLabel;
+    const auto snap = processor.getActiveBlocksSnapshot();
+    if (blockIndex >= 0 && blockIndex < static_cast<int>(snap.size()))
+        removedLabel = snap[(size_t)blockIndex].getDisplayTitle();
+
     pushUndoState(curDsl);
     const auto nextDsl = removeBlockLineFromDsl(curDsl, blockIndex);
+    const bool preserveDag = studioStage.hasCustomEdges() || studioStage.hasAnyCustomBlockPos();
+
     studioStage.setSelectedBlock(-1);
     lowerDeck.showGearPool();
+
     if (nextDsl.isEmpty()) {
         processor.clearChain();
+        if (removedLabel.isNotEmpty())
+            showToast("Removed " + removedLabel, 110);
         return;
     }
+
     hasUnsavedTone = true;
     presetSaveBtn.setActive(true);
-    applyDslAsync(nextDsl, {}, false);
+    if (removedLabel.isNotEmpty())
+        showToast("Removed " + removedLabel, 110);
+
+    if (preserveDag) {
+        auto remappedEdges = studioStage.removeBlockPreservingDag(blockIndex);
+        applyDslAsync(nextDsl, {}, false, true, std::move(remappedEdges));
+    } else {
+        studioStage.removeAnimatedBlock(blockIndex);
+        applyDslAsync(nextDsl, {}, false);
+    }
 }
 
-void PedaLMEditor::applyDslAsync(const juce::String& dsl, const juce::String& titleOverride, bool pushUndo) {
+void PedaLMEditor::applyDslAsync(const juce::String& dsl,
+                                 const juce::String& titleOverride,
+                                 bool pushUndo,
+                                 bool applyCustomEdges,
+                                 std::vector<std::pair<int, int>> customEdges) {
     if (dsl.trim().isEmpty()) return;
     if (pushUndo && processor.getCurrentDsl().isNotEmpty())
         pushUndoState(processor.getCurrentDsl());
@@ -2122,17 +2329,19 @@ void PedaLMEditor::applyDslAsync(const juce::String& dsl, const juce::String& ti
     const auto url = processor.getBackendUrl();
     auto safeThis = juce::Component::SafePointer<PedaLMEditor>(this);
     auto procDown = processor.getShutdownFlag();
-    processor.runBackgroundTask([safeThis, procDown, url, dsl, titleOverride]() {
+    processor.runBackgroundTask([safeThis, procDown, url, dsl, titleOverride, applyCustomEdges, customEdges = std::move(customEdges)]() mutable {
         if (procDown->load(std::memory_order_acquire))
             return;
         auto out = PedaLMProcessor::compileDslAt(url, dsl);
         if (procDown->load(std::memory_order_acquire))
             return;
-        juce::MessageManager::callAsync([safeThis, out, titleOverride]() {
+        juce::MessageManager::callAsync([safeThis, out, titleOverride, applyCustomEdges, customEdges = std::move(customEdges)]() {
             if (safeThis == nullptr || !out.ok) return;
             if (titleOverride.isNotEmpty())
                 safeThis->currentPresetName = titleOverride;
             safeThis->processor.applyCompiledGraph(out.graphVar, out.dsl, safeThis->processor.getLastThink());
+            if (applyCustomEdges)
+                safeThis->processor.applyCustomDagEdges(customEdges);
         });
     });
 }

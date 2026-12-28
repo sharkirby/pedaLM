@@ -3,6 +3,19 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.2.0-alpha.4] - 2026-12-28
+
+### Added
+- **Drag-to-Stage Gear Placement & Automatic Wire-Splice Insertion (`LowerDeckComponent`, `StudioStageComponent`, `PluginEditor`)**:
+  - Dragging any gear (Cab, Amp, Drive, FX, etc.) out of the Lower Deck Gear Pool now renders a live floating translucent 3D hardware preview following the cursor.
+  - **Auto Wire-Splice**: Dragging near any existing connection wire (including the empty-stage `IN -> OUT` line) highlights the target wire in amber, renders live dashed splice preview lines + an `INSERT` indicator, and releases directly inside that wire (updating both the Blueprint DAG and live audio DSP routing).
+  - **Free-Canvas Standalone Spawn & Bidirectional Wiring**: Dropping away from any wire spawns the block directly at the drop coordinates as an independent unwired node (highlighted with amber input/output port sockets) without disturbing existing positions or wires. Users can drag wires from any block's primary or secondary fork output (or `IN`) into this block, or drag from this block's output (or backwards from any input pin / `OUT`) to any other node or `OUT`, with real-time DAG cycle prevention.
+  - Short single-clicking a gear tile continues to append the block cleanly as before.
+- **`ESC` (and `Delete` / `Backspace`) Selected-Block Delete Shortcut (`PluginEditor`, `StudioStageComponent`)**:
+  - Pressing `ESC` while a hardware block is selected on stage immediately deletes that block (preserving surrounding custom Blueprint DAG wiring and auto-bridging inline spliced connections) and returns the Lower Deck to the Gear Pool, while still prioritizing closing open modals/popovers or blurring focused text inputs first.
+- **Automated Blueprint DAG DSP Regression Test (`PedaLMSelfTest`)**:
+  - Added automated verification for standalone unwired Cab placement, live manual `Amp -> Cab -> OUT` audio re-wiring delta, and cyclic feedback loop rejection.
+
 ## [0.2.0-alpha.3] - 2026-12-28
 
 ### Improved
