@@ -2,7 +2,7 @@
   "version": "v7_clean_balanced_121",
   "renamed_count": 53,
   "total_registered": 146,
-  "active_count": 145,
+  "active_count": 140,
   "dedicated_cabinets": [
     "GxCabAC30",
     "GxCabBass15",
@@ -497,26 +497,6 @@
       "PRESENCE",
       "DEPTH",
       "MASTER"
-    ],
-    "NamVoxAC15": [
-      "input_level",
-      "output_level"
-    ],
-    "NamMarshallJCM2000": [
-      "input_level",
-      "output_level"
-    ],
-    "Nam5150BlockLetter": [
-      "input_level",
-      "output_level"
-    ],
-    "NamFenderTwin": [
-      "input_level",
-      "output_level"
-    ],
-    "NamFriedmanDirtyShirley": [
-      "input_level",
-      "output_level"
     ]
   },
   "legacy_to_canonical": {
@@ -1169,12 +1149,7 @@
     "AidaHiwattDR504": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
     "AidaPolytoneJazz": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
     "AidaBassGK700": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
-    "AidaBassDarkglass": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
-    "NamVoxAC15": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-    "NamMarshallJCM2000": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-    "Nam5150BlockLetter": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-    "NamFenderTwin": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-    "NamFriedmanDirtyShirley": "http://github.com/mikeoliphant/neural-amp-modeler-lv2"
+    "AidaBassDarkglass": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic"
   },
   "canonical_vocab_all": [
     "AutoWah",
@@ -1580,11 +1555,6 @@
     "MdaDetune",
     "MetalTone",
     "Modulay",
-    "Nam5150BlockLetter",
-    "NamFenderTwin",
-    "NamFriedmanDirtyShirley",
-    "NamMarshallJCM2000",
-    "NamVoxAC15",
     "OpenBigMuff",
     "PingPongPan",
     "Prefreak",
@@ -2170,66 +2140,6 @@
         "enabled"
       ],
       "display_name": "Darkglass AO900 Bass"
-    },
-    "NamVoxAC15": {
-      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
-      "lv2_asset_path": "neural_models/nam/NamVoxAC15.nam",
-      "fixed_params": {
-        "quality_scale": 1.0
-      },
-      "hide_ports": [
-        "quality_scale"
-      ],
-      "display_name": "Vox AC15 Top Boost [NAM]"
-    },
-    "NamMarshallJCM2000": {
-      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
-      "lv2_asset_path": "neural_models/nam/NamMarshallJCM2000.nam",
-      "fixed_params": {
-        "quality_scale": 1.0
-      },
-      "hide_ports": [
-        "quality_scale"
-      ],
-      "display_name": "Marshall JCM2000 [NAM]"
-    },
-    "Nam5150BlockLetter": {
-      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
-      "lv2_asset_path": "neural_models/nam/Nam5150BlockLetter.nam",
-      "fixed_params": {
-        "quality_scale": 1.0
-      },
-      "hide_ports": [
-        "quality_scale"
-      ],
-      "display_name": "Peavey 5150 Block [NAM]"
-    },
-    "NamFenderTwin": {
-      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
-      "lv2_asset_path": "neural_models/nam/NamFenderTwin.nam",
-      "fixed_params": {
-        "quality_scale": 1.0
-      },
-      "hide_ports": [
-        "quality_scale"
-      ],
-      "display_name": "Fender Twin Vibrato [NAM]"
-    },
-    "NamFriedmanDirtyShirley": {
-      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
-      "lv2_asset_path": "neural_models/nam/NamFriedmanDirtyShirley.nam",
-      "fixed_params": {
-        "quality_scale": 1.0
-      },
-      "hide_ports": [
-        "quality_scale"
-      ],
-      "display_name": "Friedman Dirty Shirley [NAM]"
     }
   }
 }

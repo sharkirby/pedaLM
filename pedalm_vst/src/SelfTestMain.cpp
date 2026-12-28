@@ -339,8 +339,8 @@ int main(int argc, char* argv[]) {
               << " dBFS (loaded " << hybLoaded << "/4)" << std::endl;
     saveWav(juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets").getChildFile("selftest_builtin_lv2.wav"), wetHybrid, sr);
 
-    // 4b. Classic Amp Expansion Verification: Native GxPlexi/GxBlueAmp + AIDA-X Neural Tone-Stack + NAM WaveNet!
-    std::cout << "[4b/7] Classic Amps DSP Check (GxPlexi, GxBlueAmp, AIDA-X Twin/JVM/AC30, NAM AC15/5150)..." << std::endl;
+    // 4b. Classic Amp Expansion Verification: Native GxPlexi/GxBlueAmp + Tunable AIDA-X Neural Tone-Stack!
+    std::cout << "[4b/7] Classic Amps DSP Check (GxPlexi, GxBlueAmp, AIDA-X Twin/JVM/AC30/5150/DualRec)..." << std::endl;
     auto renderChainAndCheck = [&](const juce::String& label, const juce::String& dsl, int expectedBlocks,
                                    juce::AudioBuffer<float>& outWav) -> bool {
         auto cr = proc.requestCompileDsl(dsl);
@@ -362,7 +362,7 @@ int main(int argc, char* argv[]) {
         return (okCnt == expectedBlocks) && (rDb > -45.0) && (vsDry > -35.0);
     };
 
-    juce::AudioBuffer<float> wavPlexi, wavBlue, wavTwin, wavTwinEq, wavJvm, wavAc30, wavNamAc15, wavNam5150;
+    juce::AudioBuffer<float> wavPlexi, wavBlue, wavTwin, wavTwinEq, wavJvm, wavAc30, wavEvh5150, wavDualRec;
     const bool okClassicNative =
         renderChainAndCheck("GxPlexi (Marshall 1959)", "GxPlexi(BASS=0.5, MID=0.65, TREBLE=0.55, PRESENSE=0.35, VOLUME=0.65, MASTER=0.5)\nGxUltraCab()", 2, wavPlexi)
         && renderChainAndCheck("GxBlueAmp (Fender Blues Jr)", "GxBlueAmp(VOLUME=0.45, TONE=0.55, MASTER=0.5)\nGxUltraCab()", 2, wavBlue);
@@ -370,24 +370,23 @@ int main(int argc, char* argv[]) {
         renderChainAndCheck("AidaFenderTwin", "AidaFenderTwin(PREGAIN=0.0, BASS=0.0, TREBLE=0.0)\nGxUltraCab()", 2, wavTwin)
         && renderChainAndCheck("AidaFenderTwin+ToneStack", "AidaFenderTwin(PREGAIN=6.0, BASS=5.0, TREBLE=-5.0)\nGxUltraCab()", 2, wavTwinEq)
         && renderChainAndCheck("AidaMarshallJVM", "AidaMarshallJVM(PREGAIN=0.0, BASS=0.0, TREBLE=0.0)\nGxUltraCab()", 2, wavJvm)
-        && renderChainAndCheck("AidaVoxAC30", "AidaVoxAC30(PREGAIN=0.0, BASS=0.0, TREBLE=0.0)", 1, wavAc30);
-    const bool okClassicNam =
-        renderChainAndCheck("NamVoxAC15 [NAM]", "NamVoxAC15()\nGxUltraCab()", 2, wavNamAc15)
-        && renderChainAndCheck("Nam5150BlockLetter [NAM]", "Nam5150BlockLetter()\nGxUltraCab()", 2, wavNam5150);
+        && renderChainAndCheck("AidaVoxAC30", "AidaVoxAC30(PREGAIN=0.0, BASS=0.0, TREBLE=0.0)", 1, wavAc30)
+        && renderChainAndCheck("AidaEVH5150", "AidaEVH5150(PREGAIN=1.0, BASS=1.0, MID=-1.0, TREBLE=1.5)\nGxUltraCab()", 2, wavEvh5150)
+        && renderChainAndCheck("AidaMesaDualRec", "AidaMesaDualRec(PREGAIN=1.0, BASS=1.0, MID=-1.5, TREBLE=1.5)\nGxUltraCab()", 2, wavDualRec);
 
     const double dPlexiBlue = deltaRmsDb(wavPlexi, wavBlue);
     const double dTwinEq    = deltaRmsDb(wavTwin, wavTwinEq);
     const double dTwinJvm   = deltaRmsDb(wavTwin, wavJvm);
     const double dTwinAc30  = deltaRmsDb(wavTwin, wavAc30);
-    const double dNamDiff   = deltaRmsDb(wavNamAc15, wavNam5150);
+    const double dHighGain  = deltaRmsDb(wavEvh5150, wavDualRec);
     std::cout << "      Classic Amp Pairwise Deltas: Plexi-vs-Blue=" << dPlexiBlue
               << " dB | Twin-EQ=" << dTwinEq
               << " dB | Twin-vs-JVM=" << dTwinJvm
               << " dB | Twin-vs-AC30=" << dTwinAc30
-              << " dB | NamAC15-vs-5150=" << dNamDiff << " dB" << std::endl;
-    if (!okClassicNative || !okClassicAida || !okClassicNam
-        || dPlexiBlue < -35.0 || dTwinEq < -35.0 || dTwinJvm < -30.0 || dTwinAc30 < -30.0 || dNamDiff < -30.0) {
-        std::cerr << "FAIL: Classic Amps native/AIDA-X/NAM DSP verification failed!" << std::endl;
+              << " dB | 5150-vs-DualRec=" << dHighGain << " dB" << std::endl;
+    if (!okClassicNative || !okClassicAida
+        || dPlexiBlue < -35.0 || dTwinEq < -35.0 || dTwinJvm < -30.0 || dTwinAc30 < -30.0 || dHighGain < -30.0) {
+        std::cerr << "FAIL: Classic Amps native/AIDA-X DSP verification failed!" << std::endl;
         return 8;
     }
 

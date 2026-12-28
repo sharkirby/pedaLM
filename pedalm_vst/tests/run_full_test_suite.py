@@ -217,13 +217,13 @@ def test_t02_single_bundle_vst3_integrity() -> str:
     exp_seed = len(cat_obj.get("curated_bundles", []))
     assert exp_seed >= 35 and len(seed_lv2s) == exp_seed, f"Expected exact {exp_seed} Curated seed LV2 bundles in {seed_lv2_dir}, found {len(seed_lv2s)}"
 
-    # Verify bundled classic amp neural models (AIDA-X .json + NAM .nam)
+    # Verify bundled tunable classic amp neural models (AIDA-X .json only; untunable NAM excluded)
     nm_dir = res / "local_assets" / "neural_models"
     aidax_models = list((nm_dir / "aidax").glob("*.json")) if (nm_dir / "aidax").is_dir() else []
-    nam_models = list((nm_dir / "nam").glob("*.nam")) if (nm_dir / "nam").is_dir() else []
-    assert len(aidax_models) >= 15 and len(nam_models) >= 5, (
-        f"Expected bundled classic neural amp models in {nm_dir}, found {len(aidax_models)} AIDA-X + {len(nam_models)} NAM"
+    assert len(aidax_models) >= 19, (
+        f"Expected bundled classic AIDA-X amp models in {nm_dir}, found {len(aidax_models)}"
     )
+    assert not (nm_dir / "nam").exists(), f"Untunable NAM models should not be bundled in {nm_dir}"
 
     # STRICT ZERO-PYTHON & ZERO-NDSP-PRIOR CHECK across entire bundle!
     py_files = list(bundle.rglob("*.py"))
@@ -304,16 +304,16 @@ def test_t04_kv_cache_refresh_after_gear_change(eng: NativeEngineSession) -> str
     expected_hw = {
         "ChowCentaur": "Klon Centaur",
         "SchrammelOJD": "Fulltone OCD",
-        "GxSupersonic": "Rickenbacker M-16",
+        "GxSupersonic": "Rickenbacker M-16 Supersonic",
         "GxHotBox": "Matchless Hot Box",
         "MetalTone": "Boss MT-2 Metal Zone",
-        "GxPlexi": "Marshall 1959 Plexi",
+        "GxPlexi": "Marshall 1959 Super Lead",
         "GxBlueAmp": "Fender Blues Junior",
-        "AidaFenderTwin": "Fender '68 Twin Reverb",
+        "AidaFenderTwin": "Fender '68 Custom Twin Reverb",
         "AidaVoxAC30": "Vox AC30 Top Boost",
         "AidaMarshallJVM": "Marshall JVM 410H",
-        "NamVoxAC15": "Vox AC15 Top Boost [NAM]",
-        "Nam5150BlockLetter": "Peavey 5150 Block [NAM]",
+        "AidaEVH5150": "Peavey 6505+",
+        "AidaMesaDualRec": "Mesa/Boogie Dual Rectifier",
     }
     for canon, hw_disp in expected_hw.items():
         assert canon in by_name, f"Missing expected Curated gear {canon}"

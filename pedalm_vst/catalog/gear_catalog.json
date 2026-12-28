@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "curated_count": 62,
-  "full_windows_count": 108,
-  "total_cards_count": 145,
+  "curated_count": 57,
+  "full_windows_count": 103,
+  "total_cards_count": 140,
   "curated_bundles": [
     "ChowCentaur.lv2",
     "CollisionDrive.lv2",
@@ -39,7 +39,6 @@
     "mod-caps-PhaserII.lv2",
     "mod-drop.lv2",
     "mod-superwhammy.lv2",
-    "neural_amp_modeler.lv2",
     "rt-neural-generic.lv2",
     "tap-chorusflanger.lv2",
     "tap-echo.lv2",
@@ -115,7 +114,6 @@
     "mod-lpf.lv2",
     "mod-mda-Detune.lv2",
     "mod-superwhammy.lv2",
-    "neural_amp_modeler.lv2",
     "paranoia.lv2",
     "rt-neural-generic.lv2",
     "tap-chorusflanger.lv2",
@@ -188,7 +186,7 @@
     },
     {
       "canonical": "AidaBassDarkglass",
-      "display_name": "Darkglass AO900 Bass",
+      "display_name": "Darkglass Alpha-Omega 900",
       "hardware_origin": "Darkglass Alpha-Omega 900 Bass Preamp Light Drive (AIDA-X)",
       "slot": "amp",
       "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
@@ -200,7 +198,7 @@
     },
     {
       "canonical": "AidaDumbleODS",
-      "display_name": "Dumble ODS",
+      "display_name": "Dumble Overdrive Special",
       "hardware_origin": "Dumble Overdrive Special Medium Gain (MIT ToobAmp / AIDA-X)",
       "slot": "amp",
       "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
@@ -212,7 +210,7 @@
     },
     {
       "canonical": "AidaFenderTwin",
-      "display_name": "Fender '68 Twin Reverb",
+      "display_name": "Fender '68 Custom Twin Reverb",
       "hardware_origin": "Fender '68 Custom Twin Reverb (Vintage Channel, AIDA-X)",
       "slot": "amp",
       "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
@@ -224,7 +222,7 @@
     },
     {
       "canonical": "AidaFenderDeluxe",
-      "display_name": "Fender Blues Deluxe",
+      "display_name": "Fender Blues Deluxe Reissue",
       "hardware_origin": "Fender Blues Deluxe Reissue PR246 (AIDA-X)",
       "slot": "amp",
       "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
@@ -258,7 +256,7 @@
     },
     {
       "canonical": "AidaFenderChamp",
-      "display_name": "Fender Tweed Champ 5F1",
+      "display_name": "Fender 5F1 Tweed Champ",
       "hardware_origin": "Fender 5F1 Tweed Champ Single-Ended Tube Amp (AIDA-X)",
       "slot": "amp",
       "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
@@ -269,32 +267,8 @@
       "pack": "curated"
     },
     {
-      "canonical": "NamFenderTwin",
-      "display_name": "Fender Twin Vibrato [NAM]",
-      "hardware_origin": "Fender Twin Reverb Vibrato Bright Channel DI Capture (GPL-3.0 NAM)",
-      "slot": "amp",
-      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-      "bundle": "neural_amp_modeler.lv2",
-      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
-      "lv2_asset_path": "neural_models/nam/NamFenderTwin.nam",
-      "available_windows": true,
-      "pack": "curated"
-    },
-    {
-      "canonical": "NamFriedmanDirtyShirley",
-      "display_name": "Friedman Dirty Shirley [NAM]",
-      "hardware_origin": "Friedman Dirty Shirley Hot-Rodded JTM45/Plexi Capture (GPL-3.0 NAM)",
-      "slot": "amp",
-      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-      "bundle": "neural_amp_modeler.lv2",
-      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
-      "lv2_asset_path": "neural_models/nam/NamFriedmanDirtyShirley.nam",
-      "available_windows": true,
-      "pack": "curated"
-    },
-    {
       "canonical": "AidaBassGK700",
-      "display_name": "GK 700RB-II Bass",
+      "display_name": "Gallien-Krueger 700RB-II",
       "hardware_origin": "Gallien-Krueger 700RB-II Bass Amp Direct Out (AIDA-X)",
       "slot": "amp",
       "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
@@ -306,7 +280,7 @@
     },
     {
       "canonical": "GxCreamMachine",
-      "display_name": "H&K Cream Machine",
+      "display_name": "Hughes & Kettner Cream Machine",
       "hardware_origin": "Hughes & Kettner Cream Machine Tube Preamp",
       "slot": "amp",
       "uri": "http://guitarix.sourceforge.net/plugins/gx_CreamMachine_#_CreamMachine_",
@@ -316,7 +290,7 @@
     },
     {
       "canonical": "AidaHiwattDR504",
-      "display_name": "Hiwatt DR504",
+      "display_name": "Hiwatt DR504 Custom 50",
       "hardware_origin": "1975 Hiwatt DR504 Custom 50 Tube Amp (AIDA-X)",
       "slot": "amp",
       "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
@@ -328,23 +302,11 @@
     },
     {
       "canonical": "GxPlexi",
-      "display_name": "Marshall 1959 Plexi",
+      "display_name": "Marshall 1959 Super Lead",
       "hardware_origin": "Marshall 1959 Super Lead Plexi Tube Amp",
       "slot": "amp",
       "uri": "http://guitarix.sourceforge.net/plugins/gx_plexi_#_plexi_",
       "bundle": "gx_plexi.lv2",
-      "available_windows": true,
-      "pack": "curated"
-    },
-    {
-      "canonical": "NamMarshallJCM2000",
-      "display_name": "Marshall JCM2000 [NAM]",
-      "hardware_origin": "Marshall JCM2000 DSL Crunch Tube Amp DI Capture (GPL-3.0 NAM)",
-      "slot": "amp",
-      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-      "bundle": "neural_amp_modeler.lv2",
-      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
-      "lv2_asset_path": "neural_models/nam/NamMarshallJCM2000.nam",
       "available_windows": true,
       "pack": "curated"
     },
@@ -408,7 +370,7 @@
     },
     {
       "canonical": "GxBottleRocket",
-      "display_name": "Mesa Bottle Rocket",
+      "display_name": "Mesa/Boogie Bottle Rocket",
       "hardware_origin": "Mesa/Boogie V-Twin / Bottle Rocket Tube Preamp",
       "slot": "amp",
       "uri": "http://guitarix.sourceforge.net/plugins/gx_bottlerocket_#_bottlerocket_",
@@ -418,7 +380,7 @@
     },
     {
       "canonical": "AidaMesaDualRec",
-      "display_name": "Mesa Dual Rectifier",
+      "display_name": "Mesa/Boogie Dual Rectifier",
       "hardware_origin": "Mesa/Boogie Dual Rectifier Modern High-Gain Red (AIDA-X)",
       "slot": "amp",
       "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
@@ -430,7 +392,7 @@
     },
     {
       "canonical": "AidaMesaMarkIIC",
-      "display_name": "Mesa Mark II-B/C+",
+      "display_name": "Mesa/Boogie Mark IIC+",
       "hardware_origin": "Mesa/Boogie Mark II High-Gain Lead Tube Amp (MIT ToobAmp / AIDA-X)",
       "slot": "amp",
       "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
@@ -442,7 +404,7 @@
     },
     {
       "canonical": "AidaOrangeRockerverb",
-      "display_name": "Orange Rockerverb 50",
+      "display_name": "Orange Rockerverb 50 MKII",
       "hardware_origin": "Orange Rockerverb 50 MK II Dirty Channel (AIDA-X)",
       "slot": "amp",
       "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
@@ -453,20 +415,8 @@
       "pack": "curated"
     },
     {
-      "canonical": "Nam5150BlockLetter",
-      "display_name": "Peavey 5150 Block [NAM]",
-      "hardware_origin": "1992 Peavey 5150 Block Letter Tube Amp DI Capture (GPL-3.0 NAM)",
-      "slot": "amp",
-      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-      "bundle": "neural_amp_modeler.lv2",
-      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
-      "lv2_asset_path": "neural_models/nam/Nam5150BlockLetter.nam",
-      "available_windows": true,
-      "pack": "curated"
-    },
-    {
       "canonical": "AidaEVH5150",
-      "display_name": "Peavey 6505+ / 5150",
+      "display_name": "Peavey 6505+",
       "hardware_origin": "Peavey 6505+ / EVH 5150 Red High-Gain Direct Out (GPL-3.0 GuitarML / AIDA-X)",
       "slot": "amp",
       "uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
@@ -490,7 +440,7 @@
     },
     {
       "canonical": "GxSupersonic",
-      "display_name": "Rickenbacker M-16",
+      "display_name": "Rickenbacker M-16 Supersonic",
       "hardware_origin": "Rickenbacker M-16 Supersonic (1960s Tube Amp)",
       "slot": "amp",
       "uri": "http://guitarix.sourceforge.net/plugins/gx_supersonic_#_supersonic_",
@@ -507,18 +457,6 @@
       "bundle": "rt-neural-generic.lv2",
       "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
       "lv2_asset_path": "neural_models/aidax/AidaSoldanoSLO.json",
-      "available_windows": true,
-      "pack": "curated"
-    },
-    {
-      "canonical": "NamVoxAC15",
-      "display_name": "Vox AC15 Top Boost [NAM]",
-      "hardware_origin": "Vox AC15 Top Boost Tube Amp DI Capture (GPL-3.0 NAM)",
-      "slot": "amp",
-      "uri": "http://github.com/mikeoliphant/neural-amp-modeler-lv2",
-      "bundle": "neural_amp_modeler.lv2",
-      "lv2_state_prop": "http://github.com/mikeoliphant/neural-amp-modeler-lv2#model",
-      "lv2_asset_path": "neural_models/nam/NamVoxAC15.nam",
       "available_windows": true,
       "pack": "curated"
     },
@@ -566,7 +504,7 @@
     },
     {
       "canonical": "GxTubeDriver",
-      "display_name": "BK 911 Tube Driver",
+      "display_name": "BK Butler 911 Tube Driver",
       "hardware_origin": "BK Butler 911 12AX7 Tube Driver",
       "slot": "drive",
       "uri": "http://guitarix.sourceforge.net/plugins/gx_bajatubedriver_#_bajatubedriver_",
@@ -586,7 +524,7 @@
     },
     {
       "canonical": "GxSD2Lead",
-      "display_name": "Boss SD-2 Lead",
+      "display_name": "Boss SD-2 Dual Overdrive",
       "hardware_origin": "Boss SD-2 Dual Overdrive (Lead Channel)",
       "slot": "drive",
       "uri": "http://guitarix.sourceforge.net/plugins/gx_sd2lead_#_sd2lead_",
@@ -596,7 +534,7 @@
     },
     {
       "canonical": "OpenBigMuff",
-      "display_name": "EHX Big Muff Pi",
+      "display_name": "Electro-Harmonix Big Muff Pi",
       "hardware_origin": "Electro-Harmonix Big Muff Pi Fuzz",
       "slot": "drive",
       "uri": "http://moddevices.com/plugins/mod-devel/BigMuffPi",
@@ -616,7 +554,7 @@
     },
     {
       "canonical": "CollisionDrive",
-      "display_name": "Horizon Precision Drive",
+      "display_name": "Horizon Devices Precision Drive",
       "hardware_origin": "Horizon Devices Precision Drive (Modern Metal OD)",
       "slot": "drive",
       "uri": "https://github.com/brummer10/CollisionDrive",

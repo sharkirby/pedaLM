@@ -80,8 +80,8 @@ juce::String compactHardwareBadge(const juce::String& name) {
     juce::String s = name;
     if (s.startsWithIgnoreCase("Vst") && s.length() > 5)
         s = s.substring(3);
-    if (s.length() > 16)
-        s = s.substring(0, 15);
+    if (s.length() > 26)
+        s = s.substring(0, 26).trimEnd();
     return s;
 }
 
@@ -954,7 +954,7 @@ void drawHardwareUnit(juce::Graphics& g,
         // Centered embossed hardware badge plate on grille cloth
         if (drawFaceLabel) {
             const auto badgeText = compactHardwareBadge(spec.labelText());
-            const float bw = std::min(topGrille.getWidth() * 0.72f, std::max(64.0f, badgeText.length() * 6.8f + 18.0f));
+            const float bw = std::min(topGrille.getWidth() * 0.86f, std::max(68.0f, badgeText.length() * 6.4f + 16.0f));
             const float bh = std::max(13.0f, topGrille.getHeight() * 0.56f);
             auto badge = topGrille.withSizeKeepingCentre(bw, bh);
             g.setColour(juce::Colour(0xc8101217));

@@ -1338,7 +1338,7 @@ void StudioStageComponent::paint(juce::Graphics& g) {
 
         // Clean hardware prototype name beneath block (positioned cleanly below soft studio shadow)
         const bool isSel = (i == selectedIndex);
-        const float lblW = std::max(126.0f, b.paintedRect.getWidth() * 1.28f);
+        const float lblW = std::max(150.0f, b.paintedRect.getWidth() * 1.32f);
         auto lblRect = juce::Rectangle<float>(b.paintedRect.getCentreX() - lblW * 0.5f,
                                               b.paintedRect.getBottom() + 7.5f * canvasZoom,
                                               lblW, 19.0f * std::max(0.85f, canvasZoom));

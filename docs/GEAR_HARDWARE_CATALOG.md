@@ -1,78 +1,73 @@
 # RigBot Gear Hardware Prototype Catalog
 
-Complete verified mapping between RigBot's Psycho-Card v3.2 LV2 gear library (native MOD LV2 + official GxPlugins.lv2 win64 + MOD Community AIDA-X & GPL-3.0 NAM classic amps) and original hardware prototypes.
+Complete verified mapping between RigBot's Psycho-Card v3.2 LV2 gear library (native MOD LV2 + official GxPlugins.lv2 win64 + MOD Community tunable AIDA-X classic amps) and original hardware prototypes.
 
-- **Curated Essentials Pack (`curated`)**: **62 gears** (34 classic guitar/bass amps + 28 iconic pedals/cabs/FX across **40 `.lv2` bundles** + 24 neural captures — recommended default)
-- **Extended MOD Desktop Pack (`full` adds)**: **+46 gears** (total **108 Windows gears** across **78 `.lv2` bundles**)
+- **Curated Essentials Pack (`curated`)**: **57 gears** (29 classic guitar/bass amps + 28 iconic pedals/cabs/FX across **39 `.lv2` bundles** + 19 tunable AIDA-X neural captures — recommended default)
+- **Extended MOD Desktop Pack (`full` adds)**: **+46 gears** (total **103 Windows gears** across **77 `.lv2` bundles**)
 - **Linux-Only Cards (not built on Windows)**: **37 cards** (retained in training/card index only)
 - **Pluggable Storage Location**: `%APPDATA%\PedaLM\lv2\` (stored alongside `user_gear_pool.json`, `presets.json`, `settings.json`, and `config.json`; auto-discovered at launch)
 
-## 1. Curated Essentials Pack (62 Iconic Hardware Clones & Classic Amps)
+## 1. Curated Essentials Pack (57 Iconic Hardware Clones & Classic Amps)
 
 | # | Slot | Display Name (Hardware Prototype) | Internal ID | Original Hardware / Circuit | Windows LV2 Bundle |
 |---:|---|---|---|---|---|
 | 1 | `amp` | **Ampeg SVT** | `GxSVT` | Ampeg SVT Tube Bass Preamp | `gx_ampegsvt.lv2` |
 | 2 | `amp` | **Class-A Valve Amp** | `GxEpic` | High-Gain Class-A Valve Guitar Amplifier (Guitarix) | `gx_epic.lv2` |
-| 3 | `amp` | **Darkglass AO900 Bass** | `AidaBassDarkglass` | Darkglass Alpha-Omega 900 Bass Preamp Light Drive (AIDA-X) | `rt-neural-generic.lv2` + `AidaBassDarkglass.json` |
-| 4 | `amp` | **Dumble ODS** | `AidaDumbleODS` | Dumble Overdrive Special Medium Gain (MIT ToobAmp / AIDA-X) | `rt-neural-generic.lv2` + `AidaDumbleODS.json` |
-| 5 | `amp` | **Fender '68 Twin Reverb** | `AidaFenderTwin` | Fender '68 Custom Twin Reverb (Vintage Channel, AIDA-X) | `rt-neural-generic.lv2` + `AidaFenderTwin.json` |
-| 6 | `amp` | **Fender Blues Deluxe** | `AidaFenderDeluxe` | Fender Blues Deluxe Reissue PR246 (AIDA-X) | `rt-neural-generic.lv2` + `AidaFenderDeluxe.json` |
+| 3 | `amp` | **Darkglass Alpha-Omega 900** | `AidaBassDarkglass` | Darkglass Alpha-Omega 900 Bass Preamp Light Drive (AIDA-X) | `rt-neural-generic.lv2` + `AidaBassDarkglass.json` |
+| 4 | `amp` | **Dumble Overdrive Special** | `AidaDumbleODS` | Dumble Overdrive Special Medium Gain (MIT ToobAmp / AIDA-X) | `rt-neural-generic.lv2` + `AidaDumbleODS.json` |
+| 5 | `amp` | **Fender '68 Custom Twin Reverb** | `AidaFenderTwin` | Fender '68 Custom Twin Reverb (Vintage Channel, AIDA-X) | `rt-neural-generic.lv2` + `AidaFenderTwin.json` |
+| 6 | `amp` | **Fender Blues Deluxe Reissue** | `AidaFenderDeluxe` | Fender Blues Deluxe Reissue PR246 (AIDA-X) | `rt-neural-generic.lv2` + `AidaFenderDeluxe.json` |
 | 7 | `amp` | **Fender Blues Junior** | `GxBlueAmp` | Fender Blues Junior Style Tube Amp | `gx_blueamp.lv2` |
 | 8 | `amp` | **Fender Princeton Reverb** | `AidaFenderPrinceton` | Fender Princeton Reverb Tube Combo (MIT ToobAmp / AIDA-X) | `rt-neural-generic.lv2` + `AidaFenderPrinceton.json` |
-| 9 | `amp` | **Fender Tweed Champ 5F1** | `AidaFenderChamp` | Fender 5F1 Tweed Champ Single-Ended Tube Amp (AIDA-X) | `rt-neural-generic.lv2` + `AidaFenderChamp.json` |
-| 10 | `amp` | **Fender Twin Vibrato [NAM]** | `NamFenderTwin` | Fender Twin Reverb Vibrato Bright Channel DI Capture (GPL-3.0 NAM) | `neural_amp_modeler.lv2` + `NamFenderTwin.nam` |
-| 11 | `amp` | **Friedman Dirty Shirley [NAM]** | `NamFriedmanDirtyShirley` | Friedman Dirty Shirley Hot-Rodded JTM45/Plexi Capture (GPL-3.0 NAM) | `neural_amp_modeler.lv2` + `NamFriedmanDirtyShirley.nam` |
-| 12 | `amp` | **GK 700RB-II Bass** | `AidaBassGK700` | Gallien-Krueger 700RB-II Bass Amp Direct Out (AIDA-X) | `rt-neural-generic.lv2` + `AidaBassGK700.json` |
-| 13 | `amp` | **H&K Cream Machine** | `GxCreamMachine` | Hughes & Kettner Cream Machine Tube Preamp | `gx_CreamMachine.lv2` |
-| 14 | `amp` | **Hiwatt DR504** | `AidaHiwattDR504` | 1975 Hiwatt DR504 Custom 50 Tube Amp (AIDA-X) | `rt-neural-generic.lv2` + `AidaHiwattDR504.json` |
-| 15 | `amp` | **Marshall 1959 Plexi** | `GxPlexi` | Marshall 1959 Super Lead Plexi Tube Amp | `gx_plexi.lv2` |
-| 16 | `amp` | **Marshall JCM2000 [NAM]** | `NamMarshallJCM2000` | Marshall JCM2000 DSL Crunch Tube Amp DI Capture (GPL-3.0 NAM) | `neural_amp_modeler.lv2` + `NamMarshallJCM2000.nam` |
-| 17 | `amp` | **Marshall JCM900** | `AidaMarshallJCM900` | Marshall JCM900 High Gain Dual Reverb Preamp (AIDA-X) | `rt-neural-generic.lv2` + `AidaMarshallJCM900.json` |
-| 18 | `amp` | **Marshall JMP 1959** | `AidaMarshallJMP` | Marshall JMP Low-Sensitivity Tube Amp (ESR 0.003, AIDA-X) | `rt-neural-generic.lv2` + `AidaMarshallJMP.json` |
-| 19 | `amp` | **Marshall JVM 410H** | `AidaMarshallJVM` | Marshall JVM 410H Tube Head OD1 Channel (AIDA-X) | `rt-neural-generic.lv2` + `AidaMarshallJVM.json` |
-| 20 | `amp` | **Matchless DC30** | `AidaMatchlessDC30` | Matchless DC30 Ch1 Boutique Class-A EL84 Combo (All-in-One, AIDA-X) | `rt-neural-generic.lv2` + `AidaMatchlessDC30.json` |
-| 21 | `amp` | **Matchless Hot Box** | `GxHotBox` | Matchless Hot Box (Class-A 12AX7 Tube Preamp) | `gx_hotbox.lv2` |
-| 22 | `amp` | **Mesa Bottle Rocket** | `GxBottleRocket` | Mesa/Boogie V-Twin / Bottle Rocket Tube Preamp | `gx_bottlerocket.lv2` |
-| 23 | `amp` | **Mesa Dual Rectifier** | `AidaMesaDualRec` | Mesa/Boogie Dual Rectifier Modern High-Gain Red (AIDA-X) | `rt-neural-generic.lv2` + `AidaMesaDualRec.json` |
-| 24 | `amp` | **Mesa Mark II-B/C+** | `AidaMesaMarkIIC` | Mesa/Boogie Mark II High-Gain Lead Tube Amp (MIT ToobAmp / AIDA-X) | `rt-neural-generic.lv2` + `AidaMesaMarkIIC.json` |
-| 25 | `amp` | **Orange Rockerverb 50** | `AidaOrangeRockerverb` | Orange Rockerverb 50 MK II Dirty Channel (AIDA-X) | `rt-neural-generic.lv2` + `AidaOrangeRockerverb.json` |
-| 26 | `amp` | **Peavey 5150 Block [NAM]** | `Nam5150BlockLetter` | 1992 Peavey 5150 Block Letter Tube Amp DI Capture (GPL-3.0 NAM) | `neural_amp_modeler.lv2` + `Nam5150BlockLetter.nam` |
-| 27 | `amp` | **Peavey 6505+ / 5150** | `AidaEVH5150` | Peavey 6505+ / EVH 5150 Red High-Gain Direct Out (GPL-3.0 GuitarML / AIDA-X) | `rt-neural-generic.lv2` + `AidaEVH5150.json` |
-| 28 | `amp` | **Polytone Mini Brute** | `AidaPolytoneJazz` | Polytone Mini Brute Classic Solid-State Jazz Preamp (AIDA-X) | `rt-neural-generic.lv2` + `AidaPolytoneJazz.json` |
-| 29 | `amp` | **Rickenbacker M-16** | `GxSupersonic` | Rickenbacker M-16 Supersonic (1960s Tube Amp) | `gx_supersonic.lv2` |
-| 30 | `amp` | **Soldano SLO-100** | `AidaSoldanoSLO` | Soldano SLO-100 Super Lead Overdrive (MIT ToobAmp / AIDA-X) | `rt-neural-generic.lv2` + `AidaSoldanoSLO.json` |
-| 31 | `amp` | **Vox AC15 Top Boost [NAM]** | `NamVoxAC15` | Vox AC15 Top Boost Tube Amp DI Capture (GPL-3.0 NAM) | `neural_amp_modeler.lv2` + `NamVoxAC15.nam` |
-| 32 | `amp` | **Vox AC30 Top Boost** | `AidaVoxAC30` | Vox AC30 Top Boost Class-A EL84 Combo (All-in-One, AIDA-X) | `rt-neural-generic.lv2` + `AidaVoxAC30.json` |
-| 33 | `amp` | **Vox MkII Conqueror** | `GxVMK2` | Vox MkII Conqueror Preamp (1960s British) | `gx_vmk2d.lv2` |
-| 34 | `amp` | **Vox Venue Bass 100** | `GxVBassPreAmp` | 1984 Vox Venue Bass 100 Preamp | `gx_voxbass.lv2` |
-| 35 | `cab` | **UltraCab 4x12** | `GxUltraCab` | Non-Linear Guitar Cabinet Simulator (Guitarix) | `gx_ultracab.lv2` |
-| 36 | `drive` | **BK 911 Tube Driver** | `GxTubeDriver` | BK Butler 911 12AX7 Tube Driver | `gx_bajatubedriver.lv2` |
-| 37 | `drive` | **Boss MT-2 Metal Zone** | `MetalTone` | Boss MT-2 Metal Zone High-Gain Distortion | `MetalTone.lv2` |
-| 38 | `drive` | **Boss SD-2 Lead** | `GxSD2Lead` | Boss SD-2 Dual Overdrive (Lead Channel) | `gx_sd2lead.lv2` |
-| 39 | `drive` | **EHX Big Muff Pi** | `OpenBigMuff` | Electro-Harmonix Big Muff Pi Fuzz | `mod-bigmuff.lv2` |
-| 40 | `drive` | **Fulltone OCD** | `SchrammelOJD` | Fulltone OCD MOSFET Overdrive | `OJD.lv2` |
-| 41 | `drive` | **Horizon Precision Drive** | `CollisionDrive` | Horizon Devices Precision Drive (Modern Metal OD) | `CollisionDrive.lv2` |
-| 42 | `drive` | **Klon Centaur** | `ChowCentaur` | Klon Centaur Transparent Overdrive | `ChowCentaur.lv2` |
-| 43 | `drive` | **Marshall Guv'nor** | `GxGuvnor` | Marshall Guv'nor British Overdrive/Distortion | `gx_guvnor.lv2` |
-| 44 | `drive` | **Univox Super-Fuzz** | `GxSuperFuzz` | Univox Super-Fuzz Vintage Octave Fuzz | `gx_sfp.lv2` |
-| 45 | `drive` | **Vemuram Jan Ray** | `GxTimRay` | Vemuram Jan Ray / Paul Cochrane Timmy Overdrive | `gx_timray.lv2` |
-| 46 | `comp` | **Studio Compressor** | `ZamComp` | Hardware-Style Mono Studio Compressor (ZamComp) | `ZamComp.lv2` |
-| 47 | `gate` | **Noise Gate** | `abGate` | Fast Hard-Cut Guitar Noise Gate (abGate) | `abGate.lv2` |
-| 48 | `eq_filter` | **Mu-Tron Auto-Wah** | `GxQuack` | Envelope-Controlled Auto-Wah Pedal (GxQuack) | `gx_quack.lv2` |
-| 49 | `eq_filter` | **Studio 4-Band EQ** | `X42EqMono` | 4-Band Parametric Studio EQ + HPF/LPF (x42-eq) | `fil4.lv2` |
-| 50 | `mod_pitch` | **Boss SG-1 Slow Gear** | `GxSlowGear` | Boss SG-1 Slow Gear Auto-Swell Volume Pedal | `gx_slowgear.lv2` |
-| 51 | `mod_pitch` | **DigiTech Drop** | `Drop` | Polyphonic Down-Tuner (-12 Semitones) | `mod-drop.lv2` |
-| 52 | `mod_pitch` | **DigiTech Whammy** | `SuperWhammy` | DigiTech Whammy Pitch-Shifter (-12/+24 Semitones) | `mod-superwhammy.lv2` |
-| 53 | `mod_pitch` | **Stereo Chorus/Flanger** | `TapChorusFlanger` | Classic Stereo Chorus & Flanger (CE-1 Style) | `tap-chorusflanger.lv2` |
-| 54 | `mod_pitch` | **Vintage Amp Tremolo** | `TapTremolo` | Classic 1940s Tube-Amp Amplitude Tremolo | `tap-tremolo.lv2` |
-| 55 | `mod_pitch` | **Vintage Phaser** | `CapsPhaserII` | Multi-Stage Analog Phaser (Small Stone / Phase 90) | `mod-caps-PhaserII.lv2` |
-| 56 | `delay` | **Analog BBD Delay** | `Modulay` | Modulated Analog Delay (Memory Man Style) | `Modulay.lv2` |
-| 57 | `delay` | **Stereo Ping-Pong Delay** | `TapStereoEcho` | Dual Stereo / Haas Ping-Pong Echo | `tap-echo.lv2` |
-| 58 | `delay` | **Tempo Digital Delay** | `BollieDelay` | Tempo-Synced Filtered Stereo Digital Delay | `bolliedelay.lv2` |
-| 59 | `reverb` | **Concert Hall Reverb** | `DragonflyHall` | Lush Concert Hall Reverb (Dragonfly) | `DragonflyHallReverb.lv2` |
-| 60 | `reverb` | **Shimmer Reverb** | `Shiroverb` | Octave Pitch-Shifted Shimmer Ambient Reverb | `Shiroverb.lv2` |
-| 61 | `reverb` | **Studio Plate Reverb** | `DragonflyPlate` | Bright Metallic Plate Reverb (Dragonfly) | `DragonflyPlateReverb.lv2` |
-| 62 | `reverb` | **Studio Room Reverb** | `DragonflyRoom` | Natural Studio Room Reverb (Dragonfly) | `DragonflyRoomReverb.lv2` |
+| 9 | `amp` | **Fender 5F1 Tweed Champ** | `AidaFenderChamp` | Fender 5F1 Tweed Champ Single-Ended Tube Amp (AIDA-X) | `rt-neural-generic.lv2` + `AidaFenderChamp.json` |
+| 10 | `amp` | **Gallien-Krueger 700RB-II** | `AidaBassGK700` | Gallien-Krueger 700RB-II Bass Amp Direct Out (AIDA-X) | `rt-neural-generic.lv2` + `AidaBassGK700.json` |
+| 11 | `amp` | **Hughes & Kettner Cream Machine** | `GxCreamMachine` | Hughes & Kettner Cream Machine Tube Preamp | `gx_CreamMachine.lv2` |
+| 12 | `amp` | **Hiwatt DR504 Custom 50** | `AidaHiwattDR504` | 1975 Hiwatt DR504 Custom 50 Tube Amp (AIDA-X) | `rt-neural-generic.lv2` + `AidaHiwattDR504.json` |
+| 13 | `amp` | **Marshall 1959 Super Lead** | `GxPlexi` | Marshall 1959 Super Lead Plexi Tube Amp | `gx_plexi.lv2` |
+| 14 | `amp` | **Marshall JCM900** | `AidaMarshallJCM900` | Marshall JCM900 High Gain Dual Reverb Preamp (AIDA-X) | `rt-neural-generic.lv2` + `AidaMarshallJCM900.json` |
+| 15 | `amp` | **Marshall JMP 1959** | `AidaMarshallJMP` | Marshall JMP Low-Sensitivity Tube Amp (ESR 0.003, AIDA-X) | `rt-neural-generic.lv2` + `AidaMarshallJMP.json` |
+| 16 | `amp` | **Marshall JVM 410H** | `AidaMarshallJVM` | Marshall JVM 410H Tube Head OD1 Channel (AIDA-X) | `rt-neural-generic.lv2` + `AidaMarshallJVM.json` |
+| 17 | `amp` | **Matchless DC30** | `AidaMatchlessDC30` | Matchless DC30 Ch1 Boutique Class-A EL84 Combo (All-in-One, AIDA-X) | `rt-neural-generic.lv2` + `AidaMatchlessDC30.json` |
+| 18 | `amp` | **Matchless Hot Box** | `GxHotBox` | Matchless Hot Box (Class-A 12AX7 Tube Preamp) | `gx_hotbox.lv2` |
+| 19 | `amp` | **Mesa/Boogie Bottle Rocket** | `GxBottleRocket` | Mesa/Boogie V-Twin / Bottle Rocket Tube Preamp | `gx_bottlerocket.lv2` |
+| 20 | `amp` | **Mesa/Boogie Dual Rectifier** | `AidaMesaDualRec` | Mesa/Boogie Dual Rectifier Modern High-Gain Red (AIDA-X) | `rt-neural-generic.lv2` + `AidaMesaDualRec.json` |
+| 21 | `amp` | **Mesa/Boogie Mark IIC+** | `AidaMesaMarkIIC` | Mesa/Boogie Mark II High-Gain Lead Tube Amp (MIT ToobAmp / AIDA-X) | `rt-neural-generic.lv2` + `AidaMesaMarkIIC.json` |
+| 22 | `amp` | **Orange Rockerverb 50 MKII** | `AidaOrangeRockerverb` | Orange Rockerverb 50 MK II Dirty Channel (AIDA-X) | `rt-neural-generic.lv2` + `AidaOrangeRockerverb.json` |
+| 23 | `amp` | **Peavey 6505+** | `AidaEVH5150` | Peavey 6505+ / EVH 5150 Red High-Gain Direct Out (GPL-3.0 GuitarML / AIDA-X) | `rt-neural-generic.lv2` + `AidaEVH5150.json` |
+| 24 | `amp` | **Polytone Mini Brute** | `AidaPolytoneJazz` | Polytone Mini Brute Classic Solid-State Jazz Preamp (AIDA-X) | `rt-neural-generic.lv2` + `AidaPolytoneJazz.json` |
+| 25 | `amp` | **Rickenbacker M-16 Supersonic** | `GxSupersonic` | Rickenbacker M-16 Supersonic (1960s Tube Amp) | `gx_supersonic.lv2` |
+| 26 | `amp` | **Soldano SLO-100** | `AidaSoldanoSLO` | Soldano SLO-100 Super Lead Overdrive (MIT ToobAmp / AIDA-X) | `rt-neural-generic.lv2` + `AidaSoldanoSLO.json` |
+| 27 | `amp` | **Vox AC30 Top Boost** | `AidaVoxAC30` | Vox AC30 Top Boost Class-A EL84 Combo (All-in-One, AIDA-X) | `rt-neural-generic.lv2` + `AidaVoxAC30.json` |
+| 28 | `amp` | **Vox MkII Conqueror** | `GxVMK2` | Vox MkII Conqueror Preamp (1960s British) | `gx_vmk2d.lv2` |
+| 29 | `amp` | **Vox Venue Bass 100** | `GxVBassPreAmp` | 1984 Vox Venue Bass 100 Preamp | `gx_voxbass.lv2` |
+| 30 | `cab` | **UltraCab 4x12** | `GxUltraCab` | Non-Linear Guitar Cabinet Simulator (Guitarix) | `gx_ultracab.lv2` |
+| 31 | `drive` | **BK Butler 911 Tube Driver** | `GxTubeDriver` | BK Butler 911 12AX7 Tube Driver | `gx_bajatubedriver.lv2` |
+| 32 | `drive` | **Boss MT-2 Metal Zone** | `MetalTone` | Boss MT-2 Metal Zone High-Gain Distortion | `MetalTone.lv2` |
+| 33 | `drive` | **Boss SD-2 Dual Overdrive** | `GxSD2Lead` | Boss SD-2 Dual Overdrive (Lead Channel) | `gx_sd2lead.lv2` |
+| 34 | `drive` | **Electro-Harmonix Big Muff Pi** | `OpenBigMuff` | Electro-Harmonix Big Muff Pi Fuzz | `mod-bigmuff.lv2` |
+| 35 | `drive` | **Fulltone OCD** | `SchrammelOJD` | Fulltone OCD MOSFET Overdrive | `OJD.lv2` |
+| 36 | `drive` | **Horizon Devices Precision Drive** | `CollisionDrive` | Horizon Devices Precision Drive (Modern Metal OD) | `CollisionDrive.lv2` |
+| 37 | `drive` | **Klon Centaur** | `ChowCentaur` | Klon Centaur Transparent Overdrive | `ChowCentaur.lv2` |
+| 38 | `drive` | **Marshall Guv'nor** | `GxGuvnor` | Marshall Guv'nor British Overdrive/Distortion | `gx_guvnor.lv2` |
+| 39 | `drive` | **Univox Super-Fuzz** | `GxSuperFuzz` | Univox Super-Fuzz Vintage Octave Fuzz | `gx_sfp.lv2` |
+| 40 | `drive` | **Vemuram Jan Ray** | `GxTimRay` | Vemuram Jan Ray / Paul Cochrane Timmy Overdrive | `gx_timray.lv2` |
+| 41 | `comp` | **Studio Compressor** | `ZamComp` | Hardware-Style Mono Studio Compressor (ZamComp) | `ZamComp.lv2` |
+| 42 | `gate` | **Noise Gate** | `abGate` | Fast Hard-Cut Guitar Noise Gate (abGate) | `abGate.lv2` |
+| 43 | `eq_filter` | **Mu-Tron Auto-Wah** | `GxQuack` | Envelope-Controlled Auto-Wah Pedal (GxQuack) | `gx_quack.lv2` |
+| 44 | `eq_filter` | **Studio 4-Band EQ** | `X42EqMono` | 4-Band Parametric Studio EQ + HPF/LPF (x42-eq) | `fil4.lv2` |
+| 45 | `mod_pitch` | **Boss SG-1 Slow Gear** | `GxSlowGear` | Boss SG-1 Slow Gear Auto-Swell Volume Pedal | `gx_slowgear.lv2` |
+| 46 | `mod_pitch` | **DigiTech Drop** | `Drop` | Polyphonic Down-Tuner (-12 Semitones) | `mod-drop.lv2` |
+| 47 | `mod_pitch` | **DigiTech Whammy** | `SuperWhammy` | DigiTech Whammy Pitch-Shifter (-12/+24 Semitones) | `mod-superwhammy.lv2` |
+| 48 | `mod_pitch` | **Stereo Chorus/Flanger** | `TapChorusFlanger` | Classic Stereo Chorus & Flanger (CE-1 Style) | `tap-chorusflanger.lv2` |
+| 49 | `mod_pitch` | **Vintage Amp Tremolo** | `TapTremolo` | Classic 1940s Tube-Amp Amplitude Tremolo | `tap-tremolo.lv2` |
+| 50 | `mod_pitch` | **Vintage Phaser** | `CapsPhaserII` | Multi-Stage Analog Phaser (Small Stone / Phase 90) | `mod-caps-PhaserII.lv2` |
+| 51 | `delay` | **Analog BBD Delay** | `Modulay` | Modulated Analog Delay (Memory Man Style) | `Modulay.lv2` |
+| 52 | `delay` | **Stereo Ping-Pong Delay** | `TapStereoEcho` | Dual Stereo / Haas Ping-Pong Echo | `tap-echo.lv2` |
+| 53 | `delay` | **Tempo Digital Delay** | `BollieDelay` | Tempo-Synced Filtered Stereo Digital Delay | `bolliedelay.lv2` |
+| 54 | `reverb` | **Concert Hall Reverb** | `DragonflyHall` | Lush Concert Hall Reverb (Dragonfly) | `DragonflyHallReverb.lv2` |
+| 55 | `reverb` | **Shimmer Reverb** | `Shiroverb` | Octave Pitch-Shifted Shimmer Ambient Reverb | `Shiroverb.lv2` |
+| 56 | `reverb` | **Studio Plate Reverb** | `DragonflyPlate` | Bright Metallic Plate Reverb (Dragonfly) | `DragonflyPlateReverb.lv2` |
+| 57 | `reverb` | **Studio Room Reverb** | `DragonflyRoom` | Natural Studio Room Reverb (Dragonfly) | `DragonflyRoomReverb.lv2` |
 
 ## 2. Extended MOD Desktop Pack (+46 Additional Windows LV2 Effects)
 

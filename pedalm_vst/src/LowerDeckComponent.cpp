@@ -120,8 +120,9 @@ public:
             }
 
             // Realistic mini hardware rendering centered inside tile
-            auto imgZone = r.reduced(11.0f, 8.0f);
-            auto lblZone = imgZone.removeFromBottom(22.0f);
+            auto innerTile = r.reduced(6.0f, 8.0f);
+            auto lblZone = innerTile.removeFromBottom(22.0f);
+            auto imgZone = innerTile.reduced(5.0f, 0.0f);
             imgZone.removeFromBottom(4.0f);
 
             HardwareVisualSpec vis;

@@ -246,8 +246,8 @@
   },
   {
     "category": "Metal",
-    "name": "Peavey 5150 Block [NAM]",
-    "dsl": "abGate(threshold=-46, attack=35)\nCollisionDrive(BRIGHT=0.55, GATE=-68, ATTACK=1, DRIVE=0.20, LEVEL=0.0)\nNam5150BlockLetter(input_level=0.0, output_level=0.0)\nGxUltraCab(GAIN=0.46, MIDS=0.47, PUNCH=0.50, SIZE=0.54, TOP=0.55)",
+    "name": "Peavey 6505+ / 5150 Metal",
+    "dsl": "abGate(threshold=-46, attack=35)\nCollisionDrive(BRIGHT=0.55, GATE=-68, ATTACK=1, DRIVE=0.20, LEVEL=0.0)\nAidaEVH5150(PREGAIN=1.0, BASS=1.0, MID=-1.0, TREBLE=1.5, PRESENCE=1.5, DEPTH=1.0, MASTER=0.0)\nGxUltraCab(GAIN=0.46, MIDS=0.47, PUNCH=0.50, SIZE=0.54, TOP=0.55)",
     "astra_score": 9.0,
     "factory": true
   },
