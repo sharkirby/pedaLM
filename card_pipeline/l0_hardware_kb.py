@@ -25,19 +25,19 @@ L0_HARDWARE_KB: Dict[str, Dict[str, str]] = {
         "artists": "现代全能录音室摇滚路线",
     },
     "GxBlueAmp": {
-        "archetype": "Fender Blues Junior 风格美式电子管小箱头",
-        "styles": "布鲁斯/清音微破/放克/爵士/独立摇滚",
-        "artists": "John Mayer/SRV/BB King 暖清音微破路线",
+        "archetype": "1950s Fender Princeton / Tweed Champ 风格复古小功率电子管箱头",
+        "styles": "复古布鲁斯/清音微破/老摇滚/独立摇滚温暖小箱音色",
+        "artists": "Eric Clapton/Keith Richards/复古美式小管箱路线",
     },
     "GxBoobTube": {
-        "archetype": "低压电子管饱和前级箱头",
-        "styles": "复古布鲁斯/车库摇滚/温暖颗粒轻过载",
-        "artists": "Jack White/Black Keys 复古粗粝路线",
+        "archetype": "Matsumin ValveCaster 9V低压12AU7电子管过载前级",
+        "styles": "复古布鲁斯/车库摇滚/温暖颗粒轻过载推子前级",
+        "artists": "Jack White/Black Keys 复古粗粝低压电子管路线",
     },
     "GxBottleRocket": {
-        "archetype": "Mesa V-Twin/Ampeg 风格电子管过载箱头",
-        "styles": "美式摇滚/另类摇滚/厚实中频过载",
-        "artists": "Foo Fighters/Pearl Jam 美式过载路线",
+        "archetype": "Mesa/Boogie V1 Bottle Rocket 电子管过载前级箱头",
+        "styles": "美式摇滚/另类摇滚/厚实中频电子管过载与推动",
+        "artists": "Foo Fighters/Pearl Jam 美式电子管过载路线",
     },
     "GxCreamMachine": {
         "archetype": "Hughes & Kettner Cream Machine 电子管前级",
@@ -45,9 +45,9 @@ L0_HARDWARE_KB: Dict[str, Dict[str, str]] = {
         "artists": "Gary Moore/Eric Johnson 奶油延音主音路线",
     },
     "GxEpic": {
-        "archetype": "现代高增益双通道美式金属箱头",
-        "styles": "现代金属/金属核/硬摇滚/重型切音节奏",
-        "artists": "Metallica/Killswitch Engage 现代重型路线",
+        "archetype": "Epiphone Valve Junior 5W A类单端小功率电子管吉他箱头",
+        "styles": "复古布鲁斯/车库摇滚/独立摇滚/小功率甜美推破失真",
+        "artists": "Jack White/Dan Auerbach/经典小功率单端管箱路线",
     },
     "GxHotBox": {
         "archetype": "Matchless Hot Box 经典A类电子管前级",
@@ -85,9 +85,9 @@ L0_HARDWARE_KB: Dict[str, Dict[str, str]] = {
         "artists": "Geddy Lee/Flea/Duff McKagan 经典摇滚贝斯路线",
     },
     "GxStudioPre": {
-        "archetype": "Mesa Boogie Studio Preamp 电子管前级",
-        "styles": "美式摇滚/融合爵士/80s金属/紧凑高频清晰过载",
-        "artists": "Carlos Santana/John Petrucci/Kurt Cobain 路线",
+        "archetype": "Alembic F-2B 双12AX7复古棚录清音前级（Fender Dual Showman电路）",
+        "styles": "复古美式清音/爵士/迷幻摇滚/放克/温暖通透单块平台",
+        "artists": "Jerry Garcia/David Gilmour/经典美式清音前级路线",
     },
     "GxSupersonic": {
         "archetype": "Fender Super-Sonic 双面美式电子管箱头",
@@ -95,14 +95,14 @@ L0_HARDWARE_KB: Dict[str, Dict[str, str]] = {
         "artists": "John Mayer/SRV/Nile Rodgers/现代流行全能路线",
     },
     "GxUVox720k": {
-        "archetype": "Vox AC风格英伦中频钟鸣电子管前级",
-        "styles": "英伦摇滚/独立流行/教堂氛围/钟鸣清音与微破",
-        "artists": "The Beatles/Brian May/The Edge(U2) 英伦路线",
+        "archetype": "1978 Univox U-720K 日系复古晶体管吉他前级",
+        "styles": "复古车库摇滚/70s另类/硬朗清脆清音与粗粝颗粒过载",
+        "artists": "70s日系复古摇滚/独立车库路线",
     },
     "GxVBassPreAmp": {
-        "archetype": "现代明亮型电贝斯前级（自带箱体切换）",
-        "styles": "现代流行贝斯/Slap击弦/金属贝斯/清晰贴脸指弹",
-        "artists": "Marcus Miller/Victor Wooten 现代清晰贝斯路线",
+        "archetype": "Vox Foundation / 复古英伦Vox电贝斯前级（自带箱体切换）",
+        "styles": "复古摇滚贝斯/英伦摇滚贝斯/指弹与拨片中低频饱满贝斯",
+        "artists": "Paul McCartney/John Entwistle 复古英伦贝斯路线",
     },
     "GxVMK2": {
         "archetype": "Vox Conqueror/Defiant 经典复古英伦晶体管箱头",

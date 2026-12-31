@@ -229,6 +229,9 @@ class LV2LinuxEngine:
                     _vm["fixed_params"] = dict(_vp.get("fixed_params") or {})
                     self.by_name[_vn.lower()] = _vm
                     self._virtual_presets[_vn.lower()] = _vm
+        _aidax_p = LV2_ENV_DIR / "aidax_19_assets.json"
+        if _aidax_p.exists() and "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic" in self.index:
+            self.load_asset_devices(_aidax_p, overwrite=True)
         self._so = ctypes.CDLL(str(HOST_SO_PATH))
         self._fn = self._so.lv2_process_plugin
         self._fn.argtypes = [

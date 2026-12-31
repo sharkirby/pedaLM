@@ -54,6 +54,20 @@ def _load_defaults() -> Tuple[Dict[str, Dict[str, float]], Dict[str, Dict[str, f
                 df = {p["symbol"]: float(p["default"]) for p in meta.get("ports", []) if p.get("kind") == 3 and p.get("default") is not None}
                 by_uri[uri] = df
                 by_name.setdefault(meta["name"].lower(), df)
+            aidax_p = idx_path.parent / "aidax_19_assets.json"
+            if aidax_p.exists():
+                try:
+                    araw = json.loads(aidax_p.read_text(encoding="utf-8"))
+                    for spec in araw.get("devices", []):
+                        base_df = dict(by_uri.get(spec.get("base_uri", ""), {}))
+                        for k, v in (spec.get("default_params") or {}).items():
+                            base_df[k] = float(v)
+                        for k, v in (spec.get("fixed_params") or {}).items():
+                            base_df[k] = float(v)
+                        by_uri[spec["uri"]] = base_df
+                        by_name[spec["name"].lower()] = base_df
+                except Exception:
+                    pass
             _DEFAULTS_CACHE = (by_uri, by_name)
         else:
             return (by_uri, by_name)

@@ -98,10 +98,11 @@ def main() -> None:
     ap.add_argument("--model", required=True)
     ap.add_argument("--card-dir", type=Path, default=ROOT / "card_pipeline/out/cards_v3_2")
     ap.add_argument("--device", default="cuda:0")
+    ap.add_argument("--no-holdout", action="store_true", help="Full-140 v3.3: include ALL cards in --card-dir (0 LV2 holdout)")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
 
-    unseen = set(json.loads((ROOT / "dataset/unseen_benchmarks/unseen_lv2_holdout_meta.json").read_text())["unseen_lv2_plugins"])
+    unseen = set() if args.no_holdout else set(json.loads((ROOT / "dataset/unseen_benchmarks/unseen_lv2_holdout_meta.json").read_text())["unseen_lv2_plugins"])
     cat = DenseCatalogV13(args.card_dir)
     c109 = {nm: p for nm, p in cat.by_name.items() if nm not in unseen}
     ord_109 = {sl: [nm for nm in cat.by_slot.get(sl, []) if nm in c109] for sl in SLOT_ORDER}
@@ -135,7 +136,10 @@ def main() -> None:
         b, _ = sp_dsl.extract_board_from_text(txt, allow_json_fallback=False)
         blks = (b or {}).get("blocks") or []
         nms = [x["plugin"] for x in blks if x["plugin"] in c109]
-        l0_joined = " ".join((c109[n].get("l0_desc") or "") + " " + n for n in nms)
+        l0_joined = " ".join(
+            (c109[n].get("l0_desc") or "") + " " + ((c109[n].get("l0_meta") or {}).get("archetype") or "") + " " + n
+            for n in nms
+        )
         hw_hit = bool(re.search(it["hw_re"], l0_joined, re.I))
         slots = {c109[n]["slot"] for n in nms}
         has_amp = "amp" in slots

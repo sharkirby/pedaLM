@@ -2,7 +2,7 @@
   "version": "v7_clean_balanced_121",
   "renamed_count": 53,
   "total_registered": 146,
-  "active_count": 140,
+  "active_count": 158,
   "dedicated_cabinets": [
     "GxCabAC30",
     "GxCabBass15",
@@ -497,6 +497,134 @@
       "PRESENCE",
       "DEPTH",
       "MASTER"
+    ],
+    "GxSwitchlessWah": [
+      "fslider1_",
+      "faslider0_",
+      "faslider1_"
+    ],
+    "GxGraphicEQ": [
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9",
+      "G10",
+      "G11"
+    ],
+    "SetBfreeWhirl": [
+      "rt_speed",
+      "hornlvl",
+      "drumlvl",
+      "drumwidth",
+      "hornrpmslow",
+      "hornrpmfast"
+    ],
+    "SpringReverb": [
+      "wetlevel",
+      "drylevel",
+      "hpf"
+    ],
+    "GxComp": [
+      "THRESHOLD",
+      "RATIO",
+      "ATTACK",
+      "RELEASE",
+      "KNEE"
+    ],
+    "GxDOP250": [
+      "GAIN",
+      "LEVEL"
+    ],
+    "GxMxrDist": [
+      "DRIVE",
+      "VOLUME"
+    ],
+    "GxRangemaster": [
+      "BOOST",
+      "WET_DRY"
+    ],
+    "GxChorus": [
+      "depth",
+      "freq",
+      "delay",
+      "level"
+    ],
+    "GxFlanger": [
+      "freq",
+      "depth",
+      "width",
+      "feedback",
+      "dry_wet",
+      "mix"
+    ],
+    "GxVibe": [
+      "TEMPO",
+      "DEPTH",
+      "WIDTH",
+      "FB",
+      "WETDRY"
+    ],
+    "GxOC2": [
+      "DIRECT",
+      "OCTAVE1",
+      "OCTAVE2"
+    ],
+    "dm-Vibrato": [
+      "freq",
+      "depth",
+      "shape",
+      "chance"
+    ],
+    "MdaThruZero": [
+      "rate",
+      "depth",
+      "mix",
+      "feedback",
+      "depth_mod"
+    ],
+    "AidaFriedmanSmallBox": [
+      "PARAM1",
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaBognerEcstasy": [
+      "PARAM1",
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaRevvG4": [
+      "PARAM1",
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
+    ],
+    "AidaBlackstarHT40": [
+      "PREGAIN",
+      "BASS",
+      "MID",
+      "TREBLE",
+      "PRESENCE",
+      "DEPTH",
+      "MASTER"
     ]
   },
   "legacy_to_canonical": {
@@ -982,7 +1110,20 @@
     "http://guitarix.sourceforge.net/plugins/gxts9#ts9sim": "GxTubeScreamer",
     "http://guitarix.sourceforge.net/plugins/gx_alembic#alembic": "GxAlembic",
     "http://guitarix.sourceforge.net/plugins/gx_redeye#bigchump": "GxRedeyeChump",
-    "http://guitarix.sourceforge.net/plugins/gx_valvecaster_#_valvecaster_": "GxValveCaster"
+    "http://guitarix.sourceforge.net/plugins/gx_valvecaster_#_valvecaster_": "GxValveCaster",
+    "http://guitarix.sourceforge.net/plugins/gx_switchless_wah#wah": "GxSwitchlessWah",
+    "http://guitarix.sourceforge.net/plugins/gx_graphiceq_#_graphiceq_": "GxGraphicEQ",
+    "http://gareus.org/oss/lv2/b_whirl#mod": "SetBfreeWhirl",
+    "http://guitarix.sourceforge.net/plugins/gx_compressor#_compressor": "GxComp",
+    "http://guitarix.sourceforge.net/plugins/gx_DOP250_#_DOP250_": "GxDOP250",
+    "http://guitarix.sourceforge.net/plugins/gx_mxrdist_#_mxrdist_": "GxMxrDist",
+    "http://guitarix.sourceforge.net/plugins/gx_rangem_#_rangem_": "GxRangemaster",
+    "http://guitarix.sourceforge.net/plugins/gx_chorus_stereo#_chorus_stereo": "GxChorus",
+    "http://guitarix.sourceforge.net/plugins/gx_flanger#_flanger": "GxFlanger",
+    "http://guitarix.sourceforge.net/plugins/gx_vibe_#_vibe_mono": "GxVibe",
+    "http://guitarix.sourceforge.net/plugins/gx_oc_2_#_oc_2_": "GxOC2",
+    "https://github.com/davemollen/dm-Vibrato": "dm-Vibrato",
+    "http://moddevices.com/plugins/mda/ThruZero": "MdaThruZero"
   },
   "canonical_to_uri": {
     "ZamEQ2": "urn:zamaudio:ZamEQ2",
@@ -1149,9 +1290,50 @@
     "AidaHiwattDR504": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
     "AidaPolytoneJazz": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
     "AidaBassGK700": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
-    "AidaBassDarkglass": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic"
+    "AidaBassDarkglass": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "GxSwitchlessWah": "http://guitarix.sourceforge.net/plugins/gx_switchless_wah#wah",
+    "GxGraphicEQ": "http://guitarix.sourceforge.net/plugins/gx_graphiceq_#_graphiceq_",
+    "SetBfreeWhirl": "http://gareus.org/oss/lv2/b_whirl#mod",
+    "SpringReverb": "https://mod.audio/plugins/ConvolutionLoader",
+    "GxComp": "http://guitarix.sourceforge.net/plugins/gx_compressor#_compressor",
+    "GxDOP250": "http://guitarix.sourceforge.net/plugins/gx_DOP250_#_DOP250_",
+    "GxMxrDist": "http://guitarix.sourceforge.net/plugins/gx_mxrdist_#_mxrdist_",
+    "GxRangemaster": "http://guitarix.sourceforge.net/plugins/gx_rangem_#_rangem_",
+    "GxChorus": "http://guitarix.sourceforge.net/plugins/gx_chorus_stereo#_chorus_stereo",
+    "GxFlanger": "http://guitarix.sourceforge.net/plugins/gx_flanger#_flanger",
+    "GxVibe": "http://guitarix.sourceforge.net/plugins/gx_vibe_#_vibe_mono",
+    "GxOC2": "http://guitarix.sourceforge.net/plugins/gx_oc_2_#_oc_2_",
+    "dm-Vibrato": "https://github.com/davemollen/dm-Vibrato",
+    "MdaThruZero": "http://moddevices.com/plugins/mda/ThruZero",
+    "AidaFriedmanSmallBox": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaBognerEcstasy": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaRevvG4": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+    "AidaBlackstarHT40": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic"
   },
   "canonical_vocab_all": [
+    "AidaBassDarkglass",
+    "AidaBassGK700",
+    "AidaBlackstarHT40",
+    "AidaBognerEcstasy",
+    "AidaDumbleODS",
+    "AidaEVH5150",
+    "AidaFenderChamp",
+    "AidaFenderDeluxe",
+    "AidaFenderPrinceton",
+    "AidaFenderTwin",
+    "AidaFriedmanSmallBox",
+    "AidaHiwattDR504",
+    "AidaMarshallJCM900",
+    "AidaMarshallJMP",
+    "AidaMarshallJVM",
+    "AidaMatchlessDC30",
+    "AidaMesaDualRec",
+    "AidaMesaMarkIIC",
+    "AidaOrangeRockerverb",
+    "AidaPolytoneJazz",
+    "AidaRevvG4",
+    "AidaSoldanoSLO",
+    "AidaVoxAC30",
     "AutoWah",
     "Autotune",
     "BandPassFilter",
@@ -1197,12 +1379,17 @@
     "GxCabMarshall",
     "GxCabMesa",
     "GxCabTwin",
+    "GxChorus",
     "GxClubDrive",
+    "GxComp",
     "GxCreamMachine",
+    "GxDOP250",
     "GxEpic",
     "GxEternity",
+    "GxFlanger",
     "GxFz1b",
     "GxFz1s",
+    "GxGraphicEQ",
     "GxGuvnor",
     "GxHotBox",
     "GxHyperion",
@@ -1214,8 +1401,11 @@
     "GxMetalHead",
     "GxMicroAmp",
     "GxMultiBandDist",
+    "GxMxrDist",
+    "GxOC2",
     "GxPlexi",
     "GxQuack",
+    "GxRangemaster",
     "GxRat",
     "GxRedeyeChump",
     "GxSD1",
@@ -1228,6 +1418,7 @@
     "GxSunFace",
     "GxSuperFuzz",
     "GxSupersonic",
+    "GxSwitchlessWah",
     "GxTimRay",
     "GxToneBender",
     "GxToneMachine",
@@ -1239,6 +1430,7 @@
     "GxVBassPreAmp",
     "GxVMK2",
     "GxValveCaster",
+    "GxVibe",
     "GxVintageFuzz",
     "GxVoodooFuzz",
     "GxVoxTonebender",
@@ -1258,6 +1450,7 @@
     "LowPassFilter",
     "MVerb",
     "MdaDetune",
+    "MdaThruZero",
     "MetalTone",
     "Modulay",
     "NAM",
@@ -1266,7 +1459,9 @@
     "Prefreak",
     "Roomy",
     "SchrammelOJD",
+    "SetBfreeWhirl",
     "Shiroverb",
+    "SpringReverb",
     "SuperCapo",
     "SuperWhammy",
     "TapChorusFlanger",
@@ -1295,6 +1490,7 @@
     "dm-Shredmaster",
     "dm-SpaceEcho",
     "dm-TubeScreamer",
+    "dm-Vibrato",
     "floaty",
     "paranoia",
     "reverb"
@@ -1450,12 +1646,15 @@
   "active_canonical_vocab": [
     "AidaBassDarkglass",
     "AidaBassGK700",
+    "AidaBlackstarHT40",
+    "AidaBognerEcstasy",
     "AidaDumbleODS",
     "AidaEVH5150",
     "AidaFenderChamp",
     "AidaFenderDeluxe",
     "AidaFenderPrinceton",
     "AidaFenderTwin",
+    "AidaFriedmanSmallBox",
     "AidaHiwattDR504",
     "AidaMarshallJCM900",
     "AidaMarshallJMP",
@@ -1465,6 +1664,7 @@
     "AidaMesaMarkIIC",
     "AidaOrangeRockerverb",
     "AidaPolytoneJazz",
+    "AidaRevvG4",
     "AidaSoldanoSLO",
     "AidaVoxAC30",
     "AutoWah",
@@ -1504,12 +1704,17 @@
     "GxCabMarshall",
     "GxCabMesa",
     "GxCabTwin",
+    "GxChorus",
     "GxClubDrive",
+    "GxComp",
     "GxCreamMachine",
+    "GxDOP250",
     "GxEpic",
     "GxEternity",
+    "GxFlanger",
     "GxFz1b",
     "GxFz1s",
+    "GxGraphicEQ",
     "GxGuvnor",
     "GxHotBox",
     "GxHyperion",
@@ -1519,8 +1724,11 @@
     "GxMetalAmp",
     "GxMicroAmp",
     "GxMultiBandDist",
+    "GxMxrDist",
+    "GxOC2",
     "GxPlexi",
     "GxQuack",
+    "GxRangemaster",
     "GxRedeyeChump",
     "GxSD2Lead",
     "GxSVT",
@@ -1531,6 +1739,7 @@
     "GxSunFace",
     "GxSuperFuzz",
     "GxSupersonic",
+    "GxSwitchlessWah",
     "GxTimRay",
     "GxToneBender",
     "GxToneMachine",
@@ -1541,6 +1750,7 @@
     "GxVBassPreAmp",
     "GxVMK2",
     "GxValveCaster",
+    "GxVibe",
     "GxVintageFuzz",
     "GxVoodooFuzz",
     "GxVoxTonebender",
@@ -1553,6 +1763,7 @@
     "LowPassFilter",
     "MVerb",
     "MdaDetune",
+    "MdaThruZero",
     "MetalTone",
     "Modulay",
     "OpenBigMuff",
@@ -1560,7 +1771,9 @@
     "Prefreak",
     "Roomy",
     "SchrammelOJD",
+    "SetBfreeWhirl",
     "Shiroverb",
+    "SpringReverb",
     "SuperWhammy",
     "TapChorusFlanger",
     "TapDoubler",
@@ -1585,6 +1798,7 @@
     "dm-Shredmaster",
     "dm-SpaceEcho",
     "dm-TubeScreamer",
+    "dm-Vibrato",
     "floaty",
     "paranoia",
     "reverb"
@@ -2140,6 +2354,68 @@
         "enabled"
       ],
       "display_name": "Darkglass AO900 Bass"
+    },
+    "SpringReverb": {
+      "base_uri": "https://mod.audio/plugins/ConvolutionLoader",
+      "lv2_state_prop": "https://mod.audio/plugins/ConvolutionLoader#irfile",
+      "lv2_asset_path": "ir_reverbs/fender_63_spring.wav",
+      "fixed_params": {
+        "trails": 1.0,
+        "lv2_enabled": 1.0,
+        "buffered": 0.0
+      }
+    },
+    "AidaFriedmanSmallBox": {
+      "base_uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaFriedmanSmallBox.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      }
+    },
+    "AidaBognerEcstasy": {
+      "base_uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaBognerEcstasy.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      }
+    },
+    "AidaRevvG4": {
+      "base_uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaRevvG4.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      }
+    },
+    "AidaBlackstarHT40": {
+      "base_uri": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic",
+      "lv2_state_prop": "http://aidadsp.cc/plugins/aidadsp-bundle/rt-neural-generic#json",
+      "lv2_asset_path": "neural_models/aidax/AidaBlackstarHT40.json",
+      "fixed_params": {
+        "NETBYPASS": 0.0,
+        "EQBYPASS": 0.0,
+        "DCBLOCKER": 1.0,
+        "ANTIALIASING": 66.216,
+        "EQPOS": 0.0,
+        "enabled": 1.0
+      }
     }
   }
 }

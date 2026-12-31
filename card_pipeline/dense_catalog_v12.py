@@ -159,7 +159,9 @@ def render_card_v12(
                 note = "(需rat>1)"
             elif "thresh" in cn or "thr" in cn:
                 note = "(需低thr)"
-        kparts.append(f"{disp_sym}={_fmt_clean(def_v)}[{rng}]{ax}{d}{note}")
+        dh = (k.get("display_hint") or "").strip() if not km else ""
+        dh_s = f"({dh})" if dh else ""
+        kparts.append(f"{disp_sym}={_fmt_clean(def_v)}[{rng}]{ax}{d}{note}{dh_s}")
 
     l0m = p.get("l0_meta") or {}
     l0_desc = (p.get("l0_desc") or "").strip()

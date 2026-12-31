@@ -322,8 +322,14 @@ def run_ndsp_mc48_infer(args: argparse.Namespace) -> None:
     t0 = time.time()
     hw_profs, _, cases_e = build_realhw_profiles_and_suites(args.ndsp_card_dir)
     sp_l0, pp_all = _build_universal_ndsp_prompt(
-        hw_profs, include_l0=True, max_k=8, compact_cabs=True,
+        hw_profs, include_l0=(not args.no_l0), max_k=8, compact_cabs=True,
     )
+    if args.raw_schema:
+        from ablation_prompt_utils import apply_raw_schema_prompt  # type: ignore
+        sp_l0 = apply_raw_schema_prompt(sp_l0)
+    if args.no_cot:
+        from ablation_prompt_utils import apply_no_cot_prompt  # type: ignore
+        sp_l0 = apply_no_cot_prompt(sp_l0)
     mc48 = json.loads((BENCH_DIR / "musiccaps_guitar_48_test.json").read_text(encoding="utf-8"))
     out_obj: Dict[str, Any] = {"tag": args.tag, "mode": "ndsp_mc48", "n_mc48": len(mc48), "n_e28": len(cases_e), "outputs": {}}
 
@@ -379,6 +385,9 @@ def main() -> None:
     ap.add_argument("--only-unseen", action="store_true", help="Evaluate only ST_unseen12 & MT_unseen12 splits")
     ap.add_argument("--lv2-card-dir", type=Path, default=CARD_DIR_LV2)
     ap.add_argument("--ndsp-card-dir", type=Path, default=CARD_DIR_NDSP)
+    ap.add_argument("--raw-schema", action="store_true", help="Strip psychoacoustic card semantics (raw schema ablation)")
+    ap.add_argument("--no-l0", action="store_true", help="Disable L0 hardware prototype tags in cards")
+    ap.add_argument("--no-cot", action="store_true", help="Use direct-DSL no-CoT system prompt")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
     if args.mode == "unseen_lv2":

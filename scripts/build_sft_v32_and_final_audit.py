@@ -436,6 +436,7 @@ def main() -> None:
     ap.add_argument("--card-dir", type=Path, default=CARD_DIR_V32)
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--seed", type=int, default=2026)
+    ap.add_argument("--no-knob-hammer", action="store_true", help="Ablation: keep ALL knob names real (device-only Hammer anon_dev + range scaling; zero random knob strings; flip_prob=0 on non-CFR)")
     ap.add_argument("--skip-llm-spot-audit", action="store_true")
     args = ap.parse_args()
 
@@ -787,9 +788,10 @@ def main() -> None:
             all_rows.append(_make_mt_row(f"{cid}_mt_{j:03d}", cid, "varpool_real", x, h, train_by_name, use_grounded_cot=False))
 
     # Regime 3: varpool_affine_real (20 catalogs x 120 = 2,400 rows: 65 ST + 55 MT, K in [22, 88], include_l0=True)
+    vp_aff_flip = 0.0 if args.no_knob_hammer else 0.50
     for ci in range(20):
         chosen, st_b, mt_b, st_cur, mt_cur = _build_varpool_batch(st_real_pool, tr_mt, 65, 55, 22, 88, st_cur, mt_cur)
-        h = HammerAliasMap.sample(chosen, train_by_name, rng, mode="affine_real", shuffle_knobs=True, affine_prob=0.80, flip_prob=0.50)
+        h = HammerAliasMap.sample(chosen, train_by_name, rng, mode="affine_real", shuffle_knobs=True, affine_prob=0.80, flip_prob=vp_aff_flip)
         cid = f"vp_aff_{ci:02d}"
         catalogs[cid] = _build_catalog_from_hmap(cat, chosen, h, rng, shuffle_cards=True, include_l0=True)
         for j, x in enumerate(st_b):
@@ -798,9 +800,10 @@ def main() -> None:
             all_rows.append(_make_mt_row(f"{cid}_mt_{j:03d}", cid, "varpool_affine_real", x, h, train_by_name, use_grounded_cot=True))
 
     # Regime 4: hammer_iclr25_dev (44 catalogs x 110 = 4,840 rows: 65 ST + 45 MT, K in [20, 92], include_l0=False, NO brand prompts!)
+    hm_dev_flip = 0.0 if args.no_knob_hammer else 0.45
     for ci in range(44):
         chosen, st_b, mt_b, nb_cur, mt_cur = _build_varpool_batch(st_nobrand_pool, tr_mt, 65, 45, 20, 92, nb_cur, mt_cur)
-        h = HammerAliasMap.sample(chosen, train_by_name, rng, mode="anon_dev", namespace="train", style="hammer_iclr25", shuffle_knobs=True, affine_prob=0.65, flip_prob=0.45)
+        h = HammerAliasMap.sample(chosen, train_by_name, rng, mode="anon_dev", namespace="train", style="hammer_iclr25", shuffle_knobs=True, affine_prob=0.75 if args.no_knob_hammer else 0.65, flip_prob=hm_dev_flip)
         cid = f"hm_dev_{ci:02d}"
         catalogs[cid] = _build_catalog_from_hmap(cat, chosen, h, rng, shuffle_cards=True, include_l0=False)
         for j, x in enumerate(st_b):
@@ -808,27 +811,30 @@ def main() -> None:
         for j, x in enumerate(mt_b):
             all_rows.append(_make_mt_row(f"{cid}_mt_{j:03d}", cid, "hammer_iclr25_dev", x, h, train_by_name, use_grounded_cot=True))
 
-    # Regime 5: hammer_iclr25_full (40 catalogs x 100 = 4,000 rows: 55 ST + 45 MT, K in [20, 88], include_l0=False, NO brand prompts!)
+    # Regime 5: hammer_iclr25_full (40 catalogs x 100 = 4,000 rows: 55 ST + 45 MT; under --no-knob-hammer uses device-only anon_dev + scale!)
+    r5_mode = "anon_dev" if args.no_knob_hammer else "anon_full"
+    r5_reg = "hammer_iclr25_dev_scale" if args.no_knob_hammer else "hammer_iclr25_full"
+    r5_flip = 0.0 if args.no_knob_hammer else 0.50
     for ci in range(40):
         chosen, st_b, mt_b, nb_cur, mt_cur = _build_varpool_batch(st_nobrand_pool, tr_mt, 55, 45, 20, 88, nb_cur, mt_cur)
-        h = HammerAliasMap.sample(chosen, train_by_name, rng, mode="anon_full", namespace="train", style="hammer_iclr25", shuffle_knobs=True, affine_prob=0.85, flip_prob=0.50)
+        h = HammerAliasMap.sample(chosen, train_by_name, rng, mode=r5_mode, namespace="train", style="hammer_iclr25", shuffle_knobs=True, affine_prob=0.85, flip_prob=r5_flip)
         cid = f"hm_full_{ci:02d}"
         catalogs[cid] = _build_catalog_from_hmap(cat, chosen, h, rng, shuffle_cards=True, include_l0=False)
         for j, x in enumerate(st_b):
-            all_rows.append(_make_st_row(f"{cid}_st_{j:03d}", cid, "hammer_iclr25_full", x, h, train_by_name, use_grounded_cot=True))
+            all_rows.append(_make_st_row(f"{cid}_st_{j:03d}", cid, r5_reg, x, h, train_by_name, use_grounded_cot=True))
         for j, x in enumerate(mt_b):
-            all_rows.append(_make_mt_row(f"{cid}_mt_{j:03d}", cid, "hammer_iclr25_full", x, h, train_by_name, use_grounded_cot=True))
+            all_rows.append(_make_mt_row(f"{cid}_mt_{j:03d}", cid, r5_reg, x, h, train_by_name, use_grounded_cot=True))
 
     # Validation slice 2: Hammer-v2 unseen catalog (140 rows: 80 no-brand ST + 60 MT)
-    h_val = HammerAliasMap.sample(train_devs, train_by_name, rng, mode="anon_full", namespace="eval", style="hammer_iclr25", shuffle_knobs=True, affine_prob=0.80, flip_prob=0.50)
+    h_val = HammerAliasMap.sample(train_devs, train_by_name, rng, mode=r5_mode, namespace="eval", style="hammer_iclr25", shuffle_knobs=True, affine_prob=0.80, flip_prob=r5_flip)
     catalogs["val_hm_full"] = _build_catalog_from_hmap(cat, train_devs, h_val, rng, shuffle_cards=True, include_l0=False)
     val_nb = [x for x in (val_astra + val_kept + val_sb) if not x["has_brand"]][:80]
     for i, x in enumerate(val_nb):
-        r = _make_st_row(f"val_hm_st_{i:03d}", "val_hm_full", "hammer_iclr25_full", x, h_val, train_by_name, use_grounded_cot=True)
+        r = _make_st_row(f"val_hm_st_{i:03d}", "val_hm_full", r5_reg, x, h_val, train_by_name, use_grounded_cot=True)
         r["split"] = "val"
         val_rows.append(r)
     for i, x in enumerate(val_mt[:60]):
-        r = _make_mt_row(f"val_hm_mt_{i:03d}", "val_hm_full", "hammer_iclr25_full", x, h_val, train_by_name, use_grounded_cot=True)
+        r = _make_mt_row(f"val_hm_mt_{i:03d}", "val_hm_full", r5_reg, x, h_val, train_by_name, use_grounded_cot=True)
         r["split"] = "val"
         val_rows.append(r)
 
@@ -843,7 +849,8 @@ def main() -> None:
         k_tgt = rng.randint(max(len(req), 24), 76)
         chosen = list(req) + rest[: max(0, k_tgt - len(req))]
         use_rand = (pi % 2 == 1)
-        h_a = HammerAliasMap.sample(chosen, train_by_name, rng, mode=("anon_full" if use_rand else "affine_real"), namespace="train", style="hammer_iclr25", shuffle_knobs=True, affine_prob=0.85, flip_prob=0.0)
+        cfr_mode = ("anon_dev" if args.no_knob_hammer else "anon_full") if use_rand else "affine_real"
+        h_a = HammerAliasMap.sample(chosen, train_by_name, rng, mode=cfr_mode, namespace="train", style="hammer_iclr25", shuffle_knobs=True, affine_prob=0.85, flip_prob=0.0)
         for x in batch_mt:
             for p, k in x["dir_edited_knobs"]:
                 if k not in h_a.knob_affine.get(p, {}):

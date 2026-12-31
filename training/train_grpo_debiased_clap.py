@@ -479,6 +479,9 @@ def main() -> None:
     ap.add_argument("--clip-eps", type=float, default=0.20)
     ap.add_argument("--card-dir", type=Path, default=CARD_DIR)
     ap.add_argument("--no-a2t", action="store_true", help="Anti-Goodhart v3.2: disable CLAP-A2T and train ST strictly with Same-DI CLAP-A2A + Auraloss + d_knob")
+    ap.add_argument("--no-knob-hammer", action="store_true", help="Ablation: keep ALL knob names real (device-only anon_dev Hammer; zero anon_full random knob strings; flip_prob=0 on ST)")
+    ap.add_argument("--hybrid-hammer", action="store_true", help="Optimal ablation-backed recipe: 75% anon_dev (real knob names) + 25% anon_full (verbatim copy) + flip_prob=0.35")
+    ap.add_argument("--no-holdout", action="store_true", help="Full-140 v3.3: train on ALL devices in --card-dir (0 LV2 holdout; unseen eval moves to NDSP-113)")
     ap.add_argument("--clean-st-pools", nargs="*", default=[], help="Optional audited pure-LV2 ST jsonl paths (v3.2)")
     ap.add_argument("--clean-mt-pool", type=Path, default=None, help="Optional audited pure-LV2 MT jsonl path (v3.2, 0 NDSP, 0 off-card knobs)")
     ap.add_argument("--seed", type=int, default=20261227)
@@ -490,9 +493,12 @@ def main() -> None:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Strictly enforce 12-plugin unseen LV2 holdout!
-    holdout_meta = json.loads(HOLDOUT_META.read_text(encoding="utf-8"))
-    unseen_set = set(holdout_meta["unseen_lv2_plugins"])
+    # Enforce 12-plugin unseen LV2 holdout unless --no-holdout (Full-140 v3.3) is explicitly set
+    if args.no_holdout:
+        unseen_set: Set[str] = set()
+    else:
+        holdout_meta = json.loads(HOLDOUT_META.read_text(encoding="utf-8"))
+        unseen_set = set(holdout_meta["unseen_lv2_plugins"])
     cat = DenseCatalogV13(args.card_dir)
     train_devs = sorted(nm for nm in cat.canonical_names if nm not in unseen_set)
     train_dev_set = set(train_devs)
@@ -524,7 +530,7 @@ def main() -> None:
                 if q and ps and ps.issubset(train_dev_set) and b.get("topology") != "sp_tree":
                     inst_s = str(x.get("instrument") or x.get("instrument_family") or "")
                     is_b = ("bass" in inst_s.lower()) or bool(re.search(r"贝斯|bass", q, re.I))
-                    has_br = bool(x.get("has_brand")) or bool(re.search(r"Marshall|Fender|Mesa|Vox|JCM800|Plexi|Tube\s*Screamer|Klon|金人马|OCD|Big\s*Muff|RAT|SVT|Ampeg|Alembic|DS-?1|MT-?2", q, re.I))
+                    has_br = bool(x.get("has_brand")) or bool(re.search(r"Aida[A-Z]|Marshall|Fender|Mesa|Vox|Matchless|Orange|Soldano|Dumble|Hiwatt|Polytone|Darkglass|Gallien|Krueger|5150|6505|JCM|JVM|JMP|SLO|Twin\s*Reverb|Princeton|Tweed|Champ|Dual\s*Rectifier|Mark\s*II|Rockerverb|Plexi|Tube\s*Screamer|Klon|金人马|OCD|Big\s*Muff|RAT|SVT|Ampeg|Alembic|DS-?1|MT-?2", q, re.I))
                     st_gt_pool.append({
                         "prompt": q,
                         "gt_board": b,
@@ -624,9 +630,26 @@ def main() -> None:
     logs: List[Dict[str, Any]] = []
     t_all = time.time()
 
+    def _gen_group_chunked(runner_obj, msgs_in, num_s: int, max_new: int, temp: float, topp: float, chunk: int = 2):
+        """Generate `num_s` i.i.d. rollouts in mini-chunks (`chunk=2`) to halve KV-cache/SDPA peak VRAM on 23.5k-tok Full-140."""
+        all_t, all_r, p1d_out = [], [], None
+        rem = num_s
+        while rem > 0:
+            k = min(chunk, rem)
+            tx, p1d, rids = runner_obj.generate_group_sampled(
+                msgs_in, num_samples=k, max_new_tokens=max_new, temperature=temp, top_p=topp
+            )
+            all_t.extend(tx)
+            all_r.extend(rids)
+            p1d_out = p1d
+            rem -= k
+            torch.cuda.empty_cache()
+        return all_t, p1d_out, all_r
+
     try:
         for step in range(1, args.max_steps + 1):
             t_s = time.time()
+            torch.cuda.empty_cache()
             regime = REGIMES[(step - 1) % len(REGIMES)]
             rl_samples: List[Dict[str, Any]] = []
             step_log: Dict[str, Any] = {"step": step, "regime": regime}
@@ -651,11 +674,18 @@ def main() -> None:
 
                 use_varpool_real = (not use_ham) and (((step - 1) // 8) % 2 == 1)
                 if use_ham:
-                    h_mode = "anon_full" if ((step // 8) % 2 == 1) else "anon_dev"
+                    if args.no_knob_hammer:
+                        h_mode, st_flip = "anon_dev", 0.0
+                    elif args.hybrid_hammer:
+                        h_mode = "anon_full" if ((step // 8) % 4 == 3) else "anon_dev"
+                        st_flip = 0.35
+                    else:
+                        h_mode = "anon_full" if ((step // 8) % 2 == 1) else "anon_dev"
+                        st_flip = 0.45
                     sp_use, hmap, chosen = cat.sample_sub_catalog(
                         rng, allowed_devs=req_devs, k_target=rng.randint(44, 72), mode=h_mode,
                         style="hammer_iclr25", shuffle_knobs=True,
-                        affine_prob=0.75, flip_prob=0.45, exclude_devs=list(unseen_set),
+                        affine_prob=0.75, flip_prob=st_flip, exclude_devs=list(unseen_set),
                     )
                     with torch.amp.autocast("cuda", dtype=torch.bfloat16):
                         runner = StaticPrefixGenerator(policy, tok, sp_use, offload_base_cache=True)
@@ -687,8 +717,8 @@ def main() -> None:
                 for it in items:
                     msgs = [{"role": "user", "content": it["prompt"]}]
                     with torch.amp.autocast("cuda", dtype=torch.bfloat16):
-                        txts, p_ids_1d, r_id_lists = runner.generate_group_sampled(
-                            msgs, num_samples=G, max_new_tokens=1152, temperature=temp_st, top_p=topp_st
+                        txts, p_ids_1d, r_id_lists = _gen_group_chunked(
+                            runner, msgs, G, 1152, temp_st, topp_st, chunk=2
                         )
                     p_list = p_ids_1d.tolist()
                     for txt, r_ids in zip(txts, r_id_lists):
@@ -779,12 +809,19 @@ def main() -> None:
                         canon_cache_dirty = False
                     runner, p_ids, hmap, h_dict, allowed_cat = canon_runner, p_ids_canon, None, None, train_dev_set
                 else:
-                    h_mode = "anon_full" if ((step % 8) == 6) else "anon_dev"
+                    if args.no_knob_hammer:
+                        h_mode, mt_flip = "anon_dev", 0.35
+                    elif args.hybrid_hammer:
+                        h_mode = "anon_full" if ((step % 16) == 6) else "anon_dev"
+                        mt_flip = 0.45
+                    else:
+                        h_mode = "anon_full" if ((step % 8) == 6) else "anon_dev"
+                        mt_flip = 0.55
                     req_devs = list(set().union(*(_board_plugins(e["prev_board"]) | _board_plugins(e["target_board"]) for e in eps)))
                     sp_use, hmap, chosen = cat.sample_sub_catalog(
                         rng, allowed_devs=req_devs, k_target=rng.randint(36, 72),
                         mode=h_mode, style="hammer_iclr25", shuffle_knobs=True,
-                        affine_prob=0.85, flip_prob=0.55, exclude_devs=list(unseen_set),
+                        affine_prob=0.85, flip_prob=mt_flip, exclude_devs=list(unseen_set),
                     )
                     with torch.amp.autocast("cuda", dtype=torch.bfloat16):
                         runner = StaticPrefixGenerator(policy, tok, sp_use, offload_base_cache=True)
@@ -798,8 +835,8 @@ def main() -> None:
                     u1 = f"当前效果器链：\n```dsl\n{_board_to_dsl(prev_disp)}\n```\n\n修改需求：{ep['user_query']}"
                     msgs1 = [{"role": "user", "content": u1}]
                     with torch.amp.autocast("cuda", dtype=torch.bfloat16):
-                        txts1, p1_ids_1d, r1_id_lists = runner.generate_group_sampled(
-                            msgs1, num_samples=G, max_new_tokens=896, temperature=0.75, top_p=0.92
+                        txts1, p1_ids_1d, r1_id_lists = _gen_group_chunked(
+                            runner, msgs1, G, 896, 0.75, 0.92, chunk=2
                         )
                     p1_list = p1_ids_1d.tolist()
                     for txt1, r1_ids in zip(txts1, r1_id_lists):
