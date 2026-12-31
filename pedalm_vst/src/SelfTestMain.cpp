@@ -119,24 +119,27 @@ static juce::AudioBuffer<float> renderThroughProcessor(pedalm::PedaLMProcessor& 
     juce::MidiBuffer midi;
 
     // Step 1: Run a few silent blocks FIRST so JUCE flushes VST3 cachedParamValues -> inputParameterChanges!
-    blk.clear();
-    for (int w = 0; w < 4; ++w)
+    for (int w = 0; w < 4; ++w) {
+        blk.clear();
         proc.processBlock(blk, midi);
+    }
 
     // Step 2: Give Neural DSP X async amp/cab/IR engine wall-clock + message loop time to finish activating
     if (settleMs > 0) {
         pumpWinMessages(settleMs);
         // Flush any delayed parameter re-lock too
-        blk.clear();
-        for (int w = 0; w < 6; ++w)
+        for (int w = 0; w < 6; ++w) {
+            blk.clear();
             proc.processBlock(blk, midi);
+        }
         pumpWinMessages(200);
     }
 
     // Step 3: Settle parameter smoothers and render real guitar DI
-    blk.clear();
-    for (int w = 0; w < 8; ++w)
+    for (int w = 0; w < 8; ++w) {
+        blk.clear();
         proc.processBlock(blk, midi);
+    }
 
     for (int pos = 0; pos < dryIn.getNumSamples(); pos += blockSize) {
         const int n = std::min(blockSize, dryIn.getNumSamples() - pos);
@@ -284,7 +287,7 @@ static int runVerifyPorted37Test() {
     double sr = 48000.0;
     loadWavOrSynth(diFile, dryIn, sr);
 
-    const std::vector<std::string> all37 = {
+    const std::vector<std::string> allPorted = {
         // 6 Guitarix Core Amps (cross-compiled Win64)
         "GxJcm800Pre", "GxStudioPre", "GxAlembic", "GxRedeyeChump", "GxMetalAmp", "GxAmpX",
         // 7 Guitarix Dedicated Cabs (gx_cabinet.dll virtual presets)
@@ -299,14 +302,21 @@ static int runVerifyPorted37Test() {
         "GxFz1b", "GxFz1s", "GxShakaTube", "GxTubeDist", "GxValveCaster",
         // 2 Zam (official Win64)
         "ZamTube", "ZamEQ2",
+        // 18 NEW Mainstream Classics (zero-compile Win64 + Guitarix core batch 2 + parametric AIDA-X!)
+        "GxSwitchlessWah", "GxGraphicEQ", "SetBfreeWhirl", "SpringReverb",
+        "GxComp", "GxDOP250", "GxMxrDist", "GxRangemaster",
+        "GxChorus", "GxFlanger", "GxVibe", "GxOC2", "dm-Vibrato", "MdaThruZero",
+        "AidaFriedmanSmallBox", "AidaBognerEcstasy", "AidaRevvG4", "AidaBlackstarHT40",
     };
 
     int passCnt = 0;
     std::vector<std::string> failed;
     std::map<std::string, juce::AudioBuffer<float>> cabWavs;
 
-    for (const auto& id : all37) {
-        const juce::String dsl = juce::String(id) + "()";
+    for (const auto& id : allPorted) {
+        juce::String dsl = juce::String(id) + "()";
+        if (id == "SpringReverb")    dsl = "SpringReverb(wetlevel=-8.0, drylevel=0.0, hpf=120)";
+        if (id == "GxSwitchlessWah") dsl = "GxSwitchlessWah(fslider1_=0.55)";
         auto cr = proc.requestCompileDsl(dsl);
         if (!cr.ok) {
             std::cerr << "  [FAIL COMPILE] " << id << ": " << cr.error << std::endl;
@@ -321,7 +331,7 @@ static int runVerifyPorted37Test() {
             failed.push_back(id + "(load)");
             continue;
         }
-        auto wet = renderThroughProcessor(proc, dryIn, sr, 180);
+        auto wet = renderThroughProcessor(proc, dryIn, sr, 240);
         bool allFin = true;
         for (int ch = 0; ch < wet.getNumChannels() && allFin; ++ch) {
             const auto* p = wet.getReadPointer(ch);
@@ -331,14 +341,66 @@ static int runVerifyPorted37Test() {
         const double rDb = rmsDb(wet);
         const double vDry = deltaRmsDb(wet, dryIn);
         const bool ok = allFin && (rDb > -55.0);
-        std::cout << "  [" << (ok ? "PASS" : "FAIL") << "] " << std::left << std::setw(18) << id
+        std::cout << "  [" << (ok ? "PASS" : "FAIL") << "] " << std::left << std::setw(22) << id
                   << " | RMS=" << std::fixed << std::setprecision(2) << rDb
                   << " dBFS | vsDry=" << vDry << " dB | finite=" << (allFin ? "YES" : "NO") << std::endl;
         if (ok) ++passCnt;
-        else failed.push_back(id + "(audio)");
+        else {
+            failed.push_back(id + "(audio)");
+            std::cout << "  [DEBUG GRAPH]\n" << proc.debugDumpGraph()
+                      << "  [DEBUG COMPILED] " << juce::JSON::toString(cr.graphVar, true) << std::endl;
+        }
         if (id.rfind("GxCab", 0) == 0)
             cabWavs[id] = std::move(wet);
     }
+
+    // Verify parametric PARAM1 GainKnob genuinely modulates Friedman Small Box & Bogner Ecstasy!
+    bool paramKnobOk = true;
+    for (const char* pAmp : { "AidaFriedmanSmallBox", "AidaBognerEcstasy" }) {
+        auto crLo = proc.requestCompileDsl(juce::String(pAmp) + "(PARAM1=0.10)");
+        proc.applyCompiledGraph(crLo.graphVar, crLo.dsl, "lo");
+        auto wLo = renderThroughProcessor(proc, dryIn, sr, 240);
+        auto crHi = proc.requestCompileDsl(juce::String(pAmp) + "(PARAM1=0.90)");
+        proc.applyCompiledGraph(crHi.graphVar, crHi.dsl, "hi");
+        auto wHi = renderThroughProcessor(proc, dryIn, sr, 240);
+        const double pd = deltaRmsDb(wHi, wLo);
+        std::cout << "  [PARAM1 GAIN] " << std::left << std::setw(22) << pAmp
+                  << " | PARAM1 0.1 vs 0.9 delta = " << std::fixed << std::setprecision(2) << pd << " dB" << std::endl;
+        if (pd < -35.0) paramKnobOk = false;
+    }
+
+    // Verify live /api/gear_pool returns valid real PNG image_path for EVERY SINGLE gear!
+    int totalPoolItems = 0, validImgItems = 0;
+    std::vector<std::string> missingArt;
+    const auto poolRes = pedalm::httpGetJson(proc.getBackendUrl() + "/api/gear_pool", 10000);
+    if (poolRes.ok && poolRes.json.isObject()) {
+        if (auto* arr = poolRes.json.getDynamicObject()->getProperty("items").getArray()) {
+            for (const auto& iv : *arr) {
+                if (auto* io = iv.getDynamicObject()) {
+                    if (io->getProperty("kind").toString() != "lv2") continue;
+                    ++totalPoolItems;
+                    const auto nm = io->getProperty("name").toString().toStdString();
+                    const auto ip = io->getProperty("image_path").toString();
+                    juce::File f(ip);
+                    if (ip.isNotEmpty() && f.existsAsFile()) {
+                        auto im = juce::ImageFileFormat::loadFrom(f);
+                        if (im.isValid() && im.getWidth() >= 100 && im.getHeight() >= 60) {
+                            ++validImgItems;
+                            continue;
+                        }
+                    }
+                    missingArt.push_back(nm + "(" + ip.toStdString() + ")");
+                }
+            }
+        }
+    }
+    const bool artOk = (totalPoolItems >= 158 && validImgItems == totalPoolItems);
+    std::cout << "  [LIVE ARTWORK] " << validImgItems << "/" << totalPoolItems << " built-in gears loaded real valid PNGs";
+    if (!missingArt.empty()) {
+        std::cout << " | MISSING:";
+        for (const auto& m : missingArt) std::cout << " " << m;
+    }
+    std::cout << std::endl;
 
     // Verify gx_cabinet.dll virtual presets actually produce distinct IR responses!
     bool cabDiffOk = true;
@@ -354,11 +416,82 @@ static int runVerifyPorted37Test() {
         }
     }
 
-    std::cout << "=== PORTED-37 SUMMARY: " << passCnt << "/" << all37.size()
-              << " PASSED | Cab IR distinct=" << (cabDiffOk ? "YES" : "NO") << " ===" << std::endl;
-    if (passCnt != static_cast<int>(all37.size()) || !cabDiffOk) {
+    // Verify authentic hardware faceplate knob labels & zero leaked internal bypass/freewheel ports across Curated-62!
+    bool knobLabelOk = true;
+    int checkedGears = 0, totalKnobsChecked = 0;
+    std::vector<std::string> badLabels;
+    auto checkGearLabels = [&](const std::string& gearId, const std::vector<std::string>& mustHave) {
+        auto cr = proc.requestCompileDsl(juce::String(gearId) + "()");
+        if (!cr.ok || !cr.graphVar.isObject()) { badLabels.push_back(gearId + "(compile)"); return; }
+        auto* items = cr.graphVar.getDynamicObject()->getProperty("items").getArray();
+        if (!items || items->isEmpty()) { badLabels.push_back(gearId + "(empty)"); return; }
+        auto* fx = (*items)[0].getDynamicObject();
+        auto* params = fx ? fx->getProperty("params").getArray() : nullptr;
+        if (!params) { badLabels.push_back(gearId + "(noparams)"); return; }
+        ++checkedGears;
+        std::vector<std::string> gotLbls;
+        for (const auto& pv : *params) {
+            if (auto* po = pv.getDynamicObject()) {
+                ++totalKnobsChecked;
+                const auto symLow = po->getProperty("symbol").toString().toLowerCase().toStdString();
+                const auto lbl = po->getProperty("display_label").toString().toStdString();
+                const auto lblLow = po->getProperty("display_label").toString().toLowerCase().toStdString();
+                gotLbls.push_back(lbl);
+                if (symLow == "bypass" || symLow == "lv2_enabled" || symLow == "lv2_freewheel"
+                    || symLow == "enabled" || symLow == "enable" || symLow == "buffered")
+                    badLabels.push_back(gearId + ".LEAK(" + symLow + ")");
+                if (lbl.empty() || lblLow.find("fslider") != std::string::npos || lblLow.find("faslider") != std::string::npos
+                    || lblLow == "param1" || lblLow == "p6v" || lblLow == "wet_dry" || lblLow == "clevel" || lblLow == "g1")
+                    badLabels.push_back(gearId + ".BADLBL(" + symLow + "->" + lbl + ")");
+            }
+        }
+        for (const auto& req : mustHave) {
+            if (std::find(gotLbls.begin(), gotLbls.end(), req) == gotLbls.end())
+                badLabels.push_back(gearId + ".MISS(" + req + ")");
+        }
+    };
+    checkGearLabels("GxJcm800Pre",          { "Pre-Amp", "Bass", "Middle", "Treble", "Presence", "Master" });
+    checkGearLabels("GxSwitchlessWah",      { "Wah", "Attack", "Release" });
+    checkGearLabels("GxGraphicEQ",          { "31Hz", "1kHz", "24kHz" });
+    checkGearLabels("ZamComp",              { "Attack", "Release", "Ratio", "Threshold", "Makeup" });
+    checkGearLabels("AidaEVH5150",          { "Pre-Gain", "Low", "Mid", "High", "Resonance", "Presence", "Post-Gain" });
+    checkGearLabels("AidaFriedmanSmallBox", { "Gain", "Input", "Bass", "Middle", "Treble", "Presence", "Master" });
+    checkGearLabels("AidaVoxAC30",          { "Volume", "Bass", "Mid", "Treble", "Top Cut", "Master" });
+    checkGearLabels("GxCabMarshall",        { "Level", "Bass", "Treble" });
+    checkGearLabels("GxMxrDist",            { "Distortion", "Output" });
+    checkGearLabels("GxOC2",                { "Direct", "Oct 1", "Oct 2" });
+    checkGearLabels("GxVibe",               { "Speed", "Intensity", "Width", "Feedback", "Mix" });
+    checkGearLabels("SpringReverb",         { "Mix", "Dry", "Tone" });
+    checkGearLabels("SchrammelOJD",         { "Drive", "Tone", "Volume", "HP / LP" });
+    checkGearLabels("ChowCentaur",          { "Gain", "Treble", "Output" });
+    checkGearLabels("GxSVT",                { "Volume", "Bass", "Midrange", "Treble", "Ultra Lo", "Ultra Hi" });
+    // Also verify SchrammelOJD still produces active audio after hiding lv2_enabled!
+    {
+        auto crOjd = proc.requestCompileDsl("SchrammelOJD(drive=0.6, tone=0.5, volume=0.6)");
+        proc.applyCompiledGraph(crOjd.graphVar, crOjd.dsl, "ojd");
+        auto wOjd = renderThroughProcessor(proc, dryIn, sr, 240);
+        const double ojdDb = rmsDb(wOjd);
+        std::cout << "  [OJD ACTIVE] SchrammelOJD (lv2_enabled hidden) RMS=" << std::fixed << std::setprecision(2) << ojdDb << " dBFS" << std::endl;
+        if (ojdDb <= -55.0) badLabels.push_back("SchrammelOJD(silent)");
+    }
+    if (!badLabels.empty()) knobLabelOk = false;
+    std::cout << "  [KNOB LABELS] Checked " << checkedGears << " iconic gears (" << totalKnobsChecked << " knobs) | ok="
+              << (knobLabelOk ? "YES" : "NO");
+    if (!badLabels.empty()) {
+        std::cout << " | ISSUES:";
+        for (const auto& bl : badLabels) std::cout << " " << bl;
+    }
+    std::cout << std::endl;
+
+    std::cout << "=== PORTED-55 SUMMARY: " << passCnt << "/" << allPorted.size()
+              << " PASSED | Cab IR distinct=" << (cabDiffOk ? "YES" : "NO")
+              << " | ParamGain=" << (paramKnobOk ? "YES" : "NO")
+              << " | LiveArt=" << validImgItems << "/" << totalPoolItems
+              << " | KnobLabels=" << (knobLabelOk ? "YES" : "NO") << " ===" << std::endl;
+    if (passCnt != static_cast<int>(allPorted.size()) || !cabDiffOk || !paramKnobOk || !artOk || !knobLabelOk) {
         std::cerr << "FAILED ITEMS:";
         for (const auto& f : failed) std::cerr << " " << f;
+        for (const auto& bl : badLabels) std::cerr << " " << bl;
         std::cerr << std::endl;
         return 9;
     }

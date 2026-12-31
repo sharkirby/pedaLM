@@ -64,6 +64,8 @@ LlamaBridge::LlamaBridge(const juce::File& assetsDirIn, int portIn)
     } else {
         const auto ggufDir = assetsDir.getChildFile("gguf");
         const std::vector<const char*> preferred = {
+            "pedalm_psycho_v3_3_full140_q8_0.gguf",
+            "pedalm_psycho_v3_3_full140_q4_k_m.gguf",
             "pedalm_psycho_v3_2_q8_0.gguf",
             "pedalm_psycho_v3_1_q8_0.gguf",
             "pedalm_v14_2_q8_0.gguf",
@@ -138,6 +140,35 @@ void LlamaBridge::shutdown(bool killLlamaServer) {
         terminateOwnProcess();
         ready.store(false);
     }
+}
+
+void LlamaBridge::parkForEar() {
+    cancelActiveStream();
+    parkedForEar.store(true);
+    shutdown(true);
+    killAnyListenerOnPort();
+    std::this_thread::sleep_for(std::chrono::milliseconds(120));
+}
+
+bool LlamaBridge::resumeFromEar(bool asyncRestore) {
+    if (!parkedForEar.load() && ready.load())
+        return true;
+    parkedForEar.store(false);
+    stopRequested.store(false);
+    if (asyncRestore) {
+        bootStarted.store(false);
+        return startAsync();
+    }
+    if (bootThread.joinable())
+        bootThread.join();
+    bootStarted.store(true);
+    loading.store(true);
+    {
+        std::lock_guard<std::mutex> lk(opMtx);
+        load(false);
+    }
+    loading.store(false);
+    return ready.load();
 }
 
 void LlamaBridge::terminateOwnProcess() {
@@ -1191,11 +1222,14 @@ juce::var LlamaBridge::getHealthJson(const GearRegistry& reg) {
         lSec = loadSec;
     }
 
+    const bool parked = parkedForEar.load();
     auto* o = new juce::DynamicObject();
     o->setProperty("ok", true);
-    o->setProperty("ready", ready.load());
-    o->setProperty("loading", loading.load());
-    o->setProperty("error", juce::String::fromUTF8(lErr.c_str()));
+    o->setProperty("ready", ready.load() || parked);
+    o->setProperty("loading", !parked && loading.load());
+    o->setProperty("parked_for_ear", parked);
+    o->setProperty("vram_owner", parked ? "ear" : (ready.load() ? "text" : "none"));
+    o->setProperty("error", parked ? juce::String() : juce::String::fromUTF8(lErr.c_str()));
     o->setProperty("backend", juce::String::fromUTF8(("Native C++ DLL / " + bName).c_str()));
     o->setProperty("device", curDev == "gpu" ? "cuda" : "cpu");
     o->setProperty("compute_device", juce::String(curDev));
@@ -1205,13 +1239,13 @@ juce::var LlamaBridge::getHealthJson(const GearRegistry& reg) {
     o->setProperty("last_ttft_ms", lastTtftMs.load());
     o->setProperty("last_tok_s", lastTokS.load());
     o->setProperty("kv_cache_key", juce::String::fromUTF8(expectedKey.c_str()));
-    o->setProperty("kv_cache_status", juce::String::fromUTF8(kvSt.c_str()));
+    o->setProperty("kv_cache_status", parked ? juce::String("parked_for_ear") : juce::String::fromUTF8(kvSt.c_str()));
     o->setProperty("kv_cache_tokens", kvCacheTokens.load());
     o->setProperty("kv_cache_restore_ms", kvCacheRestoreMs.load());
-    o->setProperty("kv_build_in_progress", buildActive);
-    o->setProperty("kv_build_progress", kvBuilding.load() ? kvBuildProgressPct.load() : 0);
-    o->setProperty("kv_cache_needs_refresh", hasAnyGear && (!hasDiskForKey || kvCacheNeedsRefresh.load()));
-    o->setProperty("kv_cache_needs_first_build", needsFirstOrPackRebuild);
+    o->setProperty("kv_build_in_progress", !parked && buildActive);
+    o->setProperty("kv_build_progress", (!parked && kvBuilding.load()) ? kvBuildProgressPct.load() : 0);
+    o->setProperty("kv_cache_needs_refresh", !parked && hasAnyGear && (!hasDiskForKey || kvCacheNeedsRefresh.load()));
+    o->setProperty("kv_cache_needs_first_build", !parked && needsFirstOrPackRebuild);
     o->setProperty("prebaked_121_available", hasDiskForKey);
     o->setProperty("model_dir", ggufPath.getFullPathName());
     o->setProperty("load_sec", lSec);

@@ -6,6 +6,7 @@
 #include "StudioStageComponent.h"
 #include "LowerDeckComponent.h"
 #include "GearPoolWindow.h"
+#include "EarMatchModal.h"
 #include <atomic>
 #include <deque>
 #include <functional>
@@ -114,8 +115,11 @@ private:
     void performRedo();
     void recallOrStoreSnap(int slotIdx, bool storeMode);
 
-    // Popups & utility (Embedded Gear Settings Modal, Settings Popover, About, Guard, Warm-up, Toast)
+    // Popups & utility (Embedded Gear Settings Modal, Ear Match Modal, Settings Popover, About, Guard, Warm-up, Toast)
     void toggleAddGearModal(bool show, int initialTab = 0);
+    void toggleEarMatchModal(bool show, bool resetFresh = false);
+    void handleEarInitCompleted(const EarInitResult& res);
+    void applyLiveEarRefineParams(const juce::String& newDsl, const juce::var& changedParams);
     void toggleSettingsPopover(bool show);
     void toggleAboutModal(bool show);
     void toggleDslPopover(bool show);
@@ -282,6 +286,7 @@ private:
     StudioIconButton renameCancelBtn{ "CancelRename", IconKind::Close, "Cancel" };
 
     MakeToneButton makeToneBtn;
+    StudioIconButton earMatchBtn{ "EarMatch", IconKind::Ear, "Ear Tone Match (Audio -> Rig)" };
     StudioIconButton audioDeviceBtn{ "AudioSettings", IconKind::AudioDevice, "Audio / ASIO Settings" };
     StudioIconButton aboutBtn{ "About", IconKind::Info, "About" };
     StudioIconButton scannerBtn{ "GearSettings", IconKind::Scanner, "Gear Settings" };
@@ -410,6 +415,14 @@ private:
     bool addGearModalOpen = false;
     ModalScrim addGearScrim;
     std::unique_ptr<AddGearModalComponent> addGearModal;
+
+    // --- Embedded "Ear Tone Match" Modal (Audio -> Rig + Live User Play Refinement) ---
+    bool earMatchModalOpen = false;
+    ModalScrim earMatchScrim;
+    std::unique_ptr<EarMatchModal> earMatchModal;
+    juce::String pendingEarRefineSessionId;
+    juce::String pendingEarRefineLabel;
+    float pendingEarRefineInitSim = 0.0f;
 
     // --- Optional Floating Code Popover ---
     bool dslPopoverOpen = false;

@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 #include "HardwareArt.h"
 #include <algorithm>
 #include <cstdlib>
@@ -461,6 +462,11 @@ void PedaLMProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
     currentBlockSize = samplesPerBlock > 0 ? samplesPerBlock : 512;
     monoWorkBuffer.setSize(2, std::max(currentBlockSize, 4096), false, true, true);
+    const int earCapMax = static_cast<int>(std::ceil(currentSampleRate * 4.2));
+    earCaptureActive.store(false, std::memory_order_release);
+    earCaptureReady.store(false, std::memory_order_release);
+    earCaptureDryBuf.setSize(2, earCapMax, false, true, true);
+    earCaptureWetBuf.setSize(2, earCapMax, false, true, true);
     mainGraph.setPlayConfigDetails(2, 2, currentSampleRate, currentBlockSize);
     mainGraph.prepareToPlay(currentSampleRate, currentBlockSize);
     reapplyAllNodeParams();
@@ -480,29 +486,98 @@ void PedaLMProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (numSamples <= 0 || buffer.getNumChannels() <= 0)
         return;
 
+    auto processStereoWithEarHooks = [&](juce::AudioBuffer<float>& stereoBuf) {
+        const bool capOn = earCaptureActive.load(std::memory_order_acquire);
+        int capStartPos = -1;
+        int capCopyN = 0;
+
+        if (capOn && earCaptureDryBuf.getNumSamples() > 0) {
+            const float* inL = stereoBuf.getReadPointer(0);
+            const float* inR = stereoBuf.getNumChannels() > 1 ? stereoBuf.getReadPointer(1) : inL;
+            double sumSq = 0.0;
+            for (int i = 0; i < numSamples; ++i) {
+                const float m = 0.5f * (inL[i] + inR[i]);
+                sumSq += static_cast<double>(m) * static_cast<double>(m);
+            }
+            const float rms = static_cast<float>(std::sqrt(sumSq / std::max(1, numSamples)));
+            const float prevLvl = earLiveInputLevel.load(std::memory_order_relaxed);
+            earLiveInputLevel.store(prevLvl * 0.65f + std::min(1.0f, rms * 8.0f) * 0.35f, std::memory_order_relaxed);
+
+            bool triggered = earCaptureTriggered.load(std::memory_order_relaxed);
+            if (!triggered && rms > 0.0045f) {
+                triggered = true;
+                earCaptureTriggered.store(true, std::memory_order_release);
+            }
+            if (triggered) {
+                const int wpos = earCaptureWritePos.load(std::memory_order_relaxed);
+                const int targetN = std::min(earCaptureTargetSamples.load(std::memory_order_relaxed),
+                                             earCaptureDryBuf.getNumSamples());
+                if (wpos < targetN) {
+                    capStartPos = wpos;
+                    capCopyN = std::min(numSamples, targetN - wpos);
+                    earCaptureDryBuf.copyFrom(0, capStartPos, stereoBuf, 0, 0, capCopyN);
+                    earCaptureDryBuf.copyFrom(1, capStartPos, stereoBuf, stereoBuf.getNumChannels() > 1 ? 1 : 0, 0, capCopyN);
+                }
+            }
+        }
+
+        mainGraph.processBlock(stereoBuf, midiMessages);
+
+        if (capStartPos >= 0 && capCopyN > 0) {
+            earCaptureWetBuf.copyFrom(0, capStartPos, stereoBuf, 0, 0, capCopyN);
+            earCaptureWetBuf.copyFrom(1, capStartPos, stereoBuf, stereoBuf.getNumChannels() > 1 ? 1 : 0, 0, capCopyN);
+            const int newPos = capStartPos + capCopyN;
+            earCaptureWritePos.store(newPos, std::memory_order_release);
+            const int targetN = std::min(earCaptureTargetSamples.load(std::memory_order_relaxed),
+                                         earCaptureDryBuf.getNumSamples());
+            if (newPos >= targetN) {
+                earCaptureReady.store(true, std::memory_order_release);
+                earCaptureActive.store(false, std::memory_order_release);
+            }
+        }
+
+        // Mix optional audition preview of separated guitar segment (non-blocking try_lock!)
+        if (earPreviewPlaying.load(std::memory_order_acquire)) {
+            std::unique_lock<std::mutex> lk(earPreviewMutex, std::try_to_lock);
+            if (lk.owns_lock() && earPreviewBuf.getNumSamples() > 0) {
+                const int rpos = earPreviewReadPos.load(std::memory_order_relaxed);
+                const int rem = earPreviewBuf.getNumSamples() - rpos;
+                if (rem <= 0) {
+                    earPreviewPlaying.store(false, std::memory_order_release);
+                } else {
+                    const int nMix = std::min(numSamples, rem);
+                    stereoBuf.addFrom(0, 0, earPreviewBuf, 0, rpos, nMix, 0.55f);
+                    if (stereoBuf.getNumChannels() > 1)
+                        stereoBuf.addFrom(1, 0, earPreviewBuf, earPreviewBuf.getNumChannels() > 1 ? 1 : 0, rpos, nMix, 0.55f);
+                    earPreviewReadPos.store(rpos + nMix, std::memory_order_relaxed);
+                    if (rpos + nMix >= earPreviewBuf.getNumSamples())
+                        earPreviewPlaying.store(false, std::memory_order_release);
+                }
+            }
+        }
+    };
+
     // Adapt mono host buffers transparently into stereo using pre-allocated work buffer (zero RT heap allocation!)
     if (buffer.getNumChannels() == 1) {
         if (monoWorkBuffer.getNumChannels() >= 2 && monoWorkBuffer.getNumSamples() >= numSamples) {
             monoWorkBuffer.copyFrom(0, 0, buffer, 0, 0, numSamples);
             monoWorkBuffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
             juce::AudioBuffer<float> stereoView(monoWorkBuffer.getArrayOfWritePointers(), 2, numSamples);
-            mainGraph.processBlock(stereoView, midiMessages);
+            processStereoWithEarHooks(stereoView);
             buffer.copyFrom(0, 0, stereoView, 0, 0, numSamples);
         } else {
             juce::AudioBuffer<float> stereoBuf(2, numSamples);
             stereoBuf.copyFrom(0, 0, buffer, 0, 0, numSamples);
             stereoBuf.copyFrom(1, 0, buffer, 0, 0, numSamples);
-            mainGraph.processBlock(stereoBuf, midiMessages);
+            processStereoWithEarHooks(stereoBuf);
             buffer.copyFrom(0, 0, stereoBuf, 0, 0, numSamples);
         }
     } else {
-        // In Standalone ASIO/WASAPI with a single mono guitar input channel (e.g. Input 1 or 2)
-        // routed to stereo outputs, duplicate mono guitar to both L & R before stereo amp/FX chain!
         if ((standaloneMonoIn.load(std::memory_order_relaxed) || getTotalNumInputChannels() == 1)
             && buffer.getNumChannels() >= 2) {
             buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
         }
-        mainGraph.processBlock(buffer, midiMessages);
+        processStereoWithEarHooks(buffer);
     }
 }
 
@@ -1340,6 +1415,7 @@ juce::AudioProcessorGraph::NodeID PedaLMProcessor::buildSubTree(const juce::var&
                         ks.symbol = po->getProperty("symbol").toString();
                         ks.vstKey = po->getProperty("vst_key").toString();
                         ks.juceName = po->getProperty("juce_name").toString();
+                        ks.displayLabel = po->getProperty("display_label").toString();
                         ks.value = static_cast<float>(po->getProperty("value"));
                         ks.defaultVal = po->hasProperty("default") ? static_cast<float>(po->getProperty("default")) : ks.value;
                         ks.minVal = static_cast<float>(po->getProperty("min"));
@@ -1446,6 +1522,7 @@ bool PedaLMProcessor::applyCompiledGraph(const juce::var& graphVar,
                                     ks.symbol = po->getProperty("symbol").toString();
                                     ks.vstKey = po->getProperty("vst_key").toString();
                                     ks.juceName = po->getProperty("juce_name").toString();
+                                    ks.displayLabel = po->getProperty("display_label").toString();
                                     ks.value = static_cast<float>(po->getProperty("value"));
                                     ks.defaultVal = po->hasProperty("default") ? static_cast<float>(po->getProperty("default")) : ks.value;
                                     ks.minVal = static_cast<float>(po->getProperty("min"));
@@ -1888,6 +1965,635 @@ float PedaLMProcessor::getOutputPeak() const {
     return safetyProc != nullptr ? safetyProc->getLastPeak() : 0.0f;
 }
 
+// ---------------------------------------------------------------------------
+// Ear Tone Match: Lock-Free Live Dry+Wet Capture & Separated Preview Playback
+// ---------------------------------------------------------------------------
+void PedaLMProcessor::startEarLiveCapture(double targetSeconds) {
+    const double sr = currentSampleRate > 0.0 ? currentSampleRate : 48000.0;
+    const int want = std::max(static_cast<int>(sr * 1.5),
+                              static_cast<int>(std::round(sr * juce::jlimit(1.5, 4.0, targetSeconds))));
+    earCaptureActive.store(false, std::memory_order_release);
+    if (earCaptureDryBuf.getNumSamples() < want) {
+        earCaptureDryBuf.setSize(2, want, false, true, true);
+        earCaptureWetBuf.setSize(2, want, false, true, true);
+    }
+    earCaptureDryBuf.clear();
+    earCaptureWetBuf.clear();
+    earCaptureTargetSamples.store(want, std::memory_order_relaxed);
+    earCaptureWritePos.store(0, std::memory_order_relaxed);
+    earCaptureTriggered.store(false, std::memory_order_relaxed);
+    earCaptureReady.store(false, std::memory_order_relaxed);
+    earLiveInputLevel.store(0.0f, std::memory_order_relaxed);
+    earCaptureActive.store(true, std::memory_order_release);
+}
+
+void PedaLMProcessor::stopEarLiveCapture() {
+    earCaptureActive.store(false, std::memory_order_release);
+    earCaptureTriggered.store(false, std::memory_order_release);
+    earLiveInputLevel.store(0.0f, std::memory_order_relaxed);
+}
+
+float PedaLMProcessor::getEarCaptureProgress() const {
+    const int target = std::max(1, earCaptureTargetSamples.load(std::memory_order_relaxed));
+    const int pos = earCaptureWritePos.load(std::memory_order_acquire);
+    return juce::jlimit(0.0f, 1.0f, static_cast<float>(pos) / static_cast<float>(target));
+}
+
+bool PedaLMProcessor::exportEarCaptureBuffers(juce::AudioBuffer<float>& dryOut,
+                                              juce::AudioBuffer<float>& wetOut,
+                                              double& srOut) const {
+    if (earCaptureActive.load(std::memory_order_acquire))
+        return false;
+    const int n = std::min(earCaptureWritePos.load(std::memory_order_acquire),
+                           std::min(earCaptureDryBuf.getNumSamples(), earCaptureWetBuf.getNumSamples()));
+    if (n < 4096)
+        return false;
+    srOut = currentSampleRate > 0.0 ? currentSampleRate : 48000.0;
+    dryOut.setSize(2, n, false, true, false);
+    wetOut.setSize(2, n, false, true, false);
+    dryOut.copyFrom(0, 0, earCaptureDryBuf, 0, 0, n);
+    dryOut.copyFrom(1, 0, earCaptureDryBuf, 1, 0, n);
+    wetOut.copyFrom(0, 0, earCaptureWetBuf, 0, 0, n);
+    wetOut.copyFrom(1, 0, earCaptureWetBuf, 1, 0, n);
+    return true;
+}
+
+bool PedaLMProcessor::exportEarCaptureWavBase64(juce::String& dryB64Out, juce::String& wetB64Out, double& srOut) const {
+    if (earCaptureActive.load(std::memory_order_acquire))
+        return false;
+    const int n = std::min(earCaptureWritePos.load(std::memory_order_acquire),
+                           std::min(earCaptureDryBuf.getNumSamples(), earCaptureWetBuf.getNumSamples()));
+    if (n < 4096)
+        return false;
+
+    const double sr = currentSampleRate > 0.0 ? currentSampleRate : 48000.0;
+    srOut = sr;
+
+    auto encodeBuf = [&](const juce::AudioBuffer<float>& buf) -> juce::String {
+        juce::WavAudioFormat wav;
+        juce::MemoryBlock mb;
+        std::unique_ptr<juce::OutputStream> outStream = std::make_unique<juce::MemoryOutputStream>(mb, false);
+        auto writer = wav.createWriterFor(
+            outStream,
+            juce::AudioFormatWriterOptions()
+                .withSampleRate(sr)
+                .withNumChannels(2)
+                .withBitsPerSample(16));
+        if (writer == nullptr)
+            return {};
+        writer->writeFromAudioSampleBuffer(buf, 0, n);
+        writer.reset(); // flushes header & releases outStream
+        return juce::Base64::toBase64(mb.getData(), mb.getSize());
+    };
+
+    dryB64Out = encodeBuf(earCaptureDryBuf);
+    wetB64Out = encodeBuf(earCaptureWetBuf);
+    return dryB64Out.isNotEmpty() && wetB64Out.isNotEmpty();
+}
+
+PedaLMProcessor::NativeEarRefineResult PedaLMProcessor::runNativeEarRefineStep(
+    const juce::String& sessionId,
+    const juce::String& instrument,
+    float targetThreshold,
+    bool useBuiltinProbe,
+    std::shared_ptr<std::atomic<bool>> cancelFlag) {
+    NativeEarRefineResult out;
+    constexpr int kOptSr = 48000;
+    constexpr int kOptActSamples = 144000; // 3.00s
+    constexpr int kOptTotSamples = 184320; // 3.84s
+    constexpr int kOptBlockSize = 512;
+
+    auto isCancelled = [&]() -> bool {
+        return (cancelFlag != nullptr && cancelFlag->load(std::memory_order_acquire))
+            || shutdownFlag->load(std::memory_order_acquire);
+    };
+
+    auto resampleTo48kFixed = [&](const juce::AudioBuffer<float>& src, double srcSr) -> juce::AudioBuffer<float> {
+        juce::AudioBuffer<float> dst(2, kOptTotSamples);
+        dst.clear();
+        const int srcN = src.getNumSamples();
+        if (srcN <= 0) return dst;
+        const double ratio = (srcSr > 1000.0 ? srcSr : 48000.0) / static_cast<double>(kOptSr);
+        const int copyN = std::min(kOptTotSamples, static_cast<int>(std::floor(static_cast<double>(srcN) / ratio)));
+        for (int ch = 0; ch < 2; ++ch) {
+            const float* sp = src.getReadPointer(std::min(ch, src.getNumChannels() - 1));
+            float* dp = dst.getWritePointer(ch);
+            for (int i = 0; i < copyN; ++i) {
+                const double pos = static_cast<double>(i) * ratio;
+                const int i0 = std::min(srcN - 1, static_cast<int>(pos));
+                const int i1 = std::min(srcN - 1, i0 + 1);
+                const float f = static_cast<float>(pos - i0);
+                dp[i] = sp[i0] * (1.0f - f) + sp[i1] * f;
+            }
+        }
+        return dst;
+    };
+
+    auto writeStereoWav = [](const juce::AudioBuffer<float>& buf, const juce::File& file) -> bool {
+        file.getParentDirectory().createDirectory();
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::FileOutputStream>(file);
+        if (auto* fos = dynamic_cast<juce::FileOutputStream*>(os.get())) {
+            if (!fos->openedOk()) return false;
+            fos->setPosition(0);
+            fos->truncate();
+        }
+        auto writer = wav.createWriterFor(
+            os,
+            juce::AudioFormatWriterOptions()
+                .withSampleRate(static_cast<double>(kOptSr))
+                .withNumChannels(2)
+                .withBitsPerSample(16));
+        if (!writer) return false;
+        writer->writeFromAudioSampleBuffer(buf, 0, buf.getNumSamples());
+        return true;
+    };
+
+    // 1. Resolve Dry DI (and live Wet if user played live!)
+    juce::AudioBuffer<float> dry48(2, kOptTotSamples);
+    juce::AudioBuffer<float> liveWet48;
+    bool hasLiveWet = false;
+
+    if (!useBuiltinProbe) {
+        juce::AudioBuffer<float> capDry, capWet;
+        double capSr = 48000.0;
+        if (!exportEarCaptureBuffers(capDry, capWet, capSr)) {
+            out.error = "No live guitar phrase captured yet";
+            return out;
+        }
+        dry48 = resampleTo48kFixed(capDry, capSr);
+        // Calibrate user DI active RMS to -26.0 dBFS matching LV2 nominal headroom
+        double sumSq = 0.0;
+        for (int i = 0; i < kOptActSamples; ++i) {
+            const double m = 0.5 * (dry48.getSample(0, i) + dry48.getSample(1, i));
+            sumSq += m * m;
+        }
+        const double rms = std::sqrt(sumSq / kOptActSamples + 1e-12);
+        if (rms > 1e-5) {
+            const float gain = static_cast<float>(std::min(std::pow(10.0, -26.0 / 20.0) / rms, 24.0));
+            dry48.applyGain(gain);
+        }
+        liveWet48 = resampleTo48kFixed(capWet, capSr);
+        hasLiveWet = true;
+    } else {
+        auto probeReq = std::make_unique<juce::DynamicObject>();
+        probeReq->setProperty("instrument", instrument);
+        auto pr = NativeEngineClient::get().callJson("POST", "/api/ear/probe_path", juce::var(probeReq.release()));
+        const juce::File probeFile(pr.ok && pr.json.isObject() ? pr.json.getProperty("path", "").toString() : juce::String());
+        if (!probeFile.existsAsFile()) {
+            out.error = "Built-in offline guitar probe WAV not found";
+            return out;
+        }
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(probeFile));
+        if (!reader || reader->lengthInSamples <= 0) {
+            out.error = "Failed to read built-in probe WAV";
+            return out;
+        }
+        const int n = static_cast<int>(std::min<juce::int64>(reader->lengthInSamples, kOptTotSamples * 2));
+        juce::AudioBuffer<float> raw(std::max(1, static_cast<int>(reader->numChannels)), n);
+        reader->read(&raw, 0, n, 0, true, true);
+        dry48 = resampleTo48kFixed(raw, reader->sampleRate);
+    }
+
+    // 2. Snapshot current active blocks & compile fresh graph specs for off-RT-thread cloning
+    const auto blocksSnap = getActiveBlocksSnapshot();
+    const auto curDsl = getCurrentDsl();
+    if (blocksSnap.empty() || curDsl.isEmpty()) {
+        out.error = "Active pedalboard chain is empty";
+        return out;
+    }
+    auto compiled = compileDslAt(getBackendUrl(), curDsl);
+    if (!compiled.ok || !compiled.graphVar.isObject()) {
+        out.error = "Failed to compile active chain for offline refinement: " + compiled.error;
+        return out;
+    }
+
+    // Flatten compiled FX nodes in order
+    std::vector<juce::var> fxVars;
+    std::function<void(const juce::var&)> collectFx = [&](const juce::var& items) {
+        if (auto* arr = items.getArray()) {
+            for (const auto& iv : *arr) {
+                auto* o = iv.getDynamicObject();
+                if (!o) continue;
+                const auto kind = o->getProperty("kind").toString();
+                if (kind == "fx") {
+                    fxVars.push_back(iv);
+                } else if (kind == "split") {
+                    if (auto* brs = o->getProperty("branches").getArray()) {
+                        for (const auto& bv : *brs)
+                            if (auto* bo = bv.getDynamicObject())
+                                collectFx(bo->getProperty("items"));
+                    }
+                }
+            }
+        }
+    };
+    if (auto* go = compiled.graphVar.getDynamicObject())
+        collectFx(go->getProperty("items"));
+
+    if (fxVars.size() != blocksSnap.size()) {
+        out.error = "Chain block count mismatch during refinement";
+        return out;
+    }
+
+    // 3. Instantiate isolated off-RT-thread clone of the LV2/AIDA-X chain (ZERO impact on live RT audio!)
+    struct OfflineBlock {
+        int blockIdx = 0;
+        std::unique_ptr<juce::AudioPluginInstance> inst;
+        juce::var resetParams;
+        juce::var fixedParams;
+    };
+    std::vector<OfflineBlock> offChain;
+    offChain.reserve(fxVars.size());
+
+    for (size_t bi = 0; bi < fxVars.size(); ++bi) {
+        if (isCancelled()) { out.error = "Cancelled"; return out; }
+        const auto& fxVar = fxVars[bi];
+        auto* fo = fxVar.getDynamicObject();
+        auto desc = findDescriptionForFx(fxVar);
+        if (!desc.has_value() || !fo) continue;
+
+        juce::String ierr;
+        auto inst = formatManager.createPluginInstance(*desc, static_cast<double>(kOptSr), kOptBlockSize, ierr);
+        if (!inst) continue;
+
+        inst->enableAllBuses();
+        const int nIn = std::min(2, std::max(1, inst->getTotalNumInputChannels()));
+        const int nOut = std::min(2, std::max(1, inst->getTotalNumOutputChannels()));
+        inst->setPlayConfigDetails(nIn, nOut, static_cast<double>(kOptSr), kOptBlockSize);
+        inst->prepareToPlay(static_cast<double>(kOptSr), kOptBlockSize);
+
+        // Restore asset-backed LV2 neural model (AIDA-X .json / NAM .nam / Cab IR)
+        const auto fmt = fo->getProperty("format").toString();
+        const auto stateProp = fo->getProperty("lv2_state_prop").toString();
+        const auto assetPath = fo->getProperty("lv2_asset_path").toString();
+        if (fmt == "lv2" && stateProp.isNotEmpty() && assetPath.isNotEmpty()) {
+            juce::AudioBuffer<float> settleBuf(std::max(1, std::max(nIn, nOut)), kOptBlockSize);
+            juce::MidiBuffer settleMidi;
+            for (int w = 0; w < 2; ++w) {
+                settleBuf.clear();
+                inst->processBlock(settleBuf, settleMidi);
+                juce::Thread::sleep(12);
+            }
+            const auto baseUri = fo->getProperty("lv2_uri").toString();
+            const auto normPath = assetPath.replaceCharacter('\\', '/').replace("\"", "\\\"");
+            juce::String ttl;
+            ttl << "@prefix atom: <http://lv2plug.in/ns/ext/atom#> .\n"
+                << "@prefix lv2: <http://lv2plug.in/ns/lv2core#> .\n"
+                << "@prefix pset: <http://lv2plug.in/ns/ext/presets#> .\n"
+                << "@prefix state: <http://lv2plug.in/ns/ext/state#> .\n\n"
+                << "<urn:pedalm:state>\n"
+                << "    a pset:Preset ;\n"
+                << "    lv2:appliesTo <" << baseUri << "> ;\n"
+                << "    state:state [\n"
+                << "        <" << stateProp << "> \"" << normPath << "\"^^atom:Path\n"
+                << "    ] .\n";
+            inst->setStateInformation(ttl.toRawUTF8(), static_cast<int>(ttl.getNumBytesAsUTF8()));
+            for (int w = 0; w < 10; ++w) {
+                juce::Thread::sleep(12);
+                settleBuf.clear();
+                inst->processBlock(settleBuf, settleMidi);
+            }
+        }
+
+        // Apply base block params
+        applyParamsToInstance(*inst, fo->getProperty("reset_params"), fo->getProperty("fixed_params"), fo->getProperty("params"));
+        // Also mirror live user knob tweaks from blocksSnap
+        for (const auto& kp : blocksSnap[bi].params) {
+            auto* sp = new juce::DynamicObject();
+            sp->setProperty("symbol", kp.symbol);
+            sp->setProperty("raw_value", kp.rawValue);
+            juce::Array<juce::var> single;
+            single.add(juce::var(sp));
+            applyParamsToInstance(*inst, juce::var(), juce::var(), juce::var(single));
+        }
+
+        offChain.push_back(OfflineBlock{ static_cast<int>(bi), std::move(inst),
+                                         fo->getProperty("reset_params"), fo->getProperty("fixed_params") });
+    }
+
+    if (offChain.empty()) {
+        out.error = "Unable to clone chain for offline refinement";
+        return out;
+    }
+
+    // 4. Identify continuous tunable knobs (skip bypass/output/master/volume/discrete/toggled)
+    struct TunableParam {
+        size_t offChainIdx = 0;
+        int blockIdx = 0;
+        int paramIdx = 0;
+        juce::String pluginName;
+        juce::String symbol;
+        float minVal = 0.0f;
+        float maxVal = 1.0f;
+        float baseRaw = 0.5f;
+    };
+    std::vector<TunableParam> tunables;
+    for (size_t oi = 0; oi < offChain.size(); ++oi) {
+        const int bi = offChain[oi].blockIdx;
+        const auto& blk = blocksSnap[static_cast<size_t>(bi)];
+        for (int pi = 0; pi < static_cast<int>(blk.params.size()); ++pi) {
+            const auto& p = blk.params[static_cast<size_t>(pi)];
+            if (p.isToggled || p.maxVal <= p.minVal) continue;
+            const auto low = p.symbol.toLowerCase();
+            if (low.contains("bypass") || low.contains("enable") || low.contains("switch")
+                || low == "mode" || low == "type" || low == "model"
+                || low == "master" || low == "out_level" || low == "output" || low == "dry_level")
+                continue;
+            tunables.push_back(TunableParam{ oi, bi, pi, blk.pluginName, p.symbol, p.minVal, p.maxVal,
+                                             juce::jlimit(0.0f, 1.0f, p.rawValue) });
+        }
+    }
+
+    // Helper: render dry48 through offChain with candidate vector `rawVec`
+    auto renderCandidate = [&](const std::vector<float>& rawVec) -> juce::AudioBuffer<float> {
+        for (size_t ti = 0; ti < tunables.size() && ti < rawVec.size(); ++ti) {
+            const auto& tp = tunables[ti];
+            auto* sp = new juce::DynamicObject();
+            sp->setProperty("symbol", tp.symbol);
+            sp->setProperty("raw_value", juce::jlimit(0.0f, 1.0f, rawVec[ti]));
+            juce::Array<juce::var> single;
+            single.add(juce::var(sp));
+            applyParamsToInstance(*offChain[tp.offChainIdx].inst, juce::var(), juce::var(), juce::var(single));
+        }
+
+        juce::AudioBuffer<float> buf = dry48;
+        juce::MidiBuffer emptyMidi;
+        for (auto& ob : offChain) {
+            ob.inst->reset();
+            const int nCh = std::max(1, std::max(ob.inst->getTotalNumInputChannels(), ob.inst->getTotalNumOutputChannels()));
+            juce::AudioBuffer<float> blkBuf(std::max(2, nCh), kOptBlockSize);
+            for (int pos = 0; pos < kOptTotSamples; pos += kOptBlockSize) {
+                const int cnt = std::min(kOptBlockSize, kOptTotSamples - pos);
+                blkBuf.clear();
+                if (ob.inst->getTotalNumInputChannels() == 1) {
+                    for (int i = 0; i < cnt; ++i)
+                        blkBuf.setSample(0, i, 0.5f * (buf.getSample(0, pos + i) + buf.getSample(1, pos + i)));
+                } else {
+                    blkBuf.copyFrom(0, 0, buf, 0, pos, cnt);
+                    blkBuf.copyFrom(1, 0, buf, 1, pos, cnt);
+                }
+                emptyMidi.clear();
+                ob.inst->processBlock(blkBuf, emptyMidi);
+                if (ob.inst->getTotalNumOutputChannels() == 1) {
+                    buf.copyFrom(0, pos, blkBuf, 0, 0, cnt);
+                    buf.copyFrom(1, pos, blkBuf, 0, 0, cnt);
+                } else {
+                    buf.copyFrom(0, pos, blkBuf, 0, 0, cnt);
+                    buf.copyFrom(1, pos, blkBuf, 1, 0, cnt);
+                }
+            }
+        }
+        return buf;
+    };
+
+    const auto tmpDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                            .getChildFile("rigbot_ear_opt_" + sessionId.substring(0, 8));
+    tmpDir.createDirectory();
+
+    auto scoreWavPaths = [&](const juce::StringArray& paths, std::vector<float>& simsOut,
+                             std::vector<float>& fxOut, std::vector<float>& ltasOut, std::vector<float>& crestOut) -> bool {
+        auto req = std::make_unique<juce::DynamicObject>();
+        req->setProperty("session_id", sessionId);
+        juce::Array<juce::var> arr;
+        for (const auto& p : paths) arr.add(p);
+        req->setProperty("wav_paths", arr);
+        auto res = NativeEngineClient::get().callJson("POST", "/api/ear/score_batch", juce::var(req.release()));
+        if (!res.ok || !res.json.isObject() || !static_cast<bool>(res.json.getProperty("ok", false))) {
+            out.error = res.error.isNotEmpty() ? res.error : juce::String("score_batch failed");
+            return false;
+        }
+        simsOut.clear(); fxOut.clear(); ltasOut.clear(); crestOut.clear();
+        if (auto* sa = res.json.getProperty("scores", {}).getArray()) {
+            for (const auto& sv : *sa) {
+                if (auto* so = sv.getDynamicObject()) {
+                    simsOut.push_back(static_cast<float>(so->getProperty("sim")));
+                    fxOut.push_back(static_cast<float>(so->getProperty("fx_cos")));
+                    ltasOut.push_back(static_cast<float>(so->getProperty("ltas_mae_db")));
+                    crestOut.push_back(static_cast<float>(so->getProperty("crest_err_db")));
+                }
+            }
+        }
+        return static_cast<int>(simsOut.size()) == paths.size();
+    };
+
+    // 5. Evaluate baseline similarity
+    std::vector<float> baseVec(tunables.size());
+    for (size_t i = 0; i < tunables.size(); ++i) baseVec[i] = tunables[i].baseRaw;
+
+    const auto baseWav = tmpDir.getChildFile("base.wav");
+    writeStereoWav(hasLiveWet ? liveWet48 : renderCandidate(baseVec), baseWav);
+
+    std::vector<float> s0, fx0, lt0, cr0;
+    if (!scoreWavPaths({ baseWav.getFullPathName() }, s0, fx0, lt0, cr0)) {
+        tmpDir.deleteRecursively();
+        return out;
+    }
+
+    const float curSim = s0[0];
+    out.ok = true;
+    out.currentSim = curSim;
+    out.newSim = curSim;
+    out.fxCos = fx0[0];
+    out.ltasMaeDb = lt0[0];
+    out.crestErrDb = cr0[0];
+    out.newDsl = curDsl;
+    out.changedParams = juce::Array<juce::var>();
+
+    if (curSim >= targetThreshold || tunables.empty()) {
+        out.reachedThreshold = (curSim >= targetThreshold);
+        tmpDir.deleteRecursively();
+        return out;
+    }
+
+    // Also evaluate offline render of baseVec so comparisons against candidates are apples-to-apples
+    float refOfflineSim = curSim;
+    if (hasLiveWet) {
+        const auto offBaseWav = tmpDir.getChildFile("off_base.wav");
+        writeStereoWav(renderCandidate(baseVec), offBaseWav);
+        std::vector<float> sb, fxb, ltb, crb;
+        if (scoreWavPaths({ offBaseWav.getFullPathName() }, sb, fxb, ltb, crb))
+            refOfflineSim = sb[0];
+    }
+
+    // 6. Fast Batched Antithetic Evolution Strategy (3 gens x 6 candidates = 18 evals, ~1.5-2.2s total!)
+    std::vector<float> mean = baseVec;
+    std::vector<float> bestVec = baseVec;
+    float bestSim = refOfflineSim;
+    float bestFx = fx0[0], bestLt = lt0[0], bestCr = cr0[0];
+    float sigma = 0.12f;
+
+    juce::Random rng(static_cast<juce::int64>(juce::Time::getHighResolutionTicks()));
+    auto randNormal = [&]() -> float {
+        const float u1 = std::max(1e-6f, rng.nextFloat());
+        const float u2 = rng.nextFloat();
+        return std::sqrt(-2.0f * std::log(u1)) * std::cos(2.0f * juce::MathConstants<float>::pi * u2);
+    };
+
+    constexpr int kGens = 3;
+    constexpr int kPop = 6; // 3 antithetic pairs
+    const size_t dim = tunables.size();
+
+    for (int g = 0; g < kGens; ++g) {
+        if (isCancelled()) break;
+        std::vector<std::vector<float>> cands(kPop, std::vector<float>(dim));
+        juce::StringArray wavPaths;
+
+        for (int p = 0; p < kPop / 2; ++p) {
+            for (size_t d = 0; d < dim; ++d) {
+                const float z = randNormal() * sigma;
+                cands[static_cast<size_t>(2 * p)][d]     = juce::jlimit(0.0f, 1.0f, mean[d] + z);
+                cands[static_cast<size_t>(2 * p + 1)][d] = juce::jlimit(0.0f, 1.0f, mean[d] - z);
+            }
+        }
+
+        for (int k = 0; k < kPop; ++k) {
+            if (isCancelled()) break;
+            const auto wf = tmpDir.getChildFile("cand_" + juce::String(k) + ".wav");
+            writeStereoWav(renderCandidate(cands[static_cast<size_t>(k)]), wf);
+            wavPaths.add(wf.getFullPathName());
+        }
+        if (isCancelled() || wavPaths.size() != kPop) break;
+
+        std::vector<float> sims, fxs, lts, crs;
+        if (!scoreWavPaths(wavPaths, sims, fxs, lts, crs))
+            break;
+
+        // Rank by proximal-regularized fitness so knobs stay natural across riffs
+        std::vector<std::pair<float, int>> ranked;
+        ranked.reserve(kPop);
+        for (int k = 0; k < kPop; ++k) {
+            float l2 = 0.0f;
+            for (size_t d = 0; d < dim; ++d) {
+                const float diff = cands[static_cast<size_t>(k)][d] - baseVec[d];
+                l2 += diff * diff;
+            }
+            const float proxPen = 0.08f * std::sqrt(l2 / static_cast<float>(std::max<size_t>(1, dim)));
+            const float fit = sims[static_cast<size_t>(k)] - proxPen;
+            ranked.emplace_back(fit, k);
+            if (sims[static_cast<size_t>(k)] > bestSim) {
+                bestSim = sims[static_cast<size_t>(k)];
+                bestVec = cands[static_cast<size_t>(k)];
+                bestFx = fxs[static_cast<size_t>(k)];
+                bestLt = lts[static_cast<size_t>(k)];
+                bestCr = crs[static_cast<size_t>(k)];
+            }
+        }
+        std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+
+        // Elite-2 weighted mean update
+        const int e0 = ranked[0].second;
+        const int e1 = ranked[1].second;
+        for (size_t d = 0; d < dim; ++d)
+            mean[d] = juce::jlimit(0.0f, 1.0f, 0.65f * cands[static_cast<size_t>(e0)][d] + 0.35f * cands[static_cast<size_t>(e1)][d]);
+        sigma *= 0.72f;
+
+        if (bestSim >= targetThreshold)
+            break;
+    }
+
+    tmpDir.deleteRecursively();
+
+    // 7. Build changedParams & updated DSL if improved
+    if (bestSim > refOfflineSim + 0.002f) {
+        auto updatedBlocks = blocksSnap;
+        juce::Array<juce::var> changedArr;
+        for (size_t ti = 0; ti < dim; ++ti) {
+            const auto& tp = tunables[ti];
+            const float newRaw = bestVec[ti];
+            if (std::abs(newRaw - tp.baseRaw) > 0.005f) {
+                const float newVal = tp.minVal + newRaw * (tp.maxVal - tp.minVal);
+                auto& pRef = updatedBlocks[static_cast<size_t>(tp.blockIdx)].params[static_cast<size_t>(tp.paramIdx)];
+                pRef.rawValue = newRaw;
+                pRef.value = newVal;
+                pRef.tuned = true;
+
+                auto* po = new juce::DynamicObject();
+                po->setProperty("block_index", tp.blockIdx);
+                po->setProperty("plugin", tp.pluginName);
+                po->setProperty("symbol", tp.symbol);
+                po->setProperty("value", std::round(newVal * 1000.0f) / 1000.0f);
+                po->setProperty("raw_value", std::round(newRaw * 10000.0f) / 10000.0f);
+                changedArr.add(juce::var(po));
+            }
+        }
+        const float deltaSim = bestSim - refOfflineSim;
+        out.newSim = juce::jlimit(0.0f, 1.0f, hasLiveWet ? std::max(curSim, curSim + deltaSim) : bestSim);
+        out.fxCos = bestFx;
+        out.ltasMaeDb = bestLt;
+        out.crestErrDb = bestCr;
+        out.changedParams = changedArr;
+        juce::StringArray dslLines;
+        for (const auto& ab : updatedBlocks)
+            dslLines.add(formatBlockDslCall(ab));
+        out.newDsl = dslLines.joinIntoString("\n");
+    }
+    out.reachedThreshold = (out.newSim >= targetThreshold);
+    return out;
+}
+
+void PedaLMProcessor::playEarPreviewWavBase64(const juce::String& wavB64) {
+    stopEarPreview();
+    if (wavB64.isEmpty())
+        return;
+
+    juce::MemoryOutputStream decoded;
+    if (!juce::Base64::convertFromBase64(decoded, wavB64) || decoded.getDataSize() < 44)
+        return;
+
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    auto* memIn = new juce::MemoryInputStream(decoded.getData(), decoded.getDataSize(), true);
+    std::unique_ptr<juce::AudioFormatReader> reader(fm.createReaderFor(std::unique_ptr<juce::InputStream>(memIn)));
+    if (reader == nullptr || reader->lengthInSamples <= 0)
+        return;
+
+    const int srcLen = static_cast<int>(std::min<juce::int64>(reader->lengthInSamples, 48000 * 10));
+    juce::AudioBuffer<float> tmp(static_cast<int>(std::max<unsigned int>(2u, reader->numChannels)), srcLen);
+    tmp.clear();
+    reader->read(&tmp, 0, srcLen, 0, true, reader->numChannels > 1);
+    if (reader->numChannels == 1)
+        tmp.copyFrom(1, 0, tmp, 0, 0, srcLen);
+
+    // Resample linearly if host sample rate differs from preview WAV SR (48kHz)
+    const double hostSr = currentSampleRate > 0.0 ? currentSampleRate : 48000.0;
+    juce::AudioBuffer<float> finalBuf;
+    if (std::abs(reader->sampleRate - hostSr) > 10.0 && reader->sampleRate > 0.0) {
+        const double ratio = reader->sampleRate / hostSr;
+        const int dstLen = std::max(1, static_cast<int>(std::floor(static_cast<double>(srcLen) / ratio)));
+        finalBuf.setSize(2, dstLen);
+        for (int ch = 0; ch < 2; ++ch) {
+            const float* src = tmp.getReadPointer(ch);
+            float* dst = finalBuf.getWritePointer(ch);
+            for (int i = 0; i < dstLen; ++i) {
+                const double pos = i * ratio;
+                const int i0 = std::min(srcLen - 1, static_cast<int>(pos));
+                const int i1 = std::min(srcLen - 1, i0 + 1);
+                const float frac = static_cast<float>(pos - i0);
+                dst[i] = src[i0] * (1.0f - frac) + src[i1] * frac;
+            }
+        }
+    } else {
+        finalBuf.setSize(2, srcLen);
+        finalBuf.copyFrom(0, 0, tmp, 0, 0, srcLen);
+        finalBuf.copyFrom(1, 0, tmp, 1, 0, srcLen);
+    }
+
+    {
+        std::lock_guard<std::mutex> lk(earPreviewMutex);
+        earPreviewBuf = std::move(finalBuf);
+        earPreviewReadPos.store(0, std::memory_order_relaxed);
+    }
+    earPreviewPlaying.store(true, std::memory_order_release);
+}
+
+void PedaLMProcessor::stopEarPreview() {
+    earPreviewPlaying.store(false, std::memory_order_release);
+    earPreviewReadPos.store(0, std::memory_order_relaxed);
+}
+
 std::vector<ActiveBlockInfo> PedaLMProcessor::getActiveBlocksSnapshot() const {
     std::lock_guard<std::mutex> lk(stateMutex);
     return activeBlocks;
@@ -2032,7 +2738,8 @@ juce::String PedaLMProcessor::debugDumpGraph() const {
     juce::String s;
     s << "Graph nodes=" << mainGraph.getNumNodes() << " conns=" << mainGraph.getConnections().size() << "\n";
     for (auto* node : mainGraph.getNodes()) {
-        auto* p = node->getProcessor();
+        juce::AudioProcessor* p = unwrapNodeProcessor(node->getProcessor());
+        if (p == nullptr) p = node->getProcessor();
         s << "  Node " << (int)node->nodeID.uid << " [" << p->getName() << "] in="
           << p->getTotalNumInputChannels() << " out=" << p->getTotalNumOutputChannels()
           << " bypassed=" << (node->isBypassed() ? 1 : 0)

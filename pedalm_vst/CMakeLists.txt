@@ -37,6 +37,8 @@ add_library(PedaLMEngine SHARED
     engine/GearRegistry.cpp
     engine/LlamaBridge.h
     engine/LlamaBridge.cpp
+    engine/EarBridge.h
+    engine/EarBridge.cpp
     engine/EngineMain.cpp
 )
 
@@ -93,6 +95,41 @@ target_link_libraries(PedaLMProbeWorker PRIVATE
     juce::juce_recommended_config_flags
 )
 
+# 2b) Native C++20 Zero-Python Multimodal Ear Inference Worker (`PedaLMEarWorker.exe`)
+juce_add_console_app(PedaLMEarWorker
+    PRODUCT_NAME "PedaLMEarWorker"
+)
+
+target_sources(PedaLMEarWorker PRIVATE
+    engine/EarAudioDsp.h
+    engine/SpDsl.h
+    engine/SpDsl.cpp
+    engine/EarWorkerMain.cpp
+)
+
+target_include_directories(PedaLMEarWorker PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/llama_include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/onnxruntime_dml/build/native/include"
+)
+
+target_compile_definitions(PedaLMEarWorker PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_STANDALONE_APPLICATION=1
+    JUCE_DISPLAY_SPLASH_SCREEN=0
+    JUCE_REPORT_APP_USAGE=0
+    JUCE_USE_MP3AUDIOFORMAT=1
+    JUCE_USE_WINDOWS_MEDIA_FORMAT=1
+    JUCE_USE_FLAC=1
+    JUCE_USE_OGGVORBIS=1
+)
+
+target_link_libraries(PedaLMEarWorker PRIVATE
+    juce::juce_audio_formats
+    juce::juce_core
+    juce::juce_recommended_config_flags
+)
+
 # 3) Main VST3 + Standalone Plugin (`RigBot.vst3` & `RigBot.exe`)
 juce_add_plugin(PedaLMRack
     COMPANY_NAME "RigBot"
@@ -124,6 +161,8 @@ target_sources(PedaLMRack PRIVATE
     src/PluginProcessor.cpp
     src/GearPoolWindow.h
     src/GearPoolWindow.cpp
+    src/EarMatchModal.h
+    src/EarMatchModal.cpp
     src/PluginEditor.h
     src/PluginEditor.cpp
 )
@@ -188,6 +227,8 @@ target_sources(PedaLMSelfTest PRIVATE
     src/PluginProcessor.cpp
     src/GearPoolWindow.h
     src/GearPoolWindow.cpp
+    src/EarMatchModal.h
+    src/EarMatchModal.cpp
     src/PluginEditor.h
     src/PluginEditor.cpp
     src/SelfTestMain.cpp

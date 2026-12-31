@@ -9,7 +9,7 @@
   {
     "category": "Clean",
     "name": "Vox AC30 British Chime",
-    "dsl": "AidaVoxAC30(PREGAIN=1.5, BASS=0.5, MID=1.0, TREBLE=2.0, PRESENCE=1.5, MASTER=0.0)\nTapChorusFlanger(Depth=24)\nDragonflyPlate(dry_level=86, early_level=12, decay=0.95)",
+    "dsl": "AidaVoxAC30(PREGAIN=1.5, BASS=0.5, MID=1.0, TREBLE=2.0, PRESENCE=1.5, MASTER=0.0)\nGxChorus(depth=0.30, freq=0.9, level=0.42)\nDragonflyPlate(dry_level=86, early_level=12, decay=0.95)",
     "astra_score": 8.9,
     "factory": true
   },
@@ -36,8 +36,8 @@
   },
   {
     "category": "Funk",
-    "name": "Mu-Tron Auto-Wah Funk",
-    "dsl": "ZamComp(att=8, rel=40, rat=2.5, thr=-16, mak=2.5)\nGxQuack()\nAidaFenderDeluxe(PREGAIN=0.0, BASS=0.5, MID=1.0, TREBLE=1.5, MASTER=5.0)\nGxCabBassman(CLevel=1.1, CBass=0.0, CTreble=1.0)",
+    "name": "CryBaby Funk Wah",
+    "dsl": "ZamComp(att=8, rel=40, rat=2.5, thr=-16, mak=2.5)\nGxSwitchlessWah(fslider1_=0.58)\nAidaFenderDeluxe(PREGAIN=0.0, BASS=0.5, MID=1.0, TREBLE=1.5, MASTER=5.0)\nGxCabBassman(CLevel=1.1, CBass=0.0, CTreble=1.0)",
     "astra_score": 8.7,
     "factory": true
   },
@@ -86,7 +86,7 @@
   {
     "category": "Rock",
     "name": "Marshall 1959 Plexi Rock",
-    "dsl": "GxPlexi(BASS=0.48, MID=0.64, TREBLE=0.58, PRESENSE=0.35, VOLUME=0.68, MASTER=0.52)\nGxCabMarshall(CLevel=1.1, CBass=0.5, CTreble=0.5)\nDragonflyRoom(dry_level=86, early_level=10, late_level=14, size=10.5)",
+    "dsl": "AidaMarshallJMP(PREGAIN=2.5, BASS=0.5, MID=1.5, TREBLE=1.0, PRESENCE=1.0, MASTER=0.0)\nGxCabMarshall(CLevel=1.1, CBass=0.5, CTreble=0.5)\nDragonflyRoom(dry_level=86, early_level=10, late_level=14, size=10.5)",
     "astra_score": 9.0,
     "factory": true
   },
@@ -114,21 +114,21 @@
   {
     "category": "Rock",
     "name": "Indie Jangle AC30",
-    "dsl": "SchrammelOJD(drive=0.32, tone=0.58, volume=0.55)\nAidaVoxAC30(PREGAIN=2.0, BASS=0.0, MID=1.0, TREBLE=1.5, PRESENCE=1.0, MASTER=0.0)\nTapChorusFlanger(Depth=22)\nDragonflyPlate(dry_level=86, early_level=10, decay=0.95)",
+    "dsl": "SchrammelOJD(drive=0.32, tone=0.58, volume=0.55)\nAidaVoxAC30(PREGAIN=2.0, BASS=0.0, MID=1.0, TREBLE=1.5, PRESENCE=1.0, MASTER=0.0)\nGxChorus(depth=0.26, freq=0.8, level=0.38)\nDragonflyPlate(dry_level=86, early_level=10, decay=0.95)",
     "astra_score": 8.7,
     "factory": true
   },
   {
     "category": "Metal",
     "name": "Mesa Dual Rectifier Metal",
-    "dsl": "abGate(threshold=-46, attack=35)\nCollisionDrive(BRIGHT=0.55, GATE=-68, ATTACK=1, DRIVE=0.22, LEVEL=0.0)\nAidaMesaDualRec(PREGAIN=1.0, BASS=1.0, MID=-1.5, TREBLE=1.5, PRESENCE=2.0, DEPTH=1.0, MASTER=0.0)\nGxCabMesa(CLevel=1.1, CBass=0.5, CTreble=1.0)",
+    "dsl": "abGate(threshold=-46, attack=35)\ndm-TubeScreamer(drive=0.18, tone=0.62, level=0.72)\nAidaMesaDualRec(PREGAIN=1.0, BASS=1.0, MID=-1.5, TREBLE=1.5, PRESENCE=2.0, DEPTH=1.0, MASTER=0.0)\nGxCabMesa(CLevel=1.1, CBass=0.5, CTreble=1.0)",
     "astra_score": 9.2,
     "factory": true
   },
   {
     "category": "Metal",
     "name": "Peavey 6505+ / 5150 Metal",
-    "dsl": "abGate(threshold=-46, attack=35)\nCollisionDrive(BRIGHT=0.55, GATE=-68, ATTACK=1, DRIVE=0.20, LEVEL=0.0)\nAidaEVH5150(PREGAIN=1.0, BASS=1.0, MID=-1.0, TREBLE=1.5, PRESENCE=1.5, DEPTH=1.0, MASTER=0.0)\nGxCabMesa(CLevel=1.1, CBass=0.5, CTreble=0.5)",
+    "dsl": "abGate(threshold=-46, attack=35)\ndm-TubeScreamer(drive=0.15, tone=0.64, level=0.74)\nAidaEVH5150(PREGAIN=1.0, BASS=1.0, MID=-1.0, TREBLE=1.5, PRESENCE=1.5, DEPTH=1.0, MASTER=0.0)\nGxCabMesa(CLevel=1.1, CBass=0.5, CTreble=0.5)",
     "astra_score": 9.1,
     "factory": true
   },
@@ -142,7 +142,7 @@
   {
     "category": "Metal",
     "name": "Modern Djent Tight",
-    "dsl": "abGate(threshold=-46, attack=35)\nCollisionDrive(BRIGHT=0.62, GATE=-68, ATTACK=1, DRIVE=0.18, LEVEL=1.5)\nAidaMarshallJVM(PREGAIN=1.5, BASS=0.0, MID=0.5, TREBLE=1.5, PRESENCE=2.0, MASTER=0.0)\nGxCabHighGain(CLevel=1.1, CBass=0.0, CTreble=1.0)",
+    "dsl": "abGate(threshold=-46, attack=35)\ndm-TubeScreamer(drive=0.18, tone=0.66, level=0.75)\nAidaMarshallJVM(PREGAIN=1.5, BASS=0.0, MID=0.5, TREBLE=1.5, PRESENCE=2.0, MASTER=0.0)\nGxCabHighGain(CLevel=1.1, CBass=0.0, CTreble=1.0)",
     "astra_score": 9.0,
     "factory": true
   },
@@ -247,8 +247,36 @@
   {
     "category": "Bass",
     "name": "Octave Fuzz Synth Bass",
-    "dsl": "ZamComp(att=8, rel=42, rat=2.5, thr=-16, mak=2.5)\ndm-Octaver()\nOpenBigMuff()\nGxSVT(BASS=0.56, MIDDLE=0.46, TREBLE=0.50, VOLUME=0.32, CABSWITCH=0)\nGxCabBass15(CLevel=1.1, CBass=1.0, CTreble=0.0)",
+    "dsl": "ZamComp(att=8, rel=42, rat=2.5, thr=-16, mak=2.5)\nGxOC2(DIRECT=0.55, OCTAVE1=0.72, OCTAVE2=0.15)\nOpenBigMuff()\nGxSVT(BASS=0.56, MIDDLE=0.46, TREBLE=0.50, VOLUME=0.32, CABSWITCH=0)\nGxCabBass15(CLevel=1.1, CBass=1.0, CTreble=0.0)",
     "astra_score": 8.8,
+    "factory": true
+  },
+  {
+    "category": "Clean",
+    "name": "63 Surf Spring Reverb",
+    "dsl": "AidaFenderTwin(PREGAIN=0.0, BASS=0.5, MID=0.0, TREBLE=2.0, PRESENCE=1.5, MASTER=6.0)\nGxCabTwin(CLevel=1.1, CBass=0.0, CTreble=1.2)\nSpringReverb(wetlevel=-8.5, drylevel=0.0, hpf=120)",
+    "astra_score": 9.1,
+    "factory": true
+  },
+  {
+    "category": "Blues",
+    "name": "Hendrix Uni-Vibe Blues",
+    "dsl": "GxAxisFace()\nGxVibe(TEMPO=3.2, DEPTH=0.55, WETDRY=0.80)\nAidaMarshallJMP(PREGAIN=1.8, BASS=0.5, MID=1.2, TREBLE=0.8, MASTER=0.0)\nGxCabMarshall(CLevel=1.1, CBass=0.5, CTreble=0.5)\nSpringReverb(wetlevel=-14.0, drylevel=0.0, hpf=140)",
+    "astra_score": 9.0,
+    "factory": true
+  },
+  {
+    "category": "Blues",
+    "name": "SRV Leslie Rotary Blues",
+    "dsl": "dm-TubeScreamer(drive=0.38, tone=0.58, level=0.65)\nAidaFenderDeluxe(PREGAIN=2.0, BASS=0.5, MID=1.5, TREBLE=1.0, MASTER=5.0)\nGxCabBassman(CLevel=1.1, CBass=0.5, CTreble=0.5)\nSetBfreeWhirl(rt_speed=2, hornlvl=0.0, drumlvl=0.0, drumwidth=1.1)\nSpringReverb(wetlevel=-15.0, drylevel=0.0, hpf=140)",
+    "astra_score": 9.0,
+    "factory": true
+  },
+  {
+    "category": "Rock",
+    "name": "Friedman Hot-Rodded Plexi",
+    "dsl": "AidaFriedmanSmallBox(PARAM1=0.68, PREGAIN=0.5, BASS=0.5, MID=1.5, TREBLE=1.0, PRESENCE=1.5, MASTER=0.0)\nGxCabMarshall(CLevel=1.1, CBass=0.5, CTreble=0.5)\nBollieDelay(mix=18, feedback=28)\nDragonflyRoom(dry_level=86, early_level=10, late_level=14, size=11.0)",
+    "astra_score": 9.2,
     "factory": true
   }
 ]

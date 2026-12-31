@@ -87,7 +87,7 @@ public:
     const std::vector<std::pair<int, int>>& getGraphEdges() const { return graphEdges; }
 
     // 3D Floating Bot Multi-Turn Chat & Tiny Codex Version Dots API
-    void beginAiTurn(const juce::String& userPrompt, bool resetHistory = false);
+    void beginAiTurn(const juce::String& userPrompt, bool resetHistory = false, const juce::String& statusLabel = {});
     void appendThinkDelta(const juce::String& delta);
     void finalizeAiTurn(const juce::String& fullThink,
                         const juce::String& dsl,
@@ -232,6 +232,7 @@ private:
 
     // Resizable 3D Floating Bot Coding-Agent Drawer
     bool aiThinking = false;
+    juce::String aiStatusLabel;
     bool thoughtExpanded = false;
     float thoughtSlide = 0.0f;
     float botPulsePhase = 0.0f;

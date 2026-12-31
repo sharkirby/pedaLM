@@ -334,6 +334,8 @@ std::string renderCardV12(const juce::var& profile, bool includeL0, int maxK) {
             else if (hasRat) note = "(需rat>1)";
             else if (hasThr) note = "(需低thr)";
         }
+        const std::string dh = trimUtf8(k->getProperty("display_hint").toString().toStdString());
+        if (!dh.empty()) note += "(" + dh + ")";
         kparts.push_back(sym + "=" + fmtClean(static_cast<double>(k->getProperty("default"))) + "[" + rng + "]" + ax + d + note);
     }
 
@@ -636,8 +638,9 @@ void GearRegistry::loadStaticAssets() {
         }
     }
 
-    // Prefer latest Psycho-Card v3.2 built-in LV2 cards, fallback to v3 / v25
-    auto cardsLv2 = assetsDir.getChildFile("cards/v3_2/profiles_psycho.jsonl");
+    // Prefer latest Psycho-Card v3.3 built-in LV2+AIDA-X cards (with verified HW prototypes & display_hint), fallback to v3_2 / v3 / v25
+    auto cardsLv2 = assetsDir.getChildFile("cards/v3_3/profiles_psycho.jsonl");
+    if (!cardsLv2.existsAsFile()) cardsLv2 = assetsDir.getChildFile("cards/v3_2/profiles_psycho.jsonl");
     if (!cardsLv2.existsAsFile()) cardsLv2 = assetsDir.getChildFile("cards/v3/profiles_psycho.jsonl");
     if (!cardsLv2.existsAsFile()) cardsLv2 = assetsDir.getChildFile("cards/v25/profiles_psycho.jsonl");
     if (cardsLv2.existsAsFile()) {
@@ -939,14 +942,19 @@ void GearRegistry::detectDefaultLocalBundles() {
             const fs::path bdir = it->path().parent_path();
             juce::File mf(juce::String::fromUTF8(it->path().u8string().c_str()));
             std::string ttlBlob = mf.loadFileAsString().toStdString();
+            std::string modguiBlob;
             for (const auto& xf : fs::directory_iterator(bdir, fs::directory_options::skip_permission_denied, ec)) {
                 if (!xf.is_regular_file(ec)) continue;
                 const std::string xfn = toLowerAscii(xf.path().filename().u8string());
                 if (xfn != "manifest.ttl" && xfn.size() > 4 && xfn.substr(xfn.size() - 4) == ".ttl") {
                     juce::File tf(juce::String::fromUTF8(xf.path().u8string().c_str()));
-                    ttlBlob += "\n" + tf.loadFileAsString().toStdString();
+                    const std::string content = tf.loadFileAsString().toStdString();
+                    ttlBlob += "\n" + content;
+                    if (xfn.find("modgui") != std::string::npos)
+                        modguiBlob += "\n" + content;
                 }
             }
+            ec.clear();
             std::vector<std::string> uris;
             std::unordered_set<std::string> localSeen;
             for (auto m = std::sregex_iterator(ttlBlob.begin(), ttlBlob.end(), kUriRe); m != std::sregex_iterator(); ++m) {
@@ -994,16 +1002,33 @@ void GearRegistry::detectDefaultLocalBundles() {
                         }
                     }
                     if (foundImg.empty()) {
-                        const auto idx = ttlBlob.find("<" + u + ">");
-                        if (idx != std::string::npos) {
-                            const std::string seg = ttlBlob.substr(idx, 2400);
-                            std::smatch sm;
-                            if (std::regex_search(seg, sm, kSsRe) || std::regex_search(seg, sm, kThRe)) {
-                                const fs::path cand = fs::weakly_canonical(bdir / sm[1].str(), ec);
-                                if (!ec && fs::is_regular_file(cand, ec))
-                                    foundImg = cand.u8string();
+                        // Search modgui.ttl first, then ALL occurrences of `<uri>` in ttlBlob
+                        // (manifest.ttl appears first and lacks modgui:screenshot, which broke multi-plugin bundles!)
+                        const std::string needle = "<" + u + ">";
+                        auto tryBlob = [&](const std::string& blob) -> bool {
+                            size_t pos = 0;
+                            while ((pos = blob.find(needle, pos)) != std::string::npos) {
+                                // Stop at next top-level `<http` stanza or 2400 chars so we never bleed into a neighbor plugin!
+                                size_t endPos = std::min(blob.size(), pos + 2400);
+                                auto nextSubj = blob.find("\n<", pos + needle.size());
+                                if (nextSubj != std::string::npos && nextSubj < endPos)
+                                    endPos = nextSubj;
+                                const std::string seg = blob.substr(pos, endPos - pos);
+                                std::smatch sm;
+                                if (std::regex_search(seg, sm, kSsRe) || std::regex_search(seg, sm, kThRe)) {
+                                    std::error_code cec;
+                                    const fs::path cand = fs::weakly_canonical(bdir / sm[1].str(), cec);
+                                    if (!cec && fs::is_regular_file(cand, cec)) {
+                                        foundImg = cand.u8string();
+                                        return true;
+                                    }
+                                }
+                                pos += needle.size();
                             }
-                        }
+                            return false;
+                        };
+                        if (modguiBlob.empty() || !tryBlob(modguiBlob))
+                            tryBlob(ttlBlob);
                     }
                     if (foundImg.empty() && !pngs.empty()) {
                         if (pngs.size() == 1) {
@@ -1057,6 +1082,35 @@ juce::File GearRegistry::resolveLv2AssetFile(const std::string& canonicalName) c
         if (f3.existsAsFile()) return f3;
     }
 #endif
+    return {};
+}
+
+juce::File GearRegistry::resolveGearArtFile(const std::string& canonicalName) const {
+    if (canonicalName.empty())
+        return {};
+    const auto rel = juce::String("gear_art/") + juce::String::fromUTF8(canonicalName.c_str()) + ".png";
+    if (assetsDir.isDirectory()) {
+        auto f1 = assetsDir.getChildFile(rel);
+        if (f1.existsAsFile()) return f1;
+        auto f2 = assetsDir.getParentDirectory().getChildFile("local_assets").getChildFile(rel);
+        if (f2.existsAsFile()) return f2;
+    }
+#ifdef PEDALM_REPO_ROOT
+    {
+        auto f3 = juce::File(PEDALM_REPO_ROOT).getChildFile("local_assets").getChildFile(rel);
+        if (f3.existsAsFile()) return f3;
+    }
+#endif
+    return {};
+}
+
+std::string GearRegistry::resolveGearImagePath(const std::string& canonicalName, const std::string& lv2Uri, bool isAssetBacked) const {
+    if (const auto customArt = resolveGearArtFile(canonicalName); customArt.existsAsFile())
+        return customArt.getFullPathName().toStdString();
+    if (!isAssetBacked) {
+        if (auto itImg = lv2UriToImage.find(lv2Uri); itImg != lv2UriToImage.end())
+            return itImg->second;
+    }
     return {};
 }
 
@@ -1790,6 +1844,190 @@ std::pair<std::string, std::map<std::string, std::vector<std::string>>> GearRegi
     return { oss.str(), std::move(pluginParams) };
 }
 
+namespace {
+
+static bool isCodeLikeKnobLabel(const std::string& s) {
+    if (s.empty()) return true;
+    std::string low;
+    low.reserve(s.size());
+    for (char c : s) low.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    if (low.find("fslider") != std::string::npos || low.find("faslider") != std::string::npos) return true;
+    if (low == "param1" || low == "param2" || low == "p6v" || low == "wet_dry" || low == "wetdry" || low == "fb") return true;
+    if (low == "clevel" || low == "cbass" || low == "ctreble") return true;
+    if (low.size() >= 2 && low[0] == 'g' && std::isdigit(static_cast<unsigned char>(low[1]))) return true; // G1..G11
+    if (low.find('_') != std::string::npos) return true;
+    if (low == "att" || low == "rel" || low == "kn" || low == "rat" || low == "thr" || low == "mak" || low == "sidech") return true;
+    if (low == "hornlvl" || low == "drumlvl" || low == "drumwidth" || low == "hornrpmslow" || low == "hornrpmfast") return true;
+    if (low == "crossf" || low == "gaterange" || low == "wetlevel" || low == "drylevel" || low == "hpf") return true;
+    return false;
+}
+
+static std::string prettifyKnobLabel(const std::string& raw) {
+    std::string s = raw;
+    while (!s.empty() && s.back() == '_') s.pop_back();
+    if (s.empty()) return raw;
+    // Strip leading "lv2_" if any
+    if (s.size() > 4 && (s.rfind("lv2_", 0) == 0 || s.rfind("LV2_", 0) == 0))
+        s = s.substr(4);
+    std::string out;
+    out.reserve(s.size() + 4);
+    for (size_t i = 0; i < s.size(); ++i) {
+        const char c = s[i];
+        if (c == '_' || c == '-') {
+            if (!out.empty() && out.back() != ' ') out.push_back(' ');
+            continue;
+        }
+        if (i > 0 && std::isupper(static_cast<unsigned char>(c))
+            && std::islower(static_cast<unsigned char>(s[i - 1]))
+            && !out.empty() && out.back() != ' ') {
+            out.push_back(' ');
+        }
+        out.push_back(c);
+    }
+    // Title-case word starts when string is all-lower or all-upper (>4 chars)
+    bool hasLower = false, hasUpper = false;
+    for (char c : out) {
+        if (std::islower(static_cast<unsigned char>(c))) hasLower = true;
+        if (std::isupper(static_cast<unsigned char>(c))) hasUpper = true;
+    }
+    if (!hasLower || !hasUpper) {
+        bool wordStart = true;
+        for (char& c : out) {
+            if (std::isspace(static_cast<unsigned char>(c)) || c == '/') {
+                wordStart = true;
+            } else {
+                c = wordStart ? static_cast<char>(std::toupper(static_cast<unsigned char>(c)))
+                              : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                wordStart = false;
+            }
+        }
+    }
+    return out;
+}
+
+static std::string resolveHardwareKnobLabel(const std::string& canonical,
+                                            const std::string& sym,
+                                            const std::string& cardName,
+                                            const std::string& portName) {
+    using KMap = std::unordered_map<std::string, std::string>;
+    static const std::unordered_map<std::string, KMap> kHwKnobMap = {
+        // --- 23 Tunable AIDA-X Classic Amps (mapped honestly to each real hardware faceplate!) ---
+        { "AidaFenderTwin",       { {"pregain","Volume"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaFenderDeluxe",     { {"pregain","Drive"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaFenderPrinceton",  { {"pregain","Volume"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaFenderChamp",      { {"pregain","Volume"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaVoxAC30",          { {"pregain","Volume"}, {"bass","Bass"}, {"mid","Mid"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Top Cut"}, {"master","Master"} } },
+        { "AidaMatchlessDC30",    { {"pregain","Volume"}, {"bass","Bass"}, {"mid","Mid"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Cut"}, {"master","Master"} } },
+        { "AidaMarshallJMP",      { {"pregain","Loudness"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaMarshallJVM",      { {"pregain","Gain"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Resonance"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaMarshallJCM900",   { {"pregain","Pre-Amp"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaFriedmanSmallBox", { {"param1","Gain"}, {"pregain","Input"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaBognerEcstasy",    { {"param1","Gain"}, {"pregain","Input"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Excursion"}, {"presence","Presence"}, {"master","Volume"} } },
+        { "AidaMesaDualRec",      { {"pregain","Gain"}, {"bass","Bass"}, {"mid","Mid"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaMesaMarkIIC",      { {"pregain","Lead Drive"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaEVH5150",          { {"pregain","Pre-Gain"}, {"bass","Low"}, {"mid","Mid"}, {"treble","High"}, {"depth","Resonance"}, {"presence","Presence"}, {"master","Post-Gain"} } },
+        { "AidaSoldanoSLO",       { {"pregain","Overdrive"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaOrangeRockerverb", { {"pregain","Gain"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Volume"} } },
+        { "AidaDumbleODS",        { {"pregain","Ratio"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Deep"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaHiwattDR504",      { {"pregain","Volume"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaRevvG4",           { {"param1","Gain"}, {"pregain","Input"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Presence"}, {"master","Volume"} } },
+        { "AidaBlackstarHT40",    { {"pregain","Gain"}, {"bass","Bass"}, {"mid","Middle"}, {"treble","Treble"}, {"depth","ISF / Depth"}, {"presence","Presence"}, {"master","Master"} } },
+        { "AidaPolytoneJazz",     { {"pregain","Volume"}, {"bass","Bass"}, {"mid","Mid"}, {"treble","Treble"}, {"depth","Depth"}, {"presence","Brite"}, {"master","Master"} } },
+        { "AidaBassGK700",        { {"pregain","Volume"}, {"bass","Bass"}, {"mid","Lo-Mid"}, {"treble","Treble"}, {"depth","Contour"}, {"presence","Presence"}, {"master","Boost"} } },
+        { "AidaBassDarkglass",    { {"pregain","Drive"}, {"bass","Bass"}, {"mid","Mid"}, {"treble","Treble"}, {"depth","Growl"}, {"presence","Bite"}, {"master","Master"} } },
+
+        // --- Classic DSP Amps & Cabinets ---
+        { "GxJcm800Pre",     { {"p6v","Pre-Amp"}, {"bass","Bass"}, {"middle","Middle"}, {"treble","Treble"}, {"wet_dry","Presence"}, {"gain","Master"} } },
+        { "GxSVT",           { {"volume","Volume"}, {"bass","Bass"}, {"middle","Midrange"}, {"treble","Treble"}, {"lowswitch","Ultra Lo"}, {"midswitch","Mid Freq"}, {"highswitch","Ultra Hi"}, {"cabswitch","Cab Sim"} } },
+        { "GxCabMarshall",   { {"clevel","Level"}, {"cbass","Bass"}, {"ctreble","Treble"} } },
+        { "GxCabMesa",       { {"clevel","Level"}, {"cbass","Bass"}, {"ctreble","Treble"} } },
+        { "GxCabTwin",       { {"clevel","Level"}, {"cbass","Bass"}, {"ctreble","Treble"} } },
+        { "GxCabAC30",       { {"clevel","Level"}, {"cbass","Bass"}, {"ctreble","Treble"} } },
+        { "GxCabBassman",    { {"clevel","Level"}, {"cbass","Bass"}, {"ctreble","Treble"} } },
+        { "GxCabBass15",     { {"clevel","Level"}, {"cbass","Bass"}, {"ctreble","Treble"} } },
+        { "GxCabHighGain",   { {"clevel","Level"}, {"cbass","Bass"}, {"ctreble","Treble"} } },
+        { "GxUltraCab",      { {"gain","Drive"}, {"mids","Mids"}, {"punch","Punch"}, {"resonance","Resonance"}, {"size","Size"}, {"top","Top"} } },
+
+        // --- Curated Dynamics, Drives & Fuzzes ---
+        { "GxComp",          { {"threshold","Threshold"}, {"ratio","Ratio"}, {"attack","Attack"}, {"release","Release"}, {"knee","Knee"} } },
+        { "ZamComp",         { {"att","Attack"}, {"rel","Release"}, {"kn","Knee"}, {"rat","Ratio"}, {"thr","Threshold"}, {"mak","Makeup"}, {"slew","Slew"}, {"sidech","Sidechain"} } },
+        { "abGate",          { {"threshold","Threshold"}, {"attack","Attack"}, {"hold","Hold"}, {"decay","Decay"}, {"gaterange","Range"} } },
+        { "dm-DS1",          { {"tone","Tone"}, {"level","Level"}, {"dist","Dist"} } },
+        { "MetalTone",       { {"dist","Dist"}, {"level","Level"}, {"high","High"}, {"low","Low"}, {"middle","Middle"}, {"midfreq","Mid Freq"} } },
+        { "dm-SD1",          { {"drive","Drive"}, {"tone","Tone"}, {"level","Level"} } },
+        { "GxRangemaster",   { {"boost","Boost"}, {"wet_dry","Mix"} } },
+        { "GxDOP250",        { {"gain","Gain"}, {"level","Level"} } },
+        { "OpenBigMuff",     { {"sustain","Sustain"}, {"tone","Tone"}, {"level","Volume"} } },
+        { "SchrammelOJD",    { {"drive","Drive"}, {"tone","Tone"}, {"volume","Volume"}, {"hp_lp","HP / LP"} } },
+        { "dm-TubeScreamer", { {"drive","Drive"}, {"tone","Tone"}, {"level","Level"} } },
+        { "ChowCentaur",     { {"gain","Gain"}, {"treble","Treble"}, {"level","Output"}, {"mode","Mode"}, {"mono","Mono"} } },
+        { "GxMxrDist",       { {"drive","Distortion"}, {"volume","Output"} } },
+        { "GxMicroAmp",      { {"gain","Gain"} } },
+        { "dm-Rat",          { {"distortion","Distortion"}, {"filter","Filter"}, {"volume","Volume"} } },
+        { "GxAxisFace",      { {"attack","Fuzz"}, {"smooth","Smooth"}, {"volume","Volume"} } },
+        { "GxBooster",       { {"fslider0_","Treble"}, {"fslider1_","Bass"} } },
+
+        // --- Curated EQ, Wah, Modulation, Pitch, Delay & Reverb ---
+        { "GxGraphicEQ",     { {"g1","31Hz"}, {"g2","62Hz"}, {"g3","125Hz"}, {"g4","250Hz"}, {"g5","500Hz"}, {"g6","1kHz"}, {"g7","2kHz"}, {"g8","4kHz"}, {"g9","8kHz"}, {"g10","16kHz"}, {"g11","24kHz"} } },
+        { "GxSwitchlessWah", { {"fslider1_","Wah"}, {"faslider0_","Attack"}, {"faslider1_","Release"}, {"faslider3_","Min"}, {"faslider4_","Max"} } },
+        { "X42EqMono",       { {"gain","Gain"}, {"highpass","HPF On"}, {"hpfreq","HP Freq"}, {"hpq","HP Q"}, {"lowpass","LPF On"}, {"lpfreq","LP Freq"}, {"lpq","LP Q"},
+                               {"lssec","Low On"}, {"lsfreq","Low Freq"}, {"lsq","Low Q"}, {"lsgain","Low Gain"},
+                               {"sec1","B1 On"}, {"freq1","B1 Freq"}, {"q1","B1 Q"}, {"gain1","B1 Gain"},
+                               {"sec2","B2 On"}, {"freq2","B2 Freq"}, {"q2","B2 Q"}, {"gain2","B2 Gain"},
+                               {"sec3","B3 On"}, {"freq3","B3 Freq"}, {"q3","B3 Q"}, {"gain3","B3 Gain"},
+                               {"sec4","B4 On"}, {"freq4","B4 Freq"}, {"q4","B4 Q"}, {"gain4","B4 Gain"},
+                               {"hssec","Hi On"}, {"hsfreq","Hi Freq"}, {"hsq","Hi Q"}, {"hsgain","Hi Gain"} } },
+        { "dm-Vibrato",      { {"freq","Rate"}, {"depth","Depth"}, {"shape","Shape"}, {"chance","Chance"} } },
+        { "GxChorus",        { {"freq","Rate"}, {"depth","Depth"}, {"delay","Delay"}, {"level","Level"} } },
+        { "GxOC2",           { {"direct","Direct"}, {"octave1","Oct 1"}, {"octave2","Oct 2"} } },
+        { "GxFlanger",       { {"freq","Rate"}, {"depth","Depth"}, {"width","Width"}, {"feedback","Regen"}, {"dry_wet","Mix"}, {"mix","Phase"} } },
+        { "Drop",            { {"step","Semitone"}, {"gain","Gain"}, {"fidelity","Fidelity"} } },
+        { "SuperWhammy",     { {"step","Pedal"}, {"first","Start"}, {"last","End"}, {"clean","Dry Mix"}, {"gain","Gain"}, {"fidelity","Fidelity"} } },
+        { "SetBfreeWhirl",   { {"rt_speed","Speed"}, {"hornlvl","Horn"}, {"drumlvl","Drum"}, {"drumwidth","Width"}, {"hornrpmslow","Slow RPM"}, {"hornrpmfast","Fast RPM"} } },
+        { "GxVibe",          { {"tempo","Speed"}, {"depth","Intensity"}, {"width","Width"}, {"fb","Feedback"}, {"wetdry","Mix"} } },
+        { "TapTremolo",      { {"frequency","Speed"}, {"depth","Intensity"}, {"gain","Level"} } },
+        { "CapsPhaserII",    { {"rate","Rate"}, {"depth","Depth"}, {"resonance","Feedback"}, {"lfo","LFO"}, {"spread","Spread"} } },
+        { "Modulay",         { {"time","Time"}, {"repeats","Repeats"}, {"mix","Mix"}, {"tone","Tone"}, {"rate","Rate"}, {"depth","Depth"}, {"morph","Morph"} } },
+        { "dm-SpaceEcho",    { {"input","Input"}, {"time_link","Link"}, {"time_left","Echo Rate"}, {"time_right","Time R"}, {"feedback","Intensity"}, {"hold","Hold"},
+                               {"wow_and_flutter","Wow/Flut"}, {"channel_mode","Mode"}, {"time_mode","Sync"}, {"highpass_freq","HPF"}, {"highpass_res","HPF Res"},
+                               {"lowpass_freq","LPF"}, {"lowpass_res","LPF Res"}, {"reverb","Reverb"}, {"decay","Decay"}, {"stereo","Stereo"}, {"duck","Duck"},
+                               {"output","Output"}, {"mix","Mix"}, {"limiter","Limiter"} } },
+        { "BollieDelay",     { {"tempo_host","Host BPM"}, {"tempo_user","BPM"}, {"tempo_mode","Sync"}, {"tap","Tap"}, {"mix","Blend"}, {"feedback","Feedback"},
+                               {"crossf","Crossfeed"}, {"low_on","Low On"}, {"low_f","Low Cut"}, {"low_q","Low Q"}, {"high_on","High On"}, {"high_f","High Cut"},
+                               {"high_q","High Q"}, {"div_l","Div L"}, {"div_r","Div R"} } },
+        { "SpringReverb",    { {"wetlevel","Mix"}, {"drylevel","Dry"}, {"hpf","Tone"}, {"trails","Trails"} } },
+        { "DragonflyHall",   { {"dry_level","Dry"}, {"early_level","Early"}, {"late_level","Late"}, {"size","Size"}, {"width","Width"}, {"delay","Predelay"},
+                               {"diffuse","Diffuse"}, {"low_cut","Low Cut"}, {"low_xo","Low Cross"}, {"low_mult","Low Mult"}, {"high_cut","High Cut"},
+                               {"high_xo","High Cross"}, {"high_mult","High Mult"}, {"spin","Spin"}, {"wander","Wander"}, {"decay","Decay"},
+                               {"early_send","Early Send"}, {"modulation","Mod"} } },
+        { "DragonflyPlate",  { {"dry_level","Dry"}, {"early_level","Wet"}, {"algorithm","Type"}, {"width","Width"}, {"predelay","Predelay"},
+                               {"decay","Decay"}, {"low_cut","Low Cut"}, {"high_cut","High Cut"}, {"early_damp","Dampen"} } },
+        { "DragonflyRoom",   { {"dry_level","Dry"}, {"early_level","Early"}, {"early_send","Early Send"}, {"late_level","Late"}, {"size","Size"},
+                               {"width","Width"}, {"predelay","Predelay"}, {"decay","Decay"}, {"diffuse","Diffuse"}, {"spin","Spin"}, {"wander","Wander"},
+                               {"in_high_cut","High Cut"}, {"early_damp","Early Damp"}, {"late_damp","Late Damp"}, {"low_boost","Low Boost"},
+                               {"boost_freq","Boost Freq"}, {"in_low_cut","Low Cut"} } },
+        { "GxMultiBandDist", { {"crossover_b1_b2","XOver 1-2"}, {"crossover_b2_b3","XOver 2-3"}, {"crossover_b3_b4","XOver 3-4"}, {"crossover_b4_b5","XOver 4-5"} } },
+    };
+
+    std::string symLow;
+    symLow.reserve(sym.size());
+    for (char c : sym) symLow.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+
+    if (auto itG = kHwKnobMap.find(canonical); itG != kHwKnobMap.end()) {
+        if (auto itK = itG->second.find(symLow); itK != itG->second.end())
+            return itK->second;
+    }
+    if (!cardName.empty() && !isCodeLikeKnobLabel(cardName))
+        return cardName;
+    if (!portName.empty() && !isCodeLikeKnobLabel(portName))
+        return portName;
+    if (!portName.empty())
+        return prettifyKnobLabel(portName);
+    return prettifyKnobLabel(sym);
+}
+
+} // namespace
+
 juce::var GearRegistry::compileFxNode(const std::string& nodeId,
                                       const std::string& pluginName,
                                       const std::map<std::string, double>& userParams,
@@ -1816,15 +2054,31 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
             for (const auto& hv : *hp)
                 hidePorts.insert(toLowerAscii(hv.toString().toStdString()));
         }
+        static const std::unordered_set<std::string> kInternalHostPorts = {
+            "bypass", "lv2_enabled", "lv2_freewheel", "enabled", "enable", "buffered"
+        };
         std::unordered_map<std::string, double> cardKnobDefaults;
+        std::unordered_map<std::string, std::string> cardKnobNames;
         if (auto* kaPre = po->getProperty("knobs").getArray()) {
             for (const auto& kv : *kaPre) {
                 if (auto* k = kv.getDynamicObject()) {
                     const std::string sym = k->getProperty("symbol").toString().toStdString();
-                    if (!sym.empty() && k->hasProperty("default"))
-                        cardKnobDefaults[sym] = static_cast<double>(k->getProperty("default"));
+                    if (!sym.empty()) {
+                        if (k->hasProperty("default"))
+                            cardKnobDefaults[sym] = static_cast<double>(k->getProperty("default"));
+                        const std::string kn = trimUtf8(k->getProperty("name").toString().toStdString());
+                        if (!kn.empty())
+                            cardKnobNames[sym] = kn;
+                    }
                 }
             }
+        }
+        std::string reqEnSymLow;
+        double reqEnVal = 1.0;
+        if (auto* reObj = po->getProperty("requires_enable").getDynamicObject()) {
+            reqEnSymLow = toLowerAscii(reObj->getProperty("symbol").toString().toStdString());
+            if (reObj->hasProperty("active_value"))
+                reqEnVal = static_cast<double>(reObj->getProperty("active_value"));
         }
         auto merged = fixedLv2;
         for (const auto& [k, v] : userParams) merged[k] = v;
@@ -1839,7 +2093,11 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
                     if (!pm || static_cast<int>(pm->getProperty("kind")) != 3) continue;
                     const std::string sym = pm->getProperty("symbol").toString().toStdString();
                     const std::string symLow = toLowerAscii(sym);
-                    if (sym.empty() || symLow == "bypass" || !seenSyms.insert(sym).second) continue;
+                    if (sym.empty() || !seenSyms.insert(sym).second) continue;
+                    const bool isInternalHost = kInternalHostPorts.count(symLow) > 0;
+                    const bool isReqEnable = (!reqEnSymLow.empty() && symLow == reqEnSymLow);
+                    if (isInternalHost && !isReqEnable && !fixedLv2.count(sym)) continue;
+
                     const double lo = pm->hasProperty("min") ? static_cast<double>(pm->getProperty("min")) : 0.0;
                     const double hi = pm->hasProperty("max") ? static_cast<double>(pm->getProperty("max")) : 1.0;
                     double df = pm->hasProperty("default") ? static_cast<double>(pm->getProperty("default")) : lo;
@@ -1847,13 +2105,18 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
                         df = std::clamp(cardKnobDefaults.at(sym), lo, hi);
                     const bool isLog = static_cast<bool>(pm->getProperty("is_log"));
                     const bool isTog = static_cast<bool>(pm->getProperty("is_toggled"));
-                    const double val = std::clamp(merged.count(sym) ? merged.at(sym) : df, lo, hi);
+                    const double targetV = isReqEnable ? reqEnVal : (merged.count(sym) ? merged.at(sym) : df);
+                    const double val = std::clamp(targetV, lo, hi);
                     const double rawVal = lv2PhysToNorm(val, lo, hi, isTog);
+                    const std::string portNm = trimUtf8(pm->getProperty("name").toString().toStdString());
+                    const std::string cardNm = cardKnobNames.count(sym) ? cardKnobNames.at(sym) : std::string{};
+                    const std::string dispLbl = resolveHardwareKnobLabel(resolved, sym, cardNm, portNm);
 
                     auto* cp = new juce::DynamicObject();
                     cp->setProperty("symbol", juce::String(sym));
                     cp->setProperty("vst_key", juce::String(toSnakeAscii(sym)));
-                    cp->setProperty("juce_name", pm->getProperty("name").toString().isNotEmpty() ? pm->getProperty("name") : juce::var(juce::String(sym)));
+                    cp->setProperty("juce_name", !portNm.empty() ? juce::String::fromUTF8(portNm.c_str()) : juce::String(sym));
+                    cp->setProperty("display_label", juce::String::fromUTF8(dispLbl.c_str()));
                     cp->setProperty("value", roundN(val, 4));
                     cp->setProperty("default", roundN(df, 4));
                     cp->setProperty("min", lo);
@@ -1862,8 +2125,8 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
                     cp->setProperty("is_toggled", isTog);
                     cp->setProperty("raw_value", roundN(rawVal, 6));
                     cp->setProperty("tuned", userParams.count(sym) > 0 || fixedLv2.count(sym) > 0);
-                    if (hidePorts.count(symLow)) {
-                        if (fixedLv2.count(sym))
+                    if (isInternalHost || hidePorts.count(symLow)) {
+                        if (fixedLv2.count(sym) || isReqEnable)
                             fixedCompiledParams.add(juce::var(cp));
                         else
                             delete cp;
@@ -1879,18 +2142,21 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
                 if (!k) continue;
                 const std::string sym = k->getProperty("symbol").toString().toStdString();
                 const std::string symLow = toLowerAscii(sym);
-                if (sym.empty() || symLow == "bypass" || hidePorts.count(symLow) || !seenSyms.insert(sym).second) continue;
+                if (sym.empty() || kInternalHostPorts.count(symLow) || hidePorts.count(symLow) || !seenSyms.insert(sym).second) continue;
                 const double lo = static_cast<double>(k->getProperty("min"));
                 const double hi = static_cast<double>(k->getProperty("max"));
                 const double df = static_cast<double>(k->getProperty("default"));
                 const bool isTog = k->getProperty("type").toString() == "toggle";
                 const double val = std::clamp(merged.count(sym) ? merged.at(sym) : df, lo, hi);
                 const double rawVal = lv2PhysToNorm(val, lo, hi, isTog);
+                const std::string cardNm = trimUtf8(k->getProperty("name").toString().toStdString());
+                const std::string dispLbl = resolveHardwareKnobLabel(resolved, sym, cardNm, {});
 
                 auto* cp = new juce::DynamicObject();
                 cp->setProperty("symbol", juce::String(sym));
                 cp->setProperty("vst_key", juce::String(toSnakeAscii(sym)));
-                cp->setProperty("juce_name", k->getProperty("name").toString().isNotEmpty() ? k->getProperty("name") : juce::var(juce::String(sym)));
+                cp->setProperty("juce_name", !cardNm.empty() ? juce::String::fromUTF8(cardNm.c_str()) : juce::String(sym));
+                cp->setProperty("display_label", juce::String::fromUTF8(dispLbl.c_str()));
                 cp->setProperty("value", roundN(val, 4));
                 cp->setProperty("default", roundN(df, 4));
                 cp->setProperty("min", lo);
@@ -1951,12 +2217,9 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
             const auto assetFile = resolveLv2AssetFile(resolved);
             node->setProperty("lv2_state_prop", juce::String::fromUTF8(spec.stateProp.c_str()));
             node->setProperty("lv2_asset_path", assetFile.getFullPathName().replaceCharacter('\\', '/'));
-            // Leave image_path empty so HardwareArt renders bespoke brand-colored 3D studio amp chassis!
-            node->setProperty("image_path", juce::String());
-        } else {
-            auto itImg = lv2UriToImage.find(uri);
-            node->setProperty("image_path", itImg != lv2UriToImage.end() ? juce::String::fromUTF8(itImg->second.c_str()) : juce::String());
         }
+        const auto resolvedImg = resolveGearImagePath(resolved, uri, isAssetBacked);
+        node->setProperty("image_path", juce::String::fromUTF8(resolvedImg.c_str()));
         node->setProperty("reset_all_off", false);
         node->setProperty("reset_params", juce::Array<juce::var>());
         node->setProperty("fixed_params", fixedCompiledParams);
@@ -1984,10 +2247,13 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
                 else if (auto* curve = pm->getProperty("curve").getArray(); curve && !curve->isEmpty()) rawVal = interpCurve(curve, val);
                 else rawVal = (hi > lo) ? std::clamp((val - lo) / (hi - lo), 0.0, 1.0) : 0.0;
 
+                const auto jnVar = pm->hasProperty("juce_name") ? pm->getProperty("juce_name") : juce::var(juce::String(sym));
+                const std::string dispLbl = prettifyKnobLabel(jnVar.toString().toStdString());
                 auto* cp = new juce::DynamicObject();
                 cp->setProperty("symbol", juce::String(sym));
                 cp->setProperty("vst_key", pm->hasProperty("vst_key") ? pm->getProperty("vst_key") : juce::var(juce::String(sym)));
-                cp->setProperty("juce_name", pm->hasProperty("juce_name") ? pm->getProperty("juce_name") : juce::var(juce::String(sym)));
+                cp->setProperty("juce_name", jnVar);
+                cp->setProperty("display_label", juce::String::fromUTF8(dispLbl.c_str()));
                 cp->setProperty("value", roundN(val, 4));
                 cp->setProperty("default", roundN(df, 4));
                 cp->setProperty("min", lo);
@@ -2026,10 +2292,13 @@ juce::var GearRegistry::compileFxNode(const std::string& nodeId,
             const double df = static_cast<double>(pm->getProperty("default"));
             const bool tuned = userParams.count(sym) > 0;
             const double val = std::clamp(tuned ? userParams.at(sym) : df, 0.0, 1.0);
+            const auto jnVar = pm->getProperty("juce_name");
+            const std::string dispLbl = jnVar.toString().isNotEmpty() ? jnVar.toString().toStdString() : prettifyKnobLabel(sym);
             auto* cp = new juce::DynamicObject();
             cp->setProperty("symbol", juce::String(sym));
             cp->setProperty("vst_key", juce::String(sym));
-            cp->setProperty("juce_name", pm->getProperty("juce_name"));
+            cp->setProperty("juce_name", jnVar);
+            cp->setProperty("display_label", juce::String::fromUTF8(dispLbl.c_str()));
             cp->setProperty("value", roundN(val, 4));
             cp->setProperty("default", roundN(df, 4));
             cp->setProperty("min", 0.0);
@@ -2430,8 +2699,7 @@ juce::var GearRegistry::getGearPoolJson() const {
             const bool isAsset = canonicalToLv2Asset.count(nm) > 0;
             if (isAsset && !resolveLv2AssetFile(nm).existsAsFile())
                 continue;
-            auto itImg = lv2UriToImage.find(itU->second);
-            const std::string img = (!isAsset && itImg != lv2UriToImage.end()) ? itImg->second : std::string();
+            const std::string img = resolveGearImagePath(nm, itU->second, isAsset);
             addItem(nm, lv2Profiles.at(nm), "lv2", "Built-in", false, img);
         }
     }
@@ -2612,11 +2880,18 @@ juce::var GearRegistry::inspectPlugin(const juce::var& req, int& httpStatusOut) 
 
         juce::Array<juce::var> knobs;
         if (auto* ka = po->getProperty("knobs").getArray()) {
-            for (int i = 0; i < std::min(8, ka->size()); ++i) {
+            for (int i = 0; i < std::min(12, ka->size()); ++i) {
                 if (auto* ko = (*ka)[i].getDynamicObject()) {
+                    const std::string kSym = ko->getProperty("symbol").toString().toStdString();
+                    const std::string kLow = toLowerAscii(kSym);
+                    if (kLow == "bypass" || kLow == "lv2_enabled" || kLow == "lv2_freewheel" || kLow == "enabled" || kLow == "enable" || kLow == "buffered")
+                        continue;
+                    const std::string kCardNm = trimUtf8(ko->getProperty("name").toString().toStdString());
+                    const std::string kLbl = resolveHardwareKnobLabel(nm, kSym, kCardNm, {});
                     auto* kk = new juce::DynamicObject();
                     kk->setProperty("symbol", ko->getProperty("symbol"));
-                    kk->setProperty("juce_name", ko->getProperty("name").toString().isNotEmpty() ? ko->getProperty("name") : ko->getProperty("symbol"));
+                    kk->setProperty("juce_name", juce::String::fromUTF8(kLbl.c_str()));
+                    kk->setProperty("display_label", juce::String::fromUTF8(kLbl.c_str()));
                     knobs.add(juce::var(kk));
                 }
             }

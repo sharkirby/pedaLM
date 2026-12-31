@@ -21,14 +21,15 @@ $ErrorActionPreference = "Stop"
 $RepoRoot   = (Resolve-Path "$PSScriptRoot\..\..").Path
 $BuildDir   = Join-Path $RepoRoot "pedalm_vst\build"
 $BuildVst3  = Join-Path $BuildDir "PedaLMRack_artefacts\Release\VST3\RigBot.vst3"
-$EngineDll  = Join-Path $BuildDir "Release\PedaLMEngine.dll"
-$ProbeExe   = Join-Path $BuildDir "PedaLMProbeWorker_artefacts\Release\PedaLMProbeWorker.exe"
+$EngineDll    = Join-Path $BuildDir "Release\PedaLMEngine.dll"
+$ProbeExe     = Join-Path $BuildDir "PedaLMProbeWorker_artefacts\Release\PedaLMProbeWorker.exe"
+$EarWorkerExe = Join-Path $BuildDir "PedaLMEarWorker_artefacts\Release\PedaLMEarWorker.exe"
 
 if (-not $DistVst3) {
     $DistVst3 = Join-Path $RepoRoot "pedalm_vst\dist\RigBot.vst3"
 }
 
-foreach ($reqFile in @($BuildVst3, $EngineDll, $ProbeExe)) {
+foreach ($reqFile in @($BuildVst3, $EngineDll, $ProbeExe, $EarWorkerExe)) {
     if (-not (Test-Path $reqFile)) {
         throw "Required Release build artifact not found: $reqFile (build Release first)"
     }
@@ -102,18 +103,25 @@ function Populate-SingleBundle([string]$DestBundle, [bool]$AllowLockedBinaryFall
     $DeskIni = Join-Path $BuildVst3 "desktop.ini"
     if (Test-Path $DeskIni) { Copy-Item -Path $DeskIni -Destination (Join-Path $DestBundle "desktop.ini") -Force }
 
-    # 2) Native C++20 Engine DLL + Crash-Isolated VST3 Prober EXE (ZERO PYTHON!)
-    Copy-Item -Path $EngineDll -Destination (Join-Path $DestResDir "PedaLMEngine.dll") -Force
-    Copy-Item -Path $ProbeExe  -Destination (Join-Path $DestResDir "PedaLMProbeWorker.exe") -Force
+    # 2) Native C++20 Engine DLL + Crash-Isolated Workers (VST3 Prober + Multimodal Ear, ZERO PYTHON!)
+    Copy-Item -Path $EngineDll    -Destination (Join-Path $DestResDir "PedaLMEngine.dll") -Force
+    Copy-Item -Path $ProbeExe     -Destination (Join-Path $DestResDir "PedaLMProbeWorker.exe") -Force
+    Copy-Item -Path $EarWorkerExe -Destination (Join-Path $DestResDir "PedaLMEarWorker.exe") -Force
 
-    # 3) Trimmed llama.cpp CUDA/CPU runtime (server + DLLs only; zero unused CLI EXEs, zero .py)
+    # 3) Trimmed llama.cpp CUDA/CPU runtime + DirectML ONNX Runtime (zero .py)
     Copy-TrimmedLlamaRuntime (Join-Path $RepoRoot "local_assets\llama_cpp") (Join-Path $ResAssets "llama_cpp")
+    $OrtSrc = Join-Path $RepoRoot "local_assets\onnxruntime"
+    if (Test-Path $OrtSrc) { Copy-CleanDir $OrtSrc (Join-Path $ResAssets "onnxruntime") }
+    $EarModelsSrc = Join-Path $RepoRoot "local_assets\ear_models"
+    if ($IncludeWeights -and (Test-Path $EarModelsSrc)) { Copy-CleanDir $EarModelsSrc (Join-Path $ResAssets "ear_models") }
 
     # 4) Static Acoustic Data Assets (Latest Psycho-Card v3.2 built-in LV2 cards ONLY — zero NDSP prior!)
     Copy-Item -Path (Join-Path $RepoRoot "lv2_env\canonical_aliases.json") -Destination $ResAssets -Force
     $CardsDst = Join-Path $ResAssets "cards"
     if (Test-Path $CardsDst) { Remove-Item -Path $CardsDst -Recurse -Force }
-    if (Test-Path (Join-Path $RepoRoot "local_assets\cards\v3_2")) {
+    if (Test-Path (Join-Path $RepoRoot "local_assets\cards\v3_3")) {
+        Copy-CleanDir (Join-Path $RepoRoot "local_assets\cards\v3_3") (Join-Path $CardsDst "v3_3")
+    } elseif (Test-Path (Join-Path $RepoRoot "local_assets\cards\v3_2")) {
         Copy-CleanDir (Join-Path $RepoRoot "local_assets\cards\v3_2") (Join-Path $CardsDst "v3_2")
     } else {
         Copy-CleanDir (Join-Path $RepoRoot "local_assets\cards\v3") (Join-Path $CardsDst "v3")
@@ -121,6 +129,10 @@ function Populate-SingleBundle([string]$DestBundle, [bool]$AllowLockedBinaryFall
     Copy-CleanDir (Join-Path $RepoRoot "local_assets\probe_bank_v3") (Join-Path $ResAssets "probe_bank_v3")
     $NeuralModelsSrc = Join-Path $RepoRoot "local_assets\neural_models"
     if (Test-Path $NeuralModelsSrc) { Copy-CleanDir $NeuralModelsSrc (Join-Path $ResAssets "neural_models") }
+    $GearArtSrc = Join-Path $RepoRoot "local_assets\gear_art"
+    if (Test-Path $GearArtSrc) { Copy-CleanDir $GearArtSrc (Join-Path $ResAssets "gear_art") }
+    $IrReverbsSrc = Join-Path $RepoRoot "local_assets\ir_reverbs"
+    if (Test-Path $IrReverbsSrc) { Copy-CleanDir $IrReverbsSrc (Join-Path $ResAssets "ir_reverbs") }
     $ModTexturesSrc = Join-Path $RepoRoot "pedalm_vst\assets\mod_textures"
     if (-not (Test-Path $ModTexturesSrc)) { $ModTexturesSrc = Join-Path $RepoRoot "local_assets\mod_textures" }
     if (Test-Path $ModTexturesSrc) { Copy-CleanDir $ModTexturesSrc (Join-Path $ResAssets "mod_textures") }
@@ -175,7 +187,10 @@ function Populate-SingleBundle([string]$DestBundle, [bool]$AllowLockedBinaryFall
     # 6) Latest Q8_0 GGUF model weights (zero-copy OS mmap)
     $GgufDst = Join-Path $ResAssets "gguf"
     if ($IncludeWeights) {
-        $GgufSrc = Join-Path $RepoRoot "local_assets\gguf\pedalm_psycho_v3_1_q8_0.gguf"
+        $GgufSrc = Join-Path $RepoRoot "local_assets\gguf\pedalm_psycho_v3_3_full140_q8_0.gguf"
+        if (-not (Test-Path $GgufSrc)) {
+            $GgufSrc = Join-Path $RepoRoot "local_assets\gguf\pedalm_psycho_v3_1_q8_0.gguf"
+        }
         if (-not (Test-Path $GgufSrc)) {
             $GgufSrc = Join-Path $RepoRoot "local_assets\gguf\pedalm_v14_2_q8_0.gguf"
         }

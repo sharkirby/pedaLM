@@ -46,6 +46,14 @@ public:
     /** Cleanly join boot thread and optionally terminate `llama-server.exe`. */
     void shutdown(bool killLlamaServer);
 
+    /** VRAM Load-Balancing: park Text LLM (100% OS VRAM release, KV-cache preserved on disk) while Ear runs. */
+    void parkForEar();
+
+    /** VRAM Load-Balancing: resume Text LLM after Ear releases VRAM (instant ~0.5s KV-cache restore). */
+    bool resumeFromEar(bool asyncRestore);
+
+    bool isParkedForEar() const { return parkedForEar.load(); }
+
     /** Hot-switch between `"gpu"` and `"cpu"`, persisting in settings.json. */
     juce::var switchDevice(const std::string& device);
 
@@ -144,6 +152,7 @@ private:
     std::atomic<bool> stopRequested{ false };
     std::atomic<bool> ready{ false };
     std::atomic<bool> loading{ false };
+    std::atomic<bool> parkedForEar{ false };
 
     std::string loadError;
     double loadSec = 0.0;

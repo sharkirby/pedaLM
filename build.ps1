@@ -144,7 +144,7 @@ if (-not (Test-Path (Join-Path $BuildDir "CMakeCache.txt"))) {
     if ($LASTEXITCODE -ne 0) { throw "CMake reconfigure failed ($LASTEXITCODE)" }
 }
 
-$Targets = @("PedaLMEngine", "PedaLMProbeWorker", "PedaLMRack_VST3", "PedaLMRack_Standalone", "PedaLMSelfTest")
+$Targets = @("PedaLMEngine", "PedaLMProbeWorker", "PedaLMEarWorker", "PedaLMRack_VST3", "PedaLMRack_Standalone", "PedaLMSelfTest")
 & $CMake --build $BuildDir --config $Config --target @Targets --parallel $Jobs
 if ($LASTEXITCODE -ne 0) { throw "CMake build failed ($LASTEXITCODE)" }
 
@@ -258,6 +258,7 @@ if (-not $SkipInstaller) {
 $CheckFiles = @(
     @{ Name = "RigBot.vst3/Contents/x86_64-win/RigBot.vst3"; Path = (Join-Path $RelVst3 "Contents\x86_64-win\RigBot.vst3") },
     @{ Name = "RigBot.vst3/Contents/Resources/PedaLMEngine.dll"; Path = (Join-Path $RelVst3 "Contents\Resources\PedaLMEngine.dll") },
+    @{ Name = "RigBot.vst3/Contents/Resources/PedaLMEarWorker.exe"; Path = (Join-Path $RelVst3 "Contents\Resources\PedaLMEarWorker.exe") },
     @{ Name = "RigBot_Standalone/RigBot.exe"; Path = (Join-Path $RelStandalone "RigBot.exe") }
 )
 if ($InstallerBuilt) {

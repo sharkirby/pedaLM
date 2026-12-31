@@ -425,6 +425,23 @@ void drawIcon(juce::Graphics& g, IconKind kind, juce::Rectangle<float> b, juce::
             }
             break;
         }
+        case IconKind::Ear: {
+            // Minimalist acoustic Ear contour + inner helix curl (matches RigBot studio stroke weight)
+            juce::Path outer;
+            outer.startNewSubPath(cx - r * 0.42f, cy - r * 0.08f);
+            outer.cubicTo(cx - r * 0.48f, cy - r * 0.72f, cx + r * 0.12f, cy - r * 0.92f, cx + r * 0.52f, cy - r * 0.54f);
+            outer.cubicTo(cx + r * 0.82f, cy - r * 0.22f, cx + r * 0.68f, cy + r * 0.22f, cx + r * 0.30f, cy + r * 0.46f);
+            outer.cubicTo(cx + r * 0.06f, cy + r * 0.62f, cx - r * 0.02f, cy + r * 0.88f, cx - r * 0.30f, cy + r * 0.82f);
+            outer.cubicTo(cx - r * 0.50f, cy + r * 0.78f, cx - r * 0.54f, cy + r * 0.54f, cx - r * 0.42f, cy + r * 0.38f);
+            g.strokePath(outer, stroke);
+
+            juce::Path inner;
+            inner.startNewSubPath(cx - r * 0.14f, cy - r * 0.14f);
+            inner.cubicTo(cx - r * 0.14f, cy - r * 0.48f, cx + r * 0.28f, cy - r * 0.46f, cx + r * 0.30f, cy - r * 0.12f);
+            inner.cubicTo(cx + r * 0.30f, cy + r * 0.12f, cx + r * 0.02f, cy + r * 0.14f, cx - r * 0.04f, cy + r * 0.36f);
+            g.strokePath(inner, juce::PathStrokeType(strokeW * 0.88f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            break;
+        }
     }
 }
 

@@ -17,6 +17,7 @@ struct ActiveKnobState {
     juce::String symbol;
     juce::String vstKey;
     juce::String juceName;
+    juce::String displayLabel;
     float value = 0.0f;
     float defaultVal = 0.0f;
     float minVal = 0.0f;
@@ -24,6 +25,12 @@ struct ActiveKnobState {
     float rawValue = 0.0f;
     bool isToggled = false;
     bool tuned = false;
+
+    juce::String getDisplayLabel() const {
+        if (displayLabel.isNotEmpty()) return displayLabel;
+        if (juceName.isNotEmpty()) return juceName;
+        return symbol;
+    }
 };
 
 struct ActiveBlockInfo {
@@ -212,6 +219,38 @@ public:
     float getInputPeak() const;
     float getOutputPeak() const;
 
+    // --- Ear Tone Match: Lock-Free Live Dry+Wet Capture, Preview Playback & Native Offline LV2 Refinement ---
+    struct NativeEarRefineResult {
+        bool ok = false;
+        bool reachedThreshold = false;
+        float currentSim = 0.0f;
+        float newSim = 0.0f;
+        float fxCos = 0.0f;
+        float ltasMaeDb = 0.0f;
+        float crestErrDb = 0.0f;
+        juce::String newDsl;
+        juce::var changedParams;
+        juce::String error;
+    };
+
+    void startEarLiveCapture(double targetSeconds = 3.2);
+    void stopEarLiveCapture();
+    bool isEarCaptureActive() const { return earCaptureActive.load(std::memory_order_acquire); }
+    bool isEarCaptureReady() const { return earCaptureReady.load(std::memory_order_acquire); }
+    bool isEarCaptureTriggered() const { return earCaptureTriggered.load(std::memory_order_acquire); }
+    float getEarCaptureProgress() const;
+    float getEarLiveInputLevel() const { return earLiveInputLevel.load(std::memory_order_relaxed); }
+    bool exportEarCaptureBuffers(juce::AudioBuffer<float>& dryOut, juce::AudioBuffer<float>& wetOut, double& srOut) const;
+    bool exportEarCaptureWavBase64(juce::String& dryB64Out, juce::String& wetB64Out, double& srOut) const;
+    NativeEarRefineResult runNativeEarRefineStep(const juce::String& sessionId,
+                                                 const juce::String& instrument,
+                                                 float targetThreshold,
+                                                 bool useBuiltinProbe,
+                                                 std::shared_ptr<std::atomic<bool>> cancelFlag = nullptr);
+    void playEarPreviewWavBase64(const juce::String& wavB64);
+    void stopEarPreview();
+    bool isEarPreviewPlaying() const { return earPreviewPlaying.load(std::memory_order_acquire); }
+
     // --- State inspection for UI ---
     std::vector<ActiveBlockInfo> getActiveBlocksSnapshot() const;
     juce::String getCurrentDsl() const;
@@ -302,6 +341,22 @@ private:
 
     juce::OwnedArray<juce::DocumentWindow> openWindows;
     std::vector<std::unique_ptr<PooledInstance>> instancePool;
+
+    // Ear Tone Match lock-free live capture buffers (pre-allocated in prepareToPlay, zero RT alloc!)
+    juce::AudioBuffer<float> earCaptureDryBuf;
+    juce::AudioBuffer<float> earCaptureWetBuf;
+    std::atomic<bool> earCaptureActive{ false };
+    std::atomic<bool> earCaptureTriggered{ false };
+    std::atomic<bool> earCaptureReady{ false };
+    std::atomic<int> earCaptureWritePos{ 0 };
+    std::atomic<int> earCaptureTargetSamples{ 153600 };
+    std::atomic<float> earLiveInputLevel{ 0.0f };
+
+    // Ear Tone Match separated guitar preview player (non-blocking try_lock on RT thread)
+    mutable std::mutex earPreviewMutex;
+    juce::AudioBuffer<float> earPreviewBuf;
+    std::atomic<bool> earPreviewPlaying{ false };
+    std::atomic<int> earPreviewReadPos{ 0 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PedaLMProcessor)
 };

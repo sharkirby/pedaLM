@@ -876,8 +876,9 @@ void StudioStageComponent::setSelectedBlock(int blockIndex) {
 // ---------------------------------------------------------------------------
 // Bot Multi-Turn Chat & Tiny Centered Codex Version Dots
 // ---------------------------------------------------------------------------
-void StudioStageComponent::beginAiTurn(const juce::String& userPrompt, bool resetHistory) {
+void StudioStageComponent::beginAiTurn(const juce::String& userPrompt, bool resetHistory, const juce::String& statusLabel) {
     aiThinking = true;
+    aiStatusLabel = statusLabel;
     thoughtExpanded = true;
     if (resetHistory) {
         commits.clear();
@@ -1668,8 +1669,15 @@ void StudioStageComponent::drawFloatingBotDrawer(juce::Graphics& g) {
     }
     g.setColour(aiThinking ? art::colAmber().withAlpha(0.22f) : juce::Colour(0x14ffffff));
     g.fillEllipse(botBadge);
-    art::drawIcon(g, IconKind::Bot, botBadge.reduced(4.0f),
+    const bool isEarListening = aiThinking && aiStatusLabel.containsIgnoreCase("listening");
+    art::drawIcon(g, isEarListening ? IconKind::Ear : IconKind::Bot, botBadge.reduced(4.0f),
                   aiThinking ? art::colAmber() : art::colAmber().withAlpha(0.90f), 1.5f);
+    if (aiThinking && aiStatusLabel.isNotEmpty()) {
+        auto lblArea = header.withTrimmedLeft(8.0f).withTrimmedRight(28.0f);
+        g.setColour(art::colAmber().withAlpha(0.72f + 0.28f * pulse));
+        g.setFont(art::displayFont(11.2f, true, 0.05f));
+        g.drawText(aiStatusLabel, lblArea.toNearestInt(), juce::Justification::centredLeft, true);
+    }
 
     // Full-width flush bottom input pill container (generous r=10.0f matching Send button!)
     if (!chatInputFrameRect.isEmpty()) {

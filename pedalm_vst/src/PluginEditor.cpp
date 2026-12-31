@@ -31,10 +31,13 @@ static ActiveBlockInfo parseNodeVarToBlockInfo(const juce::var& nodeVar) {
                     ks.symbol = po->getProperty("symbol").toString();
                     ks.vstKey = po->getProperty("vst_key").toString();
                     ks.juceName = po->getProperty("juce_name").toString();
+                    ks.displayLabel = po->getProperty("display_label").toString();
                     ks.value = static_cast<float>(po->getProperty("value"));
+                    ks.defaultVal = po->hasProperty("default") ? static_cast<float>(po->getProperty("default")) : ks.value;
                     ks.minVal = static_cast<float>(po->getProperty("min"));
                     ks.maxVal = static_cast<float>(po->getProperty("max"));
                     ks.rawValue = static_cast<float>(po->getProperty("raw_value"));
+                    ks.isToggled = static_cast<bool>(po->getProperty("is_toggled"));
                     ks.tuned = static_cast<bool>(po->getProperty("tuned"));
                     info.params.push_back(std::move(ks));
                 }
@@ -272,6 +275,18 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
         }
     };
     addAndMakeVisible(makeToneBtn);
+
+    earMatchBtn.setBordered(true);
+    earMatchBtn.setCornerRadius(6.0f);
+    earMatchBtn.setAccentColour(art::colAmber());
+    earMatchBtn.onClick = [this]() {
+        if (busy.load()) {
+            showToast("Wait for current generation or click Stop", 130);
+            return;
+        }
+        toggleEarMatchModal(!earMatchModalOpen, !earMatchModalOpen && (earMatchModal == nullptr || earMatchModal->getStage() != EarMatchModal::Stage::LiveRefine));
+    };
+    addAndMakeVisible(earMatchBtn);
 
     audioDeviceBtn.onClick = [this]() {
         toggleSettingsPopover(false);
@@ -738,6 +753,72 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
         addChildComponent(*addGearModal);
     }
 
+    // --- Embedded "Ear Tone Match" Modal (Audio -> Rig + Live User Playing Refinement) ---
+    earMatchScrim.onClicked = [this]() {
+        if (earMatchModal != nullptr && earMatchModal->getStage() != EarMatchModal::Stage::Separating) {
+            earMatchModal->cancelAllWork();
+            earMatchModal->releaseEarVramAsync();
+            toggleEarMatchModal(false);
+        }
+    };
+    addChildComponent(earMatchScrim);
+    {
+        auto safeThis = juce::Component::SafePointer<PedaLMEditor>(this);
+        earMatchModal = std::make_unique<EarMatchModal>(processor);
+        earMatchModal->onRequestClose = [safeThis]() {
+            if (safeThis != nullptr)
+                safeThis->toggleEarMatchModal(false);
+        };
+        earMatchModal->onBeginListening = [safeThis](const juce::String& promptLabel) {
+            if (safeThis == nullptr) return;
+            safeThis->toggleEarMatchModal(false);
+            if (safeThis->processor.getCurrentDsl().isNotEmpty())
+                safeThis->pushUndoState(safeThis->processor.getCurrentDsl());
+            safeThis->busy.store(true);
+            safeThis->activeGenCancelFlag = std::make_shared<std::atomic<bool>>(false);
+            safeThis->aiSessionStarted = true;
+            safeThis->firstTurnQuery = promptLabel;
+            safeThis->currentPresetCategory = "EAR";
+            safeThis->currentPresetName = promptLabel;
+            safeThis->hasUnsavedTone = false;
+            safeThis->presetSaveBtn.setActive(false);
+            safeThis->makeToneBtn.setRegenerateMode(false);
+            safeThis->makeToneBtn.setEnabled(true);
+            safeThis->makeToneBtn.setPromptCue(false, 0.0f);
+            safeThis->makeToneBtn.setThinking(true);
+            safeThis->earMatchBtn.setActive(true);
+            safeThis->choreoQueue.clear();
+            safeThis->choreoCooldown = 0;
+            safeThis->streamingShadowBlocks.clear();
+            safeThis->prevBlocksBeforeTurn.clear();
+            safeThis->currentStreamIsDiffEdit = false;
+            safeThis->studioStage.setBlocks({}, false);
+            safeThis->studioStage.setSelectedBlock(-1);
+            safeThis->lowerDeck.showGearPool();
+            safeThis->studioStage.beginAiTurn(promptLabel, true, "Listening...");
+            safeThis->repaint();
+        };
+        earMatchModal->onEarInitCompleted = [safeThis](const EarInitResult& res) {
+            if (safeThis != nullptr)
+                safeThis->handleEarInitCompleted(res);
+        };
+        earMatchModal->onEarInitFailed = [safeThis](const juce::String& err) {
+            if (safeThis == nullptr) return;
+            safeThis->busy.store(false);
+            safeThis->activeGenCancelFlag.reset();
+            safeThis->studioStage.abortAiTurn();
+            safeThis->makeToneBtn.setThinking(false);
+            safeThis->earMatchBtn.setActive(false);
+            safeThis->showToast(err.isNotEmpty() ? err : juce::String("Ear Match failed"), 220);
+            safeThis->repaint();
+        };
+        earMatchModal->onLiveRefineParamsUpdated = [safeThis](const juce::String& newDsl, const juce::var& changedParams) {
+            if (safeThis != nullptr)
+                safeThis->applyLiveEarRefineParams(newDsl, changedParams);
+        };
+        addChildComponent(*earMatchModal);
+    }
+
     // --- Optional Floating SP-DSL Code Popover ---
     addChildComponent(dslPopoverBox);
     dslEditor.setMultiLine(true);
@@ -779,6 +860,7 @@ PedaLMEditor::~PedaLMEditor() {
     }
     editorAlive->store(false, std::memory_order_release);
     stopTimer();
+    earMatchModal.reset();
     addGearModal.reset();
     processor.onStateChanged = nullptr;
     setLookAndFeel(nullptr);
@@ -1306,8 +1388,8 @@ void PedaLMEditor::layoutTopOmnibar() {
 
     const int presetX = 16;
     const int baseW = juce::jlimit(320, 440, w * 33 / 100);
-    // Reserve space for Generate/Regenerate (126) + Top-right utility icons (160)
-    const int maxExpW = std::max(baseW + 110, std::min(660, w - 330));
+    // Reserve space for Generate/Regenerate (126) + Ear Match icon (44) + Top-right utility icons (160)
+    const int maxExpW = std::max(baseW + 90, std::min(620, w - 376));
     const int curW = static_cast<int>(std::round(juce::jmap(omnibarExpand,
                                                             static_cast<float>(baseW),
                                                             static_cast<float>(maxExpW))));
@@ -1327,6 +1409,7 @@ void PedaLMEditor::layoutTopOmnibar() {
     renameInput.setBounds(presetX + 26, 9, std::max(70, curW - 88), 34);
 
     makeToneBtn.setBounds(presetX + curW + 12, 7, 126, 38);
+    earMatchBtn.setBounds(presetX + curW + 144, 8, 36, 36);
 }
 
 void PedaLMEditor::resized() {
@@ -1448,6 +1531,14 @@ void PedaLMEditor::resized() {
         const int agW = std::min(1020, getWidth() - 64);
         const int agH = std::min(610, getHeight() - 72);
         addGearModal->setBounds((getWidth() - agW) / 2, (getHeight() - agH) / 2, agW, agH);
+    }
+
+    // Embedded "Ear Tone Match" Modal + Click-Outside Scrim
+    earMatchScrim.setBounds(getLocalBounds());
+    if (earMatchModal != nullptr) {
+        const int emW = std::min(560, getWidth() - 64);
+        const int emH = 324;
+        earMatchModal->setBounds((getWidth() - emW) / 2, (getHeight() - emH) / 2 - 12, emW, emH);
     }
 
     // Floating Code Popover anchored cleanly below the top-right Stage Tools Pill
@@ -1742,13 +1833,26 @@ void PedaLMEditor::processChoreoQueue() {
         busy.store(false);
         makeToneBtn.setEnabled(true);
         makeToneBtn.setThinking(false);
+        earMatchBtn.setActive(false);
 
         // Unfocus the last block & return lower deck smoothly to Gear Pool + show clean "Done" toast!
         studioStage.setSelectedBlock(-1);
         lowerDeck.showGearPool();
         unfocusAllComponents();
-        if (okApplied)
-            showToast("Done", 130);
+        if (okApplied && pendingEarRefineSessionId.isNotEmpty() && earMatchModal != nullptr) {
+            const auto sid = pendingEarRefineSessionId;
+            const auto lbl = pendingEarRefineLabel;
+            const float sim = pendingEarRefineInitSim;
+            pendingEarRefineSessionId.clear();
+            pendingEarRefineLabel.clear();
+            pendingEarRefineInitSim = 0.0f;
+            earMatchModal->enterLiveRefineStage(sid, lbl, sim);
+            toggleEarMatchModal(true, false);
+        } else {
+            pendingEarRefineSessionId.clear();
+            if (okApplied)
+                showToast("Done", 130);
+        }
         repaint();
     }
 }
@@ -2131,6 +2235,13 @@ void PedaLMEditor::stopActiveGeneration() {
     if (activeGenCancelFlag != nullptr)
         activeGenCancelFlag->store(true, std::memory_order_release);
     activeGenCancelFlag.reset();
+    pendingEarRefineSessionId.clear();
+    if (earMatchModal != nullptr) {
+        earMatchModal->cancelAllWork();
+        if (earMatchModal->getStage() == EarMatchModal::Stage::Listening || earMatchModal->getStage() == EarMatchModal::Stage::LiveRefine)
+            earMatchModal->releaseEarVramAsync();
+    }
+    earMatchBtn.setActive(false);
 
     // Immediately abort the in-flight llama-server stream (even mid-prefill!)
     const auto url = processor.getBackendUrl();
@@ -2545,9 +2656,170 @@ void PedaLMEditor::recallOrStoreSnap(int slotIdx, bool storeMode) {
 // ---------------------------------------------------------------------------
 // Utility Popups: Embedded "Gear Settings" Modal, Settings Popover, About Modal
 // ---------------------------------------------------------------------------
+void PedaLMEditor::toggleEarMatchModal(bool show, bool resetFresh) {
+    earMatchModalOpen = show;
+    if (show) {
+        toggleSettingsPopover(false);
+        toggleAboutModal(false);
+        toggleAddGearModal(false);
+        toggleDslPopover(false);
+        if (guardModalOpen) closeGuardModal();
+        if (kvWarmupModalOpen) {
+            kvWarmupModalOpen = false;
+            kvWarmupModalBox.setVisible(false);
+        }
+        if (omnibarMode != OmnibarMode::Preset)
+            setOmnibarMode(OmnibarMode::Preset);
+        if (resetFresh && earMatchModal != nullptr)
+            earMatchModal->openFresh();
+    }
+    earMatchScrim.setVisible(show);
+    if (earMatchModal != nullptr) {
+        earMatchModal->setVisible(show);
+        if (show) {
+            earMatchScrim.toFront(false);
+            earMatchModal->toFront(true);
+            earMatchModal->repaint();
+        }
+    }
+    earMatchBtn.setActive(show);
+    repaint();
+}
+
+void PedaLMEditor::handleEarInitCompleted(const EarInitResult& res) {
+    auto cancelFlag = activeGenCancelFlag;
+    if (cancelFlag != nullptr && cancelFlag->load(std::memory_order_acquire))
+        return;
+
+    if (res.think.isNotEmpty())
+        studioStage.appendThinkDelta(res.think);
+
+    const auto url = processor.getBackendUrl();
+    auto safeThis = juce::Component::SafePointer<PedaLMEditor>(this);
+    auto alive = editorAlive;
+    auto procDown = processor.getShutdownFlag();
+
+    // Compile the Ear model's SP-DSL via the native C++ PedaLM engine, then drive the EXACT same
+    // simulated-user choreography (`ResetStageForDsl -> FocusAndSpawn -> TuneParam -> FinalizeGraph`)!
+    processor.runBackgroundTask([safeThis, alive, procDown, cancelFlag, url, res]() {
+        if (!alive->load(std::memory_order_acquire)
+            || procDown->load(std::memory_order_acquire)
+            || (cancelFlag != nullptr && cancelFlag->load(std::memory_order_acquire)))
+            return;
+
+        auto compiled = PedaLMProcessor::compileDslAt(url, res.dsl);
+        if (!alive->load(std::memory_order_acquire)
+            || procDown->load(std::memory_order_acquire)
+            || (cancelFlag != nullptr && cancelFlag->load(std::memory_order_acquire)))
+            return;
+
+        juce::MessageManager::callAsync([safeThis, cancelFlag, res, compiled]() {
+            if (safeThis == nullptr || (cancelFlag != nullptr && cancelFlag->load(std::memory_order_acquire)))
+                return;
+
+            if (!compiled.ok || !compiled.graphVar.isObject()) {
+                safeThis->busy.store(false);
+                safeThis->activeGenCancelFlag.reset();
+                safeThis->studioStage.abortAiTurn();
+                safeThis->makeToneBtn.setThinking(false);
+                safeThis->earMatchBtn.setActive(false);
+                safeThis->showToast("Failed to compile matched chain: " + compiled.error, 200);
+                safeThis->repaint();
+                return;
+            }
+
+            // Enqueue exact simulated-user click/spawn/knob choreography matching text Generate!
+            {
+                ChoreoStep rst;
+                rst.kind = ChoreoStep::Kind::ResetStageForDsl;
+                safeThis->choreoQueue.push_back(std::move(rst));
+            }
+
+            std::vector<std::pair<ActiveBlockInfo, juce::var>> flatNodes;
+            int colCursor = 0;
+            if (auto* go = compiled.graphVar.getDynamicObject())
+                flattenGraphFxNodes(go->getProperty("items"), flatNodes, colCursor);
+
+            for (int bi = 0; bi < static_cast<int>(flatNodes.size()); ++bi) {
+                const auto& blk = flatNodes[(size_t)bi].first;
+                ChoreoStep sp;
+                sp.kind = ChoreoStep::Kind::FocusAndSpawn;
+                sp.blockIndex = bi;
+                sp.pluginName = blk.pluginName;
+                sp.slot = blk.slot;
+                sp.blockInfo = blk;
+                sp.blockInfo.colIndex = bi;
+                sp.rawNodeVar = flatNodes[(size_t)bi].second;
+                safeThis->choreoQueue.push_back(std::move(sp));
+
+                for (const auto& p : blk.params) {
+                    if (p.tuned) {
+                        ChoreoStep tp;
+                        tp.kind = ChoreoStep::Kind::TuneParam;
+                        tp.blockIndex = bi;
+                        tp.pluginName = blk.pluginName;
+                        tp.paramSymbol = p.symbol;
+                        tp.rawValue = p.rawValue;
+                        safeThis->choreoQueue.push_back(std::move(tp));
+                    }
+                }
+            }
+
+            ChoreoStep doneStep;
+            doneStep.kind = ChoreoStep::Kind::FinalizeGraph;
+            doneStep.finalGraph = compiled.graphVar;
+            doneStep.finalDsl = compiled.dsl.isNotEmpty() ? compiled.dsl : res.dsl;
+            doneStep.finalThink = res.think;
+            doneStep.finalRawText = res.rawText;
+            doneStep.finalBlockNames = extractDisplayNamesFromGraph(compiled.graphVar, doneStep.finalDsl);
+            safeThis->choreoQueue.push_back(std::move(doneStep));
+
+            // Arm continuation into Live User-Playing Refinement immediately after choreo finishes!
+            safeThis->pendingEarRefineSessionId = res.sessionId;
+            safeThis->pendingEarRefineLabel = res.sourceLabel;
+            safeThis->pendingEarRefineInitSim = res.initSimEst;
+        });
+    });
+}
+
+void PedaLMEditor::applyLiveEarRefineParams(const juce::String& newDsl, const juce::var& changedParams) {
+    // Apply refined continuous knob values smoothly & glitch-free onto the live running audio rig!
+    auto blocks = processor.getActiveBlocksSnapshot();
+    bool appliedAny = false;
+    if (auto* arr = changedParams.getArray()) {
+        for (const auto& pv : *arr) {
+            auto* po = pv.getDynamicObject();
+            if (po == nullptr) continue;
+            const int bi = static_cast<int>(po->getProperty("block_index"));
+            const auto sym = po->getProperty("symbol").toString();
+            const float rawVal = juce::jlimit(0.0f, 1.0f, static_cast<float>(po->getProperty("raw_value")));
+            if (bi < 0 || bi >= static_cast<int>(blocks.size()))
+                continue;
+            const auto& blk = blocks[(size_t)bi];
+            for (int pi = 0; pi < static_cast<int>(blk.params.size()); ++pi) {
+                if (blk.params[(size_t)pi].symbol.equalsIgnoreCase(sym)) {
+                    processor.setBlockParamRaw(bi, pi, rawVal);
+                    studioStage.updateBlockKnobRaw(bi, pi, rawVal, true);
+                    appliedAny = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (!appliedAny && newDsl.isNotEmpty() && newDsl.trim() != processor.getCurrentDsl().trim()) {
+        applyDslAsync(newDsl, {}, false);
+    } else if (appliedAny) {
+        dslEditor.setText(newDsl.isNotEmpty() ? newDsl : processor.getCurrentDsl(), false);
+        hasUnsavedTone = true;
+        presetSaveBtn.setActive(true);
+        repaint();
+    }
+}
+
 void PedaLMEditor::toggleAddGearModal(bool show, int initialTab) {
     addGearModalOpen = show;
     if (show) {
+        toggleEarMatchModal(false, false);
         toggleSettingsPopover(false);
         toggleAboutModal(false);
         toggleDslPopover(false);
@@ -2577,6 +2849,7 @@ void PedaLMEditor::toggleAddGearModal(bool show, int initialTab) {
 void PedaLMEditor::toggleSettingsPopover(bool show) {
     settingsPopoverOpen = show;
     if (show) {
+        toggleEarMatchModal(false, false);
         toggleAboutModal(false);
         toggleAddGearModal(false);
         toggleDslPopover(false);
@@ -2602,6 +2875,7 @@ void PedaLMEditor::toggleSettingsPopover(bool show) {
 void PedaLMEditor::toggleAboutModal(bool show) {
     aboutModalOpen = show;
     if (show) {
+        toggleEarMatchModal(false, false);
         toggleSettingsPopover(false);
         toggleAddGearModal(false);
         toggleDslPopover(false);
@@ -2724,6 +2998,7 @@ void PedaLMEditor::showToast(const juce::String& msg, int durationTicks) {
 void PedaLMEditor::toggleDslPopover(bool show) {
     dslPopoverOpen = show;
     if (show) {
+        toggleEarMatchModal(false, false);
         toggleSettingsPopover(false);
         toggleAboutModal(false);
         toggleAddGearModal(false);

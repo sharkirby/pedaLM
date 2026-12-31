@@ -3,6 +3,31 @@
 All notable releases and engineering iterations of **RigBot** (PedaLM Desktop & VST3) are documented here.
 The project follows [Semantic Versioning](https://semver.org/) driven by the root `VERSION` file.
 
+## [0.2.0-alpha.12] - 2026-12-29
+
+### Added
+- **100% Real Hardware Artwork Coverage (`158 / 158` Gears, `0` Missing, `0` Duplicates)**:
+  - Pulled **18 official upstream MODGUI screenshots** (`brummer10/Gx*.lv2` ×15 + `mod-audio/mod-lv2-data` for `ZamTube`, `ZamEQ2`, `GxRedeyeChump`).
+  - Added per-canonical custom studio hardware art lookup (`local_assets/gear_art/<Canonical>.png`) in `GearRegistry.cpp` + VST3/Standalone packaging scripts, shipping **35 studio-lit straight-on orthographic transparent PNG cutouts** covering all **23 AIDA-X amp heads**, all **8 distinct speaker cabinets** (`Marshall 1960A`, `Mesa Rectifier`, `Fender Twin`, `Bassman 4x10`, `Vox AC30`, `Bass 1x15`, `Modern 4x12`, `UltraCab`), plus `GxMetalAmp`, `GxStudioPre`, `SpringReverb`, and `GxMxrDist`.
+- **18 New Mainstream Guitar & Bass Classics (Full Pack `140 → 158` Win64 Native Gears)**:
+  - **Essential Slot Gaps Filled**: `CryBaby Switchless Wah` (`GxSwitchlessWah.lv2`), `11-Band Graphic EQ` (`gx_graphiceq.lv2`), `Fender '63 Spring Reverb` (`MOD-ConvolutionLoader.lv2` + physically modeled 3-spring tank IR), `Leslie 122 Rotary Speaker` (`b_whirl_mod.lv2`), `Shin-Ei Uni-Vibe` (`gx_vibe.lv2`), `Analog Stereo Chorus` (`gx_chorus.lv2`), `Classic Analog Flanger` (`gx_flanger.lv2`), `Analog Pitch Vibrato` (`dm-Vibrato.lv2`), `Boss OC-2 Analog Octaver` (`gx_oc_2.lv2`), `Classic Guitar Compressor` (`gx_compressor.lv2`), `Thru-Zero Tape Flanger` (`mod-mda-ThruZero.lv2`).
+  - **Iconic Overdrive / Boost Pedals**: `DOD Overdrive Preamp 250` (`gx_DOP250.lv2`), `MXR Distortion+` (`gx_mxrdist.lv2`), `Dallas Rangemaster Booster` (`gx_rangem.lv2`), plus promoted `MXR Micro Amp` (`GxMicroAmp`) into `drive` slot.
+  - **Parametric Tunable AIDA-X Amps** (converted from GuitarML Proteus PyTorch → AIDA-X RTNeural with live `PARAM1` Gain/Drive knob + 7-knob tone stack): `Friedman Small Box 50`, `Bogner Ecstasy Blue`, `Revv G4 High-Gain`, and `Blackstar HT Club 40`.
+- **Rebalanced Curated Essentials Pack (`62` All-Iconic Household-Name Gears across `40 .lv2` bundles)**:
+  - Promoted all core newly added staples (`CryBaby Wah`, `11-Band Graphic EQ`, `Fender '63 Spring Reverb`, `Leslie 122`, `Uni-Vibe`, `Analog Chorus`, `Analog Flanger`, `Pitch Vibrato`, `Boss OC-2`, `Guitar Compressor`, `DOD 250`, `MXR Dist+`, `Rangemaster`, `MXR Micro Amp`, `Friedman Small Box`, `Bogner Ecstasy`) into Curated.
+  - Moved 15 niche or overlapping gears out of Curated into the Extended Full Pack (`AidaPolytoneJazz`, `AidaMatchlessDC30`, `AidaFenderChamp`, `GxBlueAmp`, `GxPlexi`, `AidaMarshallJCM900`, `GxUltraCab`, `CollisionDrive`, `dm-Shredmaster`, `GxQuack`, `TapChorusFlanger`, `dm-Octaver`, `TapStereoEcho`, `Shiroverb`, `dm-Reverb`).
+- **Authentic Hardware Faceplate Knob Labels (`GearRegistry`, `LowerDeckComponent`, `PluginProcessor`, `PluginEditor`)**:
+  - Added `display_label` decoupled from underlying SP-DSL/LV2 `symbol` and `juce_name`, surfacing real hardware faceplate silkscreen names across all 62 Curated gears (e.g., Marshall JCM800 `Pre-Amp / Presence / Master`, CryBaby `Wah / Attack / Release`, 11-Band Graphic EQ `31Hz..24kHz` with knob bay expanded from 10 to 12 controls, Peavey 6505+ `Pre-Gain / Low / Mid / High / Resonance / Presence / Post-Gain`, Vox AC30 `Top Cut`, Friedman/Bogner `Gain / Input / Master`, MXR Dist+ `Distortion / Output`, Boss OC-2 `Direct / Oct 1 / Oct 2`, Fender '63 Spring Reverb `Mix / Dry / Tone`) plus clean `.ttl`/prettified fallbacks for all 158 built-in gears and third-party VST3s.
+  - Hid internal host/bypass ports (`lv2_enabled`, `lv2_freewheel`, `enabled`, `enable`, `buffered`) from user-facing knob bays while preserving `requires_enable` (`SchrammelOJD`) activation, and fixed `GxRangemaster`'s continuous `Boost` knob no longer rendering as a toggle switch (while rendering Fulltone OCD's `HP / LP` as a chrome bat-handle toggle).
+
+### Fixed
+- **Multi-Plugin LV2 `modgui.ttl` Resolution Bug (`GearRegistry.cpp`)**:
+  - Fixed `ttlBlob.find("<" + u + ">")` stopping at the first occurrence in `manifest.ttl` (which lacked `modgui:screenshot`), resolving mis-matched artwork in multi-plugin bundles (`CsPhaser1` previously showed 4-Band EQ, `InvadaPhaserStereo` showed Compressor, `reverb` showed `reverb-amb`).
+  - Replaced `GxStudioPre`'s upstream wrong Alembic pedal PNG with authentic 2U brushed-black Mesa Studio Preamp rack artwork.
+- **`GxOC2` Polynomial Overload Protection & `OutputSafetyNode` Spike Guard (`gx_oc_2.dll`, `GraphNodes.h`)**:
+  - Clamped `oc_2.cc`'s 13th-degree FET polynomial stage to its physical `±4.5V` rail domain, eliminating `1e17`/`NaN` blowups when hit by hot boosts or fuzz pedals (`0` NaNs even at `+20 dBFS` input).
+  - Hardened `OutputSafetyNode` against extreme finite plugin spikes latching `dcFilters` or `limEnv` to `+Inf`/`NaN`.
+
 ## [0.2.0-alpha.11] - 2026-12-29
 
 ### Added

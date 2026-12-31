@@ -599,7 +599,7 @@ private:
         for (int i = 0; i < static_cast<int>(currentInfo.params.size()); ++i)
             if (!currentInfo.params[(size_t)i].tuned) order.push_back(i);
 
-        const int maxShow = std::min(10, static_cast<int>(order.size()));
+        const int maxShow = std::min(12, static_cast<int>(order.size()));
         const bool isAmpStyle = (currentInfo.slot == "amp");
         const auto kStyle = art::pickModKnobStyle(currentInfo.pluginName + " " + currentInfo.getDisplayTitle(), currentInfo.slot);
 
@@ -608,17 +608,19 @@ private:
             const auto& p = currentInfo.params[(size_t)pidx];
             ControlEntry ce;
             ce.paramIdx = pidx;
+            const auto knobLbl = p.getDisplayLabel();
 
-            const bool isBool = (p.minVal == 0.0f && p.maxVal == 1.0f
-                                 && (p.symbol.containsIgnoreCase("bright")
-                                     || p.symbol.containsIgnoreCase("crunch")
-                                     || p.symbol.containsIgnoreCase("boost")
-                                     || p.symbol.containsIgnoreCase("switch")
-                                     || p.symbol.containsIgnoreCase("enable")
-                                     || p.symbol.containsIgnoreCase("active")));
+            const bool isBool = (p.minVal == 0.0f && p.maxVal == 1.0f)
+                                && (p.isToggled
+                                    || p.symbol.containsIgnoreCase("bright")
+                                    || p.symbol.containsIgnoreCase("crunch")
+                                    || p.symbol.containsIgnoreCase("switch")
+                                    || p.symbol.containsIgnoreCase("hp_lp")
+                                    || p.symbol.containsIgnoreCase("enable")
+                                    || p.symbol.containsIgnoreCase("active"));
 
             if (isBool) {
-                ce.toggle = std::make_unique<HardwareToggleSwitch>(p.symbol);
+                ce.toggle = std::make_unique<HardwareToggleSwitch>(knobLbl);
                 ce.toggle->setToggleState(p.rawValue >= 0.5f, juce::dontSendNotification);
                 ce.toggle->onClick = [this, pidx, tg = ce.toggle.get()]() {
                     if (blockIdx >= 0 && onKnobChanged)
@@ -626,8 +628,8 @@ private:
                 };
                 addAndMakeVisible(*ce.toggle);
             } else {
-                ce.knob = std::make_unique<HardwareKnobSlider>(p.symbol, isAmpStyle, kStyle);
-                ce.knob->setDisplayMeta(p.symbol, p.minVal, p.maxVal, p.rawValue, p.tuned);
+                ce.knob = std::make_unique<HardwareKnobSlider>(knobLbl, isAmpStyle, kStyle);
+                ce.knob->setDisplayMeta(knobLbl, p.minVal, p.maxVal, p.rawValue, p.tuned);
                 ce.knob->setValue(p.rawValue, juce::dontSendNotification);
                 ce.knob->onValueChange = [this, pidx, sl = ce.knob.get()]() {
                     if (blockIdx >= 0 && onKnobChanged)

@@ -168,14 +168,20 @@ public:
             float s1 = (numCh >= 2) ? buffer.getSample(1, i) : s0;
             if (!std::isfinite(s0)) s0 = 0.0f;
             if (!std::isfinite(s1)) s1 = 0.0f;
+            // Guard against astronomical finite plugin spikes (e.g. >1e4) latching DC filter / limiter envelope
+            s0 = juce::jlimit(-1000.0f, 1000.0f, s0);
+            s1 = juce::jlimit(-1000.0f, 1000.0f, s1);
 
             s0 = dcFilters[0].processSample(s0) * g;
             s1 = (numCh >= 2) ? (dcFilters[1].processSample(s1) * g) : s0;
+            if (!std::isfinite(s0)) { s0 = 0.0f; dcFilters[0].reset(); }
+            if (!std::isfinite(s1)) { s1 = 0.0f; dcFilters[1].reset(); }
 
             // Stereo-linked transparent peak limiter (smooth gain reduction, zero waveform tearing!)
             const float absMax = std::max(std::abs(s0), std::abs(s1));
             const float coeff = (absMax > limEnv) ? limAttackCoeff : limReleaseCoeff;
             limEnv = coeff * limEnv + (1.0f - coeff) * absMax;
+            if (!std::isfinite(limEnv)) limEnv = 0.0f;
             const float limGain = (limEnv > kLimThreshold) ? (kLimThreshold / limEnv) : 1.0f;
 
             s0 = softKneeCeiling(s0 * limGain, kSoftKneeT, kSoftKneeH);

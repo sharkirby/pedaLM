@@ -35,7 +35,8 @@ enum class IconKind {
     Stop,
     Reset,
     Info,
-    AudioDevice
+    AudioDevice,
+    Ear
 };
 
 struct HardwareVisualSpec {

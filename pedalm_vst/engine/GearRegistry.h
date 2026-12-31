@@ -153,6 +153,8 @@ private:
         std::string relPath;
     };
     juce::File resolveLv2AssetFile(const std::string& canonicalName) const;
+    juce::File resolveGearArtFile(const std::string& canonicalName) const;
+    std::string resolveGearImagePath(const std::string& canonicalName, const std::string& lv2Uri, bool isAssetBacked) const;
     std::unordered_map<std::string, juce::var> lv2Profiles;
     std::unordered_map<std::string, GearCatalogMeta> canonicalToMeta;
     std::unordered_map<std::string, std::string> displayNameLowToCanonical;

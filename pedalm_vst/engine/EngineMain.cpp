@@ -2,6 +2,7 @@
 #include "EngineApi.h"
 
 #include "DawScanner.h"
+#include "EarBridge.h"
 #include "GearRegistry.h"
 #include "LlamaBridge.h"
 #include "SpDsl.h"
@@ -120,11 +121,48 @@ struct OrchestrateInputs {
 struct EngineCore {
     std::unique_ptr<GearRegistry> registry;
     std::unique_ptr<LlamaBridge> llama;
+    std::unique_ptr<EarBridge> ear;
+    std::mutex vramArbiterMtx;
+    std::atomic<int> vramOwner{ 0 }; // 0=none, 1=text, 2=ear
 
     EngineCore(const juce::File& resDir, const juce::File& dllDir) {
         registry = std::make_unique<GearRegistry>(resDir, dllDir);
         llama = std::make_unique<LlamaBridge>(registry->getAssetsDir(), 18766);
         llama->bindRegistry(registry.get());
+        ear = std::make_unique<EarBridge>(registry->getAssetsDir(), resDir.isDirectory() ? resDir : dllDir);
+    }
+
+    std::string vramOwnerStr() const {
+        const int o = vramOwner.load();
+        if (o == 2) return "ear";
+        if (o == 1 || llama->isReady()) return "text";
+        return "none";
+    }
+
+    /** Strict VRAM Mutual-Exclusion: park Text LLM before ANY Ear model touches GPU VRAM. */
+    void acquireVramForEar() {
+        std::lock_guard<std::mutex> lk(vramArbiterMtx);
+        if (vramOwner.load() != 2 || llama->isReady() || llama->isLoading()) {
+            llama->parkForEar();
+        }
+        vramOwner.store(2);
+    }
+
+    /** Strict VRAM Mutual-Exclusion: unload all Ear workers before Text LLM loads/resumes. */
+    void acquireVramForText(bool asyncRestore) {
+        std::lock_guard<std::mutex> lk(vramArbiterMtx);
+        const bool wasEar = (vramOwner.load() == 2) || llama->isParkedForEar();
+        ear->unloadAll();
+        vramOwner.store(1);
+        if (wasEar) {
+            llama->resumeFromEar(asyncRestore);
+        }
+    }
+
+    std::string buildEarCatalogGbnf() {
+        const auto allNames = registry->getActivePoolDeviceNames({}, 180);
+        auto [_, pp] = registry->buildPromptAndParams(allNames, 8);
+        return buildSpDslGbnf(pp);
     }
 
     OrchestrateInputs prepareOrchestrate(const juce::DynamicObject* req) {
@@ -225,6 +263,7 @@ struct EngineCore {
 
         // POST /api/orchestrate
         if (method == "POST" && path == "/api/orchestrate") {
+            acquireVramForText(false);
             if (!llama->isReady()) {
                 status = 503;
                 return makeErrorObj(llama->getLoadError().empty() ? "Model is still loading on GPU" : llama->getLoadError());
@@ -320,6 +359,7 @@ struct EngineCore {
         // POST /api/compute_device
         if (method == "POST" && path == "/api/compute_device") {
             const std::string dev = reqObj ? reqObj->getProperty("device").toString().toStdString() : "gpu";
+            acquireVramForText(false);
             return llama->switchDevice(dev);
         }
 
@@ -336,6 +376,7 @@ struct EngineCore {
 
         // POST /api/kv_cache/refresh
         if (method == "POST" && path == "/api/kv_cache/refresh") {
+            acquireVramForText(false);
             if (!llama->isReady()) { status = 503; return makeErrorObj("llama.cpp engine not ready"); }
             const int maxDev = (reqObj && reqObj->hasProperty("max_devices")) ? static_cast<int>(reqObj->getProperty("max_devices")) : 180;
             const bool forceRebuild = (reqObj && reqObj->hasProperty("force") && static_cast<bool>(reqObj->getProperty("force")));
@@ -534,12 +575,69 @@ struct EngineCore {
             return juce::var(out);
         }
 
+        // ===================================================================
+        // Native Offline Ear Tone Match Routes (Strict VRAM Mutual Exclusion!)
+        // ===================================================================
+        if (method == "GET" && path == "/api/ear/health") {
+            return ear->getHealthJson(llama->getComputeDevice(), vramOwnerStr());
+        }
+        if (method == "POST" && path == "/api/ear/separate") {
+            acquireVramForEar();
+            const bool useGpu = (llama->getComputeDevice() == "gpu");
+            auto res = ear->separate(reqVar, useGpu);
+            if (!res.isObject() || !static_cast<bool>(res.getDynamicObject()->getProperty("ok")))
+                status = 400;
+            return res;
+        }
+        if (method == "POST" && path == "/api/ear/match_init") {
+            acquireVramForEar();
+            const bool useGpu = (llama->getComputeDevice() == "gpu");
+            const std::string gbnf = buildEarCatalogGbnf();
+            auto res = ear->matchInit(reqVar, gbnf, useGpu);
+            if (!res.isObject() || !static_cast<bool>(res.getDynamicObject()->getProperty("ok")))
+                status = 400;
+            return res;
+        }
+        if (method == "POST" && path == "/api/ear/score_batch") {
+            acquireVramForEar();
+            const bool useGpu = (llama->getComputeDevice() == "gpu");
+            auto res = ear->scoreBatch(reqVar, useGpu);
+            if (!res.isObject() || !static_cast<bool>(res.getDynamicObject()->getProperty("ok")))
+                status = 400;
+            return res;
+        }
+        if (method == "POST" && path == "/api/ear/probe_path") {
+            const std::string inst = reqObj ? reqObj->getProperty("instrument").toString().toStdString() : "electric guitar";
+            const float crest = (reqObj && reqObj->hasProperty("target_crest_db"))
+                                    ? static_cast<float>(reqObj->getProperty("target_crest_db")) : 10.0f;
+            const auto pf = ear->getBuiltinProbeFile(inst, crest);
+            auto* out = new juce::DynamicObject();
+            out->setProperty("ok", pf.existsAsFile());
+            out->setProperty("path", pf.getFullPathName());
+            return juce::var(out);
+        }
+        if (method == "POST" && path == "/api/ear/cancel") {
+            ear->cancelActiveJob();
+            auto* out = new juce::DynamicObject();
+            out->setProperty("ok", true);
+            return juce::var(out);
+        }
+        if (method == "POST" && path == "/api/ear/release") {
+            const bool syncRestore = reqObj && static_cast<bool>(reqObj->getProperty("sync_restore_text"));
+            acquireVramForText(!syncRestore);
+            auto* out = new juce::DynamicObject();
+            out->setProperty("ok", true);
+            out->setProperty("vram_owner", juce::String(vramOwnerStr()));
+            return juce::var(out);
+        }
+
         status = 404;
         return makeErrorObj("Unknown native engine route: " + method + " " + path);
     }
 
     int dispatchStream(const std::string& path, const std::string& bodyJson, PedaLMStreamCallback cb, void* userData) {
         if (path != "/api/orchestrate_stream") return 404;
+        acquireVramForText(false);
         if (!llama->isReady()) return 503;
 
         auto reqVar = juce::JSON::parse(juce::String::fromUTF8(bodyJson.c_str()));
@@ -884,6 +982,7 @@ PEDALM_API void pedalm_engine_release(PedaLMEngineHandle handle, int force_shutd
         }
     }
     if (toDestroy) {
+        if (toDestroy->ear) toDestroy->ear->unloadAll();
         toDestroy->llama->shutdown(true);
     }
 }
