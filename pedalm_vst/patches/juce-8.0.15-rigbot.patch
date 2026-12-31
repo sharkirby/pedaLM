@@ -15,8 +15,168 @@ index 13e09bf..613ff23 100644
  
      updateSetupChannels (currentSetup, numInputChansNeeded, numOutputChansNeeded);
  
+diff --git a/modules/juce_audio_devices/native/juce_ASIO_windows.cpp b/modules/juce_audio_devices/native/juce_ASIO_windows.cpp
+index 52a160c..446371a 100644
+--- a/modules/juce_audio_devices/native/juce_ASIO_windows.cpp
++++ b/modules/juce_audio_devices/native/juce_ASIO_windows.cpp
+@@ -323,6 +323,42 @@ extern HWND juce_messageWindowHandle;
+ class ASIOAudioIODeviceType;
+ static void sendASIODeviceChangeToListeners (ASIOAudioIODeviceType*);
+ 
++//==============================================================================
++struct AsioMmcssThreadGuard
++{
++    using AvSetFn = HANDLE (WINAPI*) (LPCWSTR, LPDWORD);
++    using AvPriFn = BOOL   (WINAPI*) (HANDLE, int);
++    using AvRevFn = BOOL   (WINAPI*) (HANDLE);
++
++    AsioMmcssThreadGuard() noexcept
++    {
++        static HMODULE avrtMod = ::LoadLibraryW (L"avrt.dll");
++        if (avrtMod == nullptr)
++            return;
++
++        static auto setFn = reinterpret_cast<AvSetFn> (::GetProcAddress (avrtMod, "AvSetMmThreadCharacteristicsW"));
++        static auto priFn = reinterpret_cast<AvPriFn> (::GetProcAddress (avrtMod, "AvSetMmThreadPriority"));
++        revFn             = reinterpret_cast<AvRevFn> (::GetProcAddress (avrtMod, "AvRevertMmThreadCharacteristics"));
++
++        if (setFn != nullptr)
++        {
++            DWORD taskIdx = 0;
++            handle = setFn (L"Pro Audio", &taskIdx);
++            if (handle != nullptr && priFn != nullptr)
++                priFn (handle, 2); // AVRT_PRIORITY_CRITICAL
++        }
++    }
++
++    ~AsioMmcssThreadGuard() noexcept
++    {
++        if (handle != nullptr && revFn != nullptr)
++            revFn (handle);
++    }
++
++    HANDLE handle = nullptr;
++    AvRevFn revFn = nullptr;
++};
++
+ //==============================================================================
+ class ASIOAudioIODevice final : public AudioIODevice,
+                                 private Timer
+@@ -400,7 +436,11 @@ public:
+     Array<int> getAvailableBufferSizes() override       { return bufferSizes; }
+     int getDefaultBufferSize() override                 { return preferredBufferSize; }
+ 
+-    int getXRunCount() const noexcept override          { return xruns; }
++    int getXRunCount() const noexcept override
++    {
++        const int hx = hostXruns.load (std::memory_order_relaxed);
++        return xruns >= 0 ? (xruns + hx) : hx;
++    }
+ 
+     String open (const BigInteger& inputChannels,
+                  const BigInteger& outputChannels,
+@@ -461,6 +501,11 @@ public:
+ 
+         if (asioObject->future (kAsioCanReportOverload, nullptr) != ASE_OK)
+             xruns = -1;
++        else
++            xruns = 0;
++        hostXruns.store (0, std::memory_order_relaxed);
++        lastCallbackTicks = 0;
++        callbacksSinceStart = 0;
+ 
+         inBuffers.calloc (totalNumInputChans + 8);
+         outBuffers.calloc (totalNumOutputChans + 8);
+@@ -669,6 +714,9 @@ public:
+             callback->audioDeviceAboutToStart (this);
+ 
+             const ScopedLock sl (callbackLock);
++            hostXruns.store (0, std::memory_order_relaxed);
++            lastCallbackTicks = 0;
++            callbacksSinceStart = 0;
+             currentCallback = callback;
+         }
+     }
+@@ -784,6 +832,9 @@ private:
+     bool insideControlPanelModalLoop = false;
+     bool shouldUsePreferredSize = false;
+     int xruns = 0;
++    std::atomic<int> hostXruns { 0 };
++    int64 lastCallbackTicks = 0;
++    int callbacksSinceStart = 0;
+ 
+     //==============================================================================
+     static String convertASIOString (char* text, int length)
+@@ -1218,6 +1269,9 @@ private:
+         numActiveInputChans = 0;
+         numActiveOutputChans = 0;
+         xruns = 0;
++        hostXruns.store (0, std::memory_order_relaxed);
++        lastCallbackTicks = 0;
++        callbacksSinceStart = 0;
+         currentCallback = nullptr;
+         error.clear();
+ 
+@@ -1341,6 +1395,10 @@ private:
+ 
+     void processBuffer (long bufferIndex)
+     {
++        thread_local AsioMmcssThreadGuard mmcssGuard;
++        ignoreUnused (mmcssGuard);
++
++        const auto cbStartTicks = Time::getHighResolutionTicks();
+         const ScopedLock sl (callbackLock);
+ 
+         if (bufferIndex >= 0)
+@@ -1378,6 +1436,22 @@ private:
+ 
+         if (postOutput)
+             asioObject->outputReady();
++
++        const auto cbEndTicks = Time::getHighResolutionTicks();
++        if (currentCallback != nullptr && currentBlockSizeSamples > 0 && currentSampleRate > 1000.0)
++        {
++            if (++callbacksSinceStart > 32)
++            {
++                const double blockSec = (double) currentBlockSizeSamples / currentSampleRate;
++                const double procSec  = Time::highResolutionTicksToSeconds (cbEndTicks - cbStartTicks);
++                const double gapSec   = (lastCallbackTicks != 0)
++                                            ? Time::highResolutionTicksToSeconds (cbStartTicks - lastCallbackTicks)
++                                            : 0.0;
++                if (procSec > blockSec * 0.90 || gapSec > jmax (blockSec * 2.2, blockSec + 0.0025))
++                    hostXruns.fetch_add (1, std::memory_order_relaxed);
++            }
++            lastCallbackTicks = cbStartTicks;
++        }
+     }
+ 
+     long asioMessagesCallback (long selector, long value)
+diff --git a/modules/juce_audio_devices/native/juce_WASAPI_windows.cpp b/modules/juce_audio_devices/native/juce_WASAPI_windows.cpp
+index ff02aef..0a96b40 100644
+--- a/modules/juce_audio_devices/native/juce_WASAPI_windows.cpp
++++ b/modules/juce_audio_devices/native/juce_WASAPI_windows.cpp
+@@ -1043,6 +1043,10 @@ public:
+         if ((numChannels <= 0 && bufferSize == 0) || reservoir.isEmpty())
+             return;
+ 
++        // Prevent permanent latency drift in WASAPI Shared mode: discard stale backlog if > 2x bufferSize
++        if (const auto readable = queue.getNumReadable(); bufferSize > 0 && readable > bufferSize * 2)
++            (void) queue.read (readable - bufferSize);
++
+         auto offset = jmax (0, bufferSize - queue.getNumReadable());
+ 
+         if (offset > 0)
+@@ -1586,7 +1590,7 @@ public:
+                 }
+                 else
+                 {
+-                    if (isExclusiveMode (deviceMode) && WaitForSingleObject (inputDevice->clientEvent, 0) == WAIT_OBJECT_0)
++                    if (WaitForSingleObject (inputDevice->clientEvent, 0) == WAIT_OBJECT_0)
+                         inputDevice->handleDeviceBuffer();
+                 }
+ 
 diff --git a/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h b/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
-index a4ddcf2..c772e48 100644
+index a4ddcf2..fb00948 100644
 --- a/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
 +++ b/modules/juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h
 @@ -97,6 +97,8 @@ public:
@@ -68,12 +228,15 @@ index a4ddcf2..c772e48 100644
  
      //==============================================================================
      File getLastFile() const
-@@ -280,9 +312,18 @@ public:
+@@ -280,9 +312,21 @@ public:
      }
  
      //==============================================================================
 +    /** Optional custom dark Audio & ASIO dialog override registered by the app. */
 +    inline static std::function<void()> customAudioSettingsDialogHook;
++
++    /** Optional low-latency audio init hook (returns true if it already initialised deviceManager). */
++    inline static std::function<bool(AudioDeviceManager&, PropertySet*)> customAudioInitHook;
 +
      /** Shows an audio properties dialog box modally. */
      void showAudioSettingsDialog()
@@ -87,7 +250,7 @@ index a4ddcf2..c772e48 100644
          DialogWindow::LaunchOptions o;
  
          int maxNumInputs = 0, maxNumOutputs = 0;
-@@ -326,6 +367,7 @@ public:
+@@ -326,6 +370,7 @@ public:
  
             #if ! (JUCE_IOS || JUCE_ANDROID)
              settings->setValue ("shouldMuteInput", (bool) shouldMuteInput.getValue());
@@ -95,7 +258,7 @@ index a4ddcf2..c772e48 100644
             #endif
          }
      }
-@@ -341,7 +383,7 @@ public:
+@@ -341,7 +386,7 @@ public:
              savedState = settings->getXmlValue ("audioSetup");
  
             #if ! (JUCE_IOS || JUCE_ANDROID)
@@ -104,10 +267,27 @@ index a4ddcf2..c772e48 100644
             #endif
          }
  
-@@ -360,6 +402,27 @@ public:
-                                   true,
-                                   preferredDefaultDeviceName,
-                                   preferredSetupOptions);
+@@ -354,12 +399,38 @@ public:
+             outputChannels = 1;
+         }
+ 
+-        deviceManager.initialise (enableAudioInput ? inputChannels : 0,
+-                                  outputChannels,
+-                                  savedState.get(),
+-                                  true,
+-                                  preferredDefaultDeviceName,
+-                                  preferredSetupOptions);
++        const bool customInited = (customAudioInitHook != nullptr)
++                               && customAudioInitHook (deviceManager, settings.get());
++        if (! customInited)
++        {
++            deviceManager.initialise (enableAudioInput ? inputChannels : 0,
++                                      outputChannels,
++                                      savedState.get(),
++                                      true,
++                                      preferredDefaultDeviceName,
++                                      preferredSetupOptions);
++        }
 +
 +       #if ! (JUCE_IOS || JUCE_ANDROID)
 +        // Smart anti-feedback default: NEVER mute dedicated ASIO / WASAPI Exclusive / USB guitar interfaces!
@@ -132,7 +312,7 @@ index a4ddcf2..c772e48 100644
      }
  
      //==============================================================================
-@@ -427,11 +490,15 @@ public:
+@@ -427,11 +498,15 @@ public:
      AudioProcessorPlayer player;
      Array<PluginInOuts> channelConfiguration;
  
@@ -149,7 +329,7 @@ index a4ddcf2..c772e48 100644
      bool autoOpenMidiDevices;
  
      std::unique_ptr<AudioDeviceManager::AudioDeviceSetup> options;
-@@ -471,9 +538,9 @@ private:
+@@ -471,9 +546,9 @@ private:
                deviceSelector (deviceManagerToUse,
                                0, maxAudioInputChannels,
                                0, maxAudioOutputChannels,
@@ -161,7 +341,7 @@ index a4ddcf2..c772e48 100644
                shouldMuteLabel  ("Feedback Loop:", "Feedback Loop:"),
                shouldMuteButton ("Mute audio input")
          {
-@@ -560,10 +627,58 @@ private:
+@@ -560,10 +635,58 @@ private:
                                             int numSamples,
                                             const AudioIODeviceCallbackContext& context) override
      {
@@ -169,7 +349,9 @@ index a4ddcf2..c772e48 100644
 +        // Measure live hardware input peak across ALL active channels (works for ASIO, WASAPI & DirectSound)
 +        float hwPeak = 0.0f;
 +        if (inputChannelData != nullptr && numInputChannels > 0 && numSamples > 0)
-+        {
+         {
+-            emptyBuffer.clear();
+-            inputChannelData = emptyBuffer.getArrayOfReadPointers();
 +            for (int ch = 0; ch < numInputChannels; ++ch)
 +            {
 +                if (const float* src = inputChannelData[ch])
@@ -198,15 +380,13 @@ index a4ddcf2..c772e48 100644
 +                numInputChannels = 0;
 +            }
 +        }
-+        else if (monoSumInputs.load (std::memory_order_relaxed)
++        else if ((monoSumInputs.load (std::memory_order_relaxed) || numInputChannels == 1)
 +                 && inputChannelData != nullptr
 +                 && numInputChannels >= 1
 +                 && numSamples > 0
 +                 && routedInputBuffer.getNumChannels() >= 2
 +                 && routedInputBuffer.getNumSamples() >= numSamples)
-         {
--            emptyBuffer.clear();
--            inputChannelData = emptyBuffer.getArrayOfReadPointers();
++        {
 +            // Guitar-first Mono Sum routing: sum ALL active hardware inputs (e.g. Hi-Z Input 2,
 +            // or Input 3/4 on multi-channel ASIO interfaces) cleanly into dual-mono L+R!
 +            float* dstL = routedInputBuffer.getWritePointer (0);
@@ -223,7 +403,7 @@ index a4ddcf2..c772e48 100644
          }
  
          player.audioDeviceIOCallbackWithContext (inputChannelData,
-@@ -576,8 +691,12 @@ private:
+@@ -576,8 +699,12 @@ private:
  
      void audioDeviceAboutToStart (AudioIODevice* device) override
      {
@@ -237,7 +417,7 @@ index a4ddcf2..c772e48 100644
  
          player.audioDeviceAboutToStart (device);
          player.setMidiOutput (deviceManager.getDefaultMidiOutput());
-@@ -587,7 +706,9 @@ private:
+@@ -587,7 +714,9 @@ private:
      {
          player.setMidiOutput (nullptr);
          player.audioDeviceStopped();
@@ -247,7 +427,7 @@ index a4ddcf2..c772e48 100644
      }
  
      //==============================================================================
-@@ -832,7 +953,7 @@ private:
+@@ -832,7 +961,7 @@ private:
      void buttonClicked (Button* button) override
      {
          PopupMenu m;
@@ -256,7 +436,7 @@ index a4ddcf2..c772e48 100644
          m.addSeparator();
          m.addItem (2, TRANS ("Save current state..."));
          m.addItem (3, TRANS ("Load a saved state..."));
-@@ -851,7 +972,8 @@ private:
+@@ -851,7 +980,8 @@ private:
      {
      public:
          MainContentComponent (StandaloneFilterWindow& filterWindow)
@@ -266,7 +446,7 @@ index a4ddcf2..c772e48 100644
                editor (owner.getAudioProcessor()->hasEditor() ? owner.getAudioProcessor()->createEditorAndMakeActive()
                                                               : new GenericAudioProcessorEditor (*owner.getAudioProcessor()))
          {
-@@ -919,47 +1041,65 @@ private:
+@@ -919,47 +1049,65 @@ private:
          class NotificationArea : public Component
          {
          public:
@@ -490,7 +670,7 @@ index 37f8dad..b2635d1 100644
          // save its state, destroy it, create a new instance, restore the
          // state, and then activate the new instance.
 diff --git a/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp b/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp
-index bfaf7e6..ef2b1c0 100644
+index bfaf7e6..8deb66b 100644
 --- a/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp
 +++ b/modules/juce_audio_utils/gui/juce_AudioDeviceSelectorComponent.cpp
 @@ -430,9 +430,12 @@ public:
@@ -508,6 +688,28 @@ index bfaf7e6..ef2b1c0 100644
                  config.useDefaultInputChannels = true;
              else
                  config.useDefaultOutputChannels = true;
+@@ -911,17 +914,15 @@ public:
+             }
+         }
+ 
+-        void listBoxItemClicked (int row, const MouseEvent& e) override
++        void listBoxItemClicked (int row, const MouseEvent&) override
+         {
+             selectRow (row);
+-
+-            if (e.x < getTickX())
+-                flipEnablement (row);
++            flipEnablement (row);
+         }
+ 
+-        void listBoxItemDoubleClicked (int row, const MouseEvent&) override
++        void listBoxItemDoubleClicked (int, const MouseEvent&) override
+         {
+-            flipEnablement (row);
++            // Single click anywhere on the row already toggles the channel cleanly.
+         }
+ 
+         void returnKeyPressed (int row) override
 diff --git a/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp b/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp
 index e1c9708..ce4c6e7 100644
 --- a/modules/juce_graphics/native/juce_Direct2DImage_windows.cpp

@@ -230,7 +230,7 @@ bool EarBridge::runOneShotWorker(const std::vector<std::wstring>& args,
     const std::wstring workDir(worker.getParentDirectory().getFullPathName().toWideCharPointer());
     BOOL ok = CreateProcessW(nullptr, cmdStr.data(), nullptr, nullptr,
                              (hLog != INVALID_HANDLE_VALUE) ? TRUE : FALSE,
-                             CREATE_NO_WINDOW, nullptr, workDir.c_str(), &si, &pi);
+                             CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, workDir.c_str(), &si, &pi);
     if (hLog != INVALID_HANDLE_VALUE) CloseHandle(hLog);
     if (!ok) {
         errOut = "Failed to launch PedaLMEarWorker.exe (Win32 err=" + std::to_string(GetLastError()) + ")";
@@ -456,7 +456,8 @@ bool EarBridge::ensureScoreServerLocked(bool useGpu, std::string& errOut) {
 
     PROCESS_INFORMATION pi{};
     const std::wstring workDir(worker.getParentDirectory().getFullPathName().toWideCharPointer());
-    BOOL ok = CreateProcessW(nullptr, cmdStr.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
+    BOOL ok = CreateProcessW(nullptr, cmdStr.data(), nullptr, nullptr, TRUE,
+                             CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
                              nullptr, workDir.c_str(), &si, &pi);
     CloseHandle(hInR);
     CloseHandle(hOutW);

@@ -216,8 +216,105 @@ void LlamaBridge::killAnyListenerOnPort() {
 #endif
 }
 
+#ifdef _WIN32
+/** Zero-subprocess in-process NVIDIA NVML VRAM reader.
+ *  Eliminates periodic `nvidia-smi.exe` process launches that trigger 2-5 ms WDDM DPC spikes
+ *  and audible ASIO dropouts during live guitar playing. */
+class NvmlDirectProbe {
+public:
+    static NvmlDirectProbe& instance() {
+        static NvmlDirectProbe inst;
+        return inst;
+    }
+
+    bool query(std::string& nameOut, double& usedMbOut) {
+        std::lock_guard<std::mutex> lk(mtx);
+        if (!initTried) {
+            initTried = true;
+            initLocked();
+        }
+        if (!ready || device == nullptr || getMemFn == nullptr)
+            return false;
+
+        NvmlMemory mem{};
+        if (getMemFn(device, &mem) != 0)
+            return false;
+
+        nameOut = cachedName.empty() ? "CUDA GPU" : cachedName;
+        usedMbOut = static_cast<double>(mem.used) / (1024.0 * 1024.0);
+        return true;
+    }
+
+    bool isAvailable() {
+        std::lock_guard<std::mutex> lk(mtx);
+        if (!initTried) {
+            initTried = true;
+            initLocked();
+        }
+        return ready;
+    }
+
+private:
+    struct NvmlMemory {
+        unsigned long long total = 0;
+        unsigned long long free = 0;
+        unsigned long long used = 0;
+    };
+
+    using InitFn     = int (__cdecl*)();
+    using GetDevFn   = int (__cdecl*)(unsigned int, void**);
+    using GetNameFn  = int (__cdecl*)(void*, char*, unsigned int);
+    using GetMemFn   = int (__cdecl*)(void*, NvmlMemory*);
+
+    void initLocked() {
+        HMODULE mod = ::LoadLibraryW(L"nvml.dll");
+        if (mod == nullptr)
+            mod = ::LoadLibraryW(L"C:\\Windows\\System32\\nvml.dll");
+        if (mod == nullptr)
+            return;
+
+        auto initFn = reinterpret_cast<InitFn>(::GetProcAddress(mod, "nvmlInit_v2"));
+        if (initFn == nullptr)
+            initFn = reinterpret_cast<InitFn>(::GetProcAddress(mod, "nvmlInit"));
+        auto getDevFn = reinterpret_cast<GetDevFn>(::GetProcAddress(mod, "nvmlDeviceGetHandleByIndex_v2"));
+        if (getDevFn == nullptr)
+            getDevFn = reinterpret_cast<GetDevFn>(::GetProcAddress(mod, "nvmlDeviceGetHandleByIndex"));
+        auto getNameFn = reinterpret_cast<GetNameFn>(::GetProcAddress(mod, "nvmlDeviceGetName"));
+        getMemFn = reinterpret_cast<GetMemFn>(::GetProcAddress(mod, "nvmlDeviceGetMemoryInfo"));
+
+        if (initFn == nullptr || getDevFn == nullptr || getMemFn == nullptr)
+            return;
+        if (initFn() != 0)
+            return;
+        if (getDevFn(0, &device) != 0 || device == nullptr)
+            return;
+
+        if (getNameFn != nullptr) {
+            char buf[128] = {};
+            if (getNameFn(device, buf, static_cast<unsigned int>(sizeof(buf))) == 0)
+                cachedName = buf;
+        }
+        ready = true;
+    }
+
+    std::mutex mtx;
+    bool initTried = false;
+    bool ready = false;
+    void* device = nullptr;
+    GetMemFn getMemFn = nullptr;
+    std::string cachedName;
+};
+#endif
+
 std::pair<std::string, double> LlamaBridge::queryNvidiaSmi() {
 #ifdef _WIN32
+    {
+        std::string nvmlName;
+        double nvmlMb = 0.0;
+        if (NvmlDirectProbe::instance().query(nvmlName, nvmlMb))
+            return { nvmlName, nvmlMb };
+    }
+
     SECURITY_ATTRIBUTES sa{ sizeof(sa), nullptr, TRUE };
     HANDLE hRead = nullptr, hWrite = nullptr;
     if (!CreatePipe(&hRead, &hWrite, &sa, 0)) return { "CUDA GPU", 0.0 };
@@ -231,7 +328,8 @@ std::pair<std::string, double> LlamaBridge::queryNvidiaSmi() {
     si.hStdError = hWrite;
     PROCESS_INFORMATION pi{};
     std::wstring cmd = L"nvidia-smi --query-gpu=name,memory.used --format=csv,noheader,nounits";
-    BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+    BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE,
+                             CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi);
     CloseHandle(hWrite);
     std::string out;
     if (ok) {
@@ -277,13 +375,19 @@ double LlamaBridge::queryVramMb() {
     const double now = steadyNowSec();
     std::lock_guard<std::mutex> lk(stateMtx);
     if (computeDevice != "gpu") return 0.0;
-    // Rate-limit nvidia-smi subprocess queries to 30s to avoid Windows WDDM/DWM micro-stutters
-    if (now - lastSmiTs > 30.0) {
-        auto [nm, mb] = queryNvidiaSmi();
-        if (!nm.empty()) gpuName = nm;
-        lastVramMb = mb;
+#ifdef _WIN32
+    // Use zero-subprocess in-process NVML (<50 us, zero WDDM DPC spike).
+    // Never spawn nvidia-smi.exe periodically during live guitar playback!
+    if (now - lastSmiTs > 5.0 && NvmlDirectProbe::instance().isAvailable()) {
+        std::string nm;
+        double mb = 0.0;
+        if (NvmlDirectProbe::instance().query(nm, mb)) {
+            if (!nm.empty()) gpuName = nm;
+            lastVramMb = mb;
+        }
         lastSmiTs = now;
     }
+#endif
     return lastVramMb;
 }
 
@@ -995,8 +1099,10 @@ void LlamaBridge::load(bool forceRestart) {
         // Unified KV-Cache format across GPU and CPU (`--flash-attn on --cache-type-k q8_0 --cache-type-v q8_0`):
         // guarantees 100% binary compatibility between GPU<->CPU and Standalone<->VST3 (~0.5s instant restore)
         // while cutting CPU RAM/disk footprint in half and accelerating CPU prefill ~2-4x!
+        // Reserve CPU headroom for real-time ASIO audio + LV2 convolver threads when offloading layers to GPU.
         const int physCores = std::max(1, juce::SystemStats::getNumPhysicalCpus());
-        const int cpuThreads = std::clamp(physCores, 2, 12);
+        const int cpuThreads = useGpu ? std::clamp(physCores / 2, 2, 6)
+                                      : std::clamp(physCores - 2, 2, 10);
         std::wostringstream cmd;
         cmd << L"\"" << serverExe.getFullPathName().toWideCharPointer() << L"\""
             << L" --model \"" << ggufPath.getFullPathName().toWideCharPointer() << L"\""
@@ -1025,7 +1131,8 @@ void LlamaBridge::load(bool forceRestart) {
         PROCESS_INFORMATION pi{};
         BOOL created = CreateProcessW(nullptr, cmdStr.data(), nullptr, nullptr,
                                       (hLog != INVALID_HANDLE_VALUE) ? TRUE : FALSE,
-                                      CREATE_NO_WINDOW, nullptr, workDir.c_str(), &si, &pi);
+                                      CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
+                                      nullptr, workDir.c_str(), &si, &pi);
         if (hLog != INVALID_HANDLE_VALUE) CloseHandle(hLog);
         if (!created) {
             std::lock_guard<std::mutex> slk(stateMtx);

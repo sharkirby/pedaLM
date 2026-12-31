@@ -23,15 +23,18 @@ static std::function<void()> gStandaloneOpenAudioSettingsFn;
 static std::function<juce::String()> gStandaloneAudioSummaryFn;
 static std::function<bool()> gStandaloneIsInputMutedFn;
 static std::function<void()> gStandaloneUnmuteInputFn;
+static std::function<float(int)> gStandaloneRealLatencyMsFn;
 
 void PedaLMProcessor::registerStandaloneAudioSettingsHook(std::function<void()> openDialogFn,
                                                           std::function<juce::String()> summaryFn,
                                                           std::function<bool()> isInputMutedFn,
-                                                          std::function<void()> unmuteInputFn) {
+                                                          std::function<void()> unmuteInputFn,
+                                                          std::function<float(int)> realLatencyMsFn) {
     gStandaloneOpenAudioSettingsFn = std::move(openDialogFn);
     gStandaloneAudioSummaryFn = std::move(summaryFn);
     gStandaloneIsInputMutedFn = std::move(isInputMutedFn);
     gStandaloneUnmuteInputFn = std::move(unmuteInputFn);
+    gStandaloneRealLatencyMsFn = std::move(realLatencyMsFn);
 }
 
 bool PedaLMProcessor::isStandaloneAudioSettingsAvailable() {
@@ -327,16 +330,26 @@ void PedaLMProcessor::loadConfig() {
     //    exists yet and portable `Resources/lv2_seed/` is bundled, unpack Curated Essentials once.
     const auto userLv2Dir = appDataDir.getChildFile("lv2");
     const auto packMarker = appDataDir.getChildFile("installed_pack.json");
-    if (!userLv2Dir.isDirectory() && !packMarker.existsAsFile()) {
+    bool wantsZeroLv2 = false;
+    if (packMarker.existsAsFile()) {
+        const auto pv = juce::JSON::parse(packMarker);
+        if (auto* po = pv.getDynamicObject())
+            wantsZeroLv2 = po->getProperty("pack").toString().equalsIgnoreCase("none");
+    }
+    const bool userLv2Empty = !userLv2Dir.isDirectory()
+                           || userLv2Dir.findChildFiles(juce::File::findDirectories, false, "*.lv2").isEmpty();
+    if (userLv2Empty && !wantsZeroLv2) {
         const auto seedDir = bundleRes.getChildFile("lv2_seed");
         if (seedDir.isDirectory() && !seedDir.findChildFiles(juce::File::findDirectories, false, "*.lv2").isEmpty()) {
             userLv2Dir.createDirectory();
             for (const auto& bdir : seedDir.findChildFiles(juce::File::findDirectories, false, "*.lv2"))
                 bdir.copyDirectoryTo(userLv2Dir.getChildFile(bdir.getFileName()));
-            auto* mObj = new juce::DynamicObject();
-            mObj->setProperty("pack", "curated");
-            mObj->setProperty("seeded_from", "portable");
-            packMarker.replaceWithText(juce::JSON::toString(juce::var(mObj), false));
+            if (!packMarker.existsAsFile()) {
+                auto* mObj = new juce::DynamicObject();
+                mObj->setProperty("pack", "curated");
+                mObj->setProperty("seeded_from", "portable");
+                packMarker.replaceWithText(juce::JSON::toString(juce::var(mObj), false));
+            }
         }
     }
 
@@ -469,6 +482,7 @@ void PedaLMProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     earCaptureWetBuf.setSize(2, earCapMax, false, true, true);
     mainGraph.setPlayConfigDetails(2, 2, currentSampleRate, currentBlockSize);
     mainGraph.prepareToPlay(currentSampleRate, currentBlockSize);
+    setLatencySamples(std::max(0, mainGraph.getLatencySamples()));
     reapplyAllNodeParams();
     graphPrepared.store(true, std::memory_order_release);
 }
@@ -1012,8 +1026,14 @@ bool PedaLMProcessor::requestRefreshKvCache(const juce::String& poolMode, juce::
 }
 
 float PedaLMProcessor::getAudioLatencyMs() const {
+    const int graphLat = std::max(0, getLatencySamples());
+    if (gStandaloneRealLatencyMsFn) {
+        const float rtl = gStandaloneRealLatencyMsFn(graphLat);
+        if (rtl > 0.0f)
+            return rtl;
+    }
     const double sr = std::max(8000.0, currentSampleRate);
-    const int totalSamples = std::max(0, getLatencySamples()) + std::max(0, currentBlockSize);
+    const int totalSamples = graphLat + std::max(0, currentBlockSize);
     return static_cast<float>(1000.0 * static_cast<double>(totalSamples) / sr);
 }
 
@@ -1633,6 +1653,7 @@ bool PedaLMProcessor::applyCompiledGraph(const juce::var& graphVar,
 
     mainGraph.setPlayConfigDetails(2, 2, currentSampleRate, currentBlockSize);
     mainGraph.prepareToPlay(currentSampleRate, currentBlockSize);
+    setLatencySamples(std::max(0, mainGraph.getLatencySamples()));
 
     {
         std::lock_guard<std::mutex> lk(stateMutex);
@@ -1690,6 +1711,7 @@ void PedaLMProcessor::clearChain() {
     setOutputGainDb(savedOut);
     setOutputMuted(outputMuted.load(std::memory_order_relaxed));
     mainGraph.prepareToPlay(currentSampleRate, currentBlockSize);
+    setLatencySamples(std::max(0, mainGraph.getLatencySamples()));
     mainGraph.suspendProcessing(false);
 
     {
@@ -1778,6 +1800,7 @@ bool PedaLMProcessor::applyCustomDagEdges(const std::vector<std::pair<int, int>>
     if (wiredCount == 0)
         connectStereo(trimNode->nodeID, safetyNode->nodeID);
 
+    setLatencySamples(std::max(0, mainGraph.getLatencySamples()));
     mainGraph.suspendProcessing(false);
     return true;
 }

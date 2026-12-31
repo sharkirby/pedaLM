@@ -144,7 +144,8 @@ public:
     static void registerStandaloneAudioSettingsHook(std::function<void()> openDialogFn,
                                                     std::function<juce::String()> summaryFn = {},
                                                     std::function<bool()> isInputMutedFn = {},
-                                                    std::function<void()> unmuteInputFn = {});
+                                                    std::function<void()> unmuteInputFn = {},
+                                                    std::function<float(int)> realLatencyMsFn = {});
     static bool isStandaloneAudioSettingsAvailable();
     static void openStandaloneAudioSettings();
     static juce::String getStandaloneAudioSummary();

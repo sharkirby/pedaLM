@@ -39,7 +39,7 @@ public:
 
 private:
     enum class OmnibarMode { Preset, PromptInput, RenameSave };
-    enum class GuardAction { None, ResetToInit, StepPresetPrev, StepPresetNext, LoadPresetIndex, NewAiPreset };
+    enum class GuardAction { None, ResetToInit, StepPresetPrev, StepPresetNext, LoadPresetIndex, NewAiPreset, GenerateNewPrompt };
 
     struct ChoreoStep {
         enum class Kind { ResetStageForDsl, FocusAndSpawn, HighlightRemove, RemoveBlock, InsertBlock, TuneParam, FinalizeGraph };
@@ -67,13 +67,18 @@ private:
     void fetchGearPoolAndPresetsAsync();
     void pollHealthAsync();
 
-    // Expanding Preset Omnibar (Turn 1 Prompt -> Post-Query Rename Only!) & Inline Save
+    // Expanding Preset Omnibar (PromptInput / RenameSave) & Inline Save
     void setOmnibarMode(OmnibarMode mode);
     void submitOmnibarPrompt();
     void confirmRenameSavePreset();
+    juce::String currentPromptBaseline() const;
+    bool hasEditedNewPrompt() const;
+    void updateMakeToneButtonState();
 
     // One-Click Reset/Init & Unsaved Preset Guard Modal
     void requestStartAiGenerate();
+    void requestGenerateWithNewPrompt(const juce::String& newPrompt);
+    void startFreshAiPrompt(const juce::String& newPrompt);
     void requestInitReset();
     void executeInitReset(bool showResetToast = true);
     void openGuardModal(GuardAction action, int targetPresetIndex = -1);
@@ -393,8 +398,10 @@ private:
     bool guardModalOpen = false;
     GuardAction pendingGuardAction = GuardAction::None;
     int pendingGuardPresetIdx = -1;
+    juce::String pendingNewPrompt;
     GuardAction afterRenameGuardAction = GuardAction::None;
     int afterRenamePresetIdx = -1;
+    juce::String afterRenameNewPrompt;
     FrostedOverlayBox guardModalBox;
     PillToggleButton guardSaveBtn{ "Save" };
     PillToggleButton guardDiscardBtn{ "Reset" };

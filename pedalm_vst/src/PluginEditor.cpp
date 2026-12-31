@@ -220,7 +220,10 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     omnibarInput.setColour(juce::TextEditor::textColourId, juce::Colours::white);
     omnibarInput.setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
     omnibarInput.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
-    omnibarInput.onTextChange = [this]() { repaint(topBarRect.toNearestInt()); };
+    omnibarInput.onTextChange = [this]() {
+        updateMakeToneButtonState();
+        repaint(topBarRect.toNearestInt());
+    };
     omnibarInput.onFocusLost = [this]() { repaint(topBarRect.toNearestInt()); };
     omnibarInput.onReturnKey = [this]() { submitOmnibarPrompt(); };
     omnibarInput.onEscapeKey = [this]() { setOmnibarMode(OmnibarMode::Preset); };
@@ -229,7 +232,7 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     omnibarCloseBtn.onClick = [this]() { setOmnibarMode(OmnibarMode::Preset); };
     addChildComponent(omnibarCloseBtn);
 
-    // Inline Custom Preset Rename & Save Input (Expands horizontally after Turn 1!)
+    // Inline Custom Preset Rename & Save Input
     renameInput.setMultiLine(false);
     renameInput.setReturnKeyStartsNewLine(false);
     renameInput.setJustification(juce::Justification::centredLeft);
@@ -253,26 +256,42 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     addChildComponent(renameCancelBtn);
 
     makeToneBtn.onClick = [this]() {
+        if (guardModalOpen)
+            return;
         if (busy.load()) {
             if (activeGenCancelFlag != nullptr)
                 stopActiveGeneration();
             return;
         }
+        if (omnibarMode == OmnibarMode::PromptInput) {
+            const auto txt = omnibarInput.getText().trim();
+            if (aiSessionStarted) {
+                if (hasEditedNewPrompt()) {
+                    // User entered a new prompt while a generated tone exists -> ask to save current tone, then generate!
+                    requestGenerateWithNewPrompt(txt);
+                } else {
+                    // Unchanged prompt (still in Regenerate state) -> regenerate fresh variation
+                    setOmnibarMode(OmnibarMode::Preset);
+                    const auto basePrompt = currentPromptBaseline();
+                    if (basePrompt.isNotEmpty())
+                        runStreamOrchestrateAsync(basePrompt, false, {}, {}, true);
+                }
+                return;
+            }
+            if (txt.isNotEmpty())
+                submitOmnibarPrompt();
+            else
+                omnibarInput.grabKeyboardFocus();
+            return;
+        }
         if (aiSessionStarted) {
             // Regenerate: clear conversation context and generate a fresh variation from the prompt!
-            const auto basePrompt = firstTurnQuery.isNotEmpty() ? firstTurnQuery : currentPresetName;
+            const auto basePrompt = currentPromptBaseline();
             if (basePrompt.isNotEmpty())
                 runStreamOrchestrateAsync(basePrompt, false, {}, {}, true);
             return;
         }
-        if (omnibarMode == OmnibarMode::PromptInput) {
-            if (omnibarInput.getText().trim().isNotEmpty())
-                submitOmnibarPrompt();
-            else
-                omnibarInput.grabKeyboardFocus();
-        } else {
-            requestStartAiGenerate();
-        }
+        requestStartAiGenerate();
     };
     addAndMakeVisible(makeToneBtn);
 
@@ -617,7 +636,8 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
         g.setColour(juce::Colour(0xfff1f4f9));
         g.setFont(art::displayFont(14.0f, true, 0.04f));
         const bool isReset = (pendingGuardAction == GuardAction::ResetToInit);
-        const bool isNewAi = (pendingGuardAction == GuardAction::NewAiPreset);
+        const bool isNewAi = (pendingGuardAction == GuardAction::NewAiPreset
+                              || pendingGuardAction == GuardAction::GenerateNewPrompt);
         const juce::String title = isNewAi ? "New AI Preset"
                                            : (isReset ? "Reset Rig" : "Unsaved Changes");
         g.drawText(title,
@@ -645,30 +665,37 @@ PedaLMEditor::PedaLMEditor(PedaLMProcessor& p)
     guardSaveBtn.onClick = [this]() {
         const auto action = pendingGuardAction;
         const int targetIdx = pendingGuardPresetIdx;
+        const auto nextPrompt = pendingNewPrompt;
         closeGuardModal();
         if (action == GuardAction::NewAiPreset
             || currentPresetName.trim().isEmpty()
             || currentPresetName.equalsIgnoreCase("Init")) {
             afterRenameGuardAction = action;
             afterRenamePresetIdx = targetIdx;
+            afterRenameNewPrompt = nextPrompt;
             setOmnibarMode(OmnibarMode::RenameSave);
             return;
         }
         const auto defName = currentPresetName.isNotEmpty()
                                  ? currentPresetName
                                  : (firstTurnQuery.isNotEmpty() ? firstTurnQuery.substring(0, 28) : juce::String("Custom Rig"));
-        savePresetWithName(defName, [this, action, targetIdx]() {
-            pendingGuardAction = action;
-            pendingGuardPresetIdx = targetIdx;
-            executePendingGuardAction();
+        auto safeThis = juce::Component::SafePointer<PedaLMEditor>(this);
+        savePresetWithName(defName, [safeThis, action, targetIdx, nextPrompt]() {
+            if (safeThis == nullptr) return;
+            safeThis->pendingGuardAction = action;
+            safeThis->pendingGuardPresetIdx = targetIdx;
+            safeThis->pendingNewPrompt = nextPrompt;
+            safeThis->executePendingGuardAction();
         });
     };
     guardDiscardBtn.onClick = [this]() {
         const auto action = pendingGuardAction;
         const int targetIdx = pendingGuardPresetIdx;
+        const auto nextPrompt = pendingNewPrompt;
         closeGuardModal();
         pendingGuardAction = action;
         pendingGuardPresetIdx = targetIdx;
+        pendingNewPrompt = nextPrompt;
         executePendingGuardAction();
     };
     guardCancelBtn.onClick = [this]() { closeGuardModal(); };
@@ -949,19 +976,20 @@ void PedaLMEditor::mouseDown(const juce::MouseEvent& e) {
         }
     }
 
-    // Clicking inside Preset Selector text region:
-    //   - Before Turn 1 (`!aiSessionStarted`): starts AI prompt flow (guarded if stage is non-empty)!
-    //   - After Turn 1 (`aiSessionStarted == true`): stretches horizontally into Rename-Only mode (NO AI chat)!
+    // Clicking inside Preset / Prompt Omnibar text region:
+    //   - Before Turn 1 (`!aiSessionStarted`): starts AI prompt flow (guarded if stage has unsaved edits)
+    //   - After Turn 1 (`aiSessionStarted == true`): opens editable prompt input pre-filled with the current prompt;
+    //     editing it to a different prompt switches Regenerate -> initial Generate state!
     if (omnibarMode == OmnibarMode::Preset && !busy.load()) {
         auto clickZone = presetBoxRect.withTrimmedRight(106.0f);
         if (clickZone.contains(e.position)) {
             if (aiSessionStarted)
-                setOmnibarMode(OmnibarMode::RenameSave);
+                setOmnibarMode(OmnibarMode::PromptInput);
             else
                 requestStartAiGenerate();
             return;
         }
-    } else if (omnibarMode != OmnibarMode::Preset && !presetBoxRect.contains(e.position)) {
+    } else if (!guardModalOpen && omnibarMode != OmnibarMode::Preset && !presetBoxRect.contains(e.position)) {
         setOmnibarMode(OmnibarMode::Preset);
     }
 }
@@ -972,13 +1000,48 @@ void PedaLMEditor::mouseMove(const juce::MouseEvent& e) {
 }
 
 // ---------------------------------------------------------------------------
-// Expanding Preset Omnibar (Turn 1 Prompt -> Post-Query Rename Only!)
+// Expanding Preset Omnibar (Prompt Input / Inline Save)
 // ---------------------------------------------------------------------------
-void PedaLMEditor::setOmnibarMode(OmnibarMode mode) {
-    // Hard enforce: once Turn 1 has fired, top Omnibar NEVER enters PromptInput mode again (only RenameSave)!
-    if (mode == OmnibarMode::PromptInput && aiSessionStarted)
-        mode = OmnibarMode::RenameSave;
+juce::String PedaLMEditor::currentPromptBaseline() const {
+    return firstTurnQuery.isNotEmpty() ? firstTurnQuery.trim() : currentPresetName.trim();
+}
 
+bool PedaLMEditor::hasEditedNewPrompt() const {
+    if (omnibarMode != OmnibarMode::PromptInput)
+        return false;
+    const auto typed = omnibarInput.getText().trim();
+    if (typed.isEmpty())
+        return false;
+    if (!aiSessionStarted)
+        return true;
+    return typed != currentPromptBaseline();
+}
+
+void PedaLMEditor::updateMakeToneButtonState() {
+    if (busy.load())
+        return;
+    if (omnibarMode == OmnibarMode::PromptInput) {
+        if (aiSessionStarted) {
+            const bool editedNew = hasEditedNewPrompt();
+            const bool canRegen = (currentPresetCategory != "EAR");
+            makeToneBtn.setRegenerateMode(!editedNew && canRegen);
+            if (editedNew) {
+                makeToneBtn.setPromptCue(true, makeTonePulsePhase);
+            } else {
+                makeToneBtn.setPromptCue(false, 0.0f);
+            }
+        } else {
+            makeToneBtn.setRegenerateMode(false);
+            makeToneBtn.setPromptCue(true, makeTonePulsePhase);
+        }
+    } else {
+        const bool canRegen = aiSessionStarted && (currentPresetCategory != "EAR");
+        makeToneBtn.setRegenerateMode(canRegen);
+        makeToneBtn.setPromptCue(false, 0.0f);
+    }
+}
+
+void PedaLMEditor::setOmnibarMode(OmnibarMode mode) {
     if (omnibarMode == mode) {
         if (mode == OmnibarMode::PromptInput) omnibarInput.grabKeyboardFocus();
         else if (mode == OmnibarMode::RenameSave) renameInput.grabKeyboardFocus();
@@ -989,6 +1052,7 @@ void PedaLMEditor::setOmnibarMode(OmnibarMode mode) {
     if (mode != OmnibarMode::RenameSave) {
         afterRenameGuardAction = GuardAction::None;
         afterRenamePresetIdx = -1;
+        afterRenameNewPrompt.clear();
     }
     const bool isPrompt = (mode == OmnibarMode::PromptInput);
     const bool isRename = (mode == OmnibarMode::RenameSave);
@@ -1010,6 +1074,10 @@ void PedaLMEditor::setOmnibarMode(OmnibarMode mode) {
         toggleDslPopover(false);
         toggleSettingsPopover(false);
         makeTonePulsePhase = 0.0f;
+        if (aiSessionStarted) {
+            omnibarInput.setText(currentPromptBaseline(), false);
+            omnibarInput.selectAll();
+        }
         omnibarInput.grabKeyboardFocus();
     } else if (isRename) {
         toggleDslPopover(false);
@@ -1023,18 +1091,27 @@ void PedaLMEditor::setOmnibarMode(OmnibarMode mode) {
         renameInput.setText(initName, false);
         renameInput.selectAll();
         renameInput.grabKeyboardFocus();
-    } else {
-        makeToneBtn.setPromptCue(false, 0.0f);
     }
 
+    updateMakeToneButtonState();
     layoutTopOmnibar();
     repaint(topBarRect.toNearestInt());
 }
 
 void PedaLMEditor::submitOmnibarPrompt() {
     const auto txt = omnibarInput.getText().trim();
-    if (txt.isEmpty() || busy.load())
+    if (txt.isEmpty() || busy.load() || guardModalOpen)
         return;
+    if (aiSessionStarted) {
+        if (hasEditedNewPrompt()) {
+            requestGenerateWithNewPrompt(txt);
+        } else {
+            omnibarInput.clear();
+            setOmnibarMode(OmnibarMode::Preset);
+            runStreamOrchestrateAsync(txt, false, {}, {}, true);
+        }
+        return;
+    }
     omnibarInput.clear();
     setOmnibarMode(OmnibarMode::Preset);
     runStreamOrchestrateAsync(txt, false);
@@ -1043,8 +1120,10 @@ void PedaLMEditor::submitOmnibarPrompt() {
 void PedaLMEditor::confirmRenameSavePreset() {
     const auto nextAction = afterRenameGuardAction;
     const int nextIdx = afterRenamePresetIdx;
+    const auto nextPrompt = afterRenameNewPrompt;
     afterRenameGuardAction = GuardAction::None;
     afterRenamePresetIdx = -1;
+    afterRenameNewPrompt.clear();
 
     auto nm = renameInput.getText().trim();
     if (nm.isEmpty() || nm.equalsIgnoreCase("Init")) {
@@ -1056,11 +1135,12 @@ void PedaLMEditor::confirmRenameSavePreset() {
     }
     setOmnibarMode(OmnibarMode::Preset);
     auto safeThis = juce::Component::SafePointer<PedaLMEditor>(this);
-    savePresetWithName(nm, [safeThis, nextAction, nextIdx]() {
+    savePresetWithName(nm, [safeThis, nextAction, nextIdx, nextPrompt]() {
         if (safeThis == nullptr || nextAction == GuardAction::None)
             return;
         safeThis->pendingGuardAction = nextAction;
         safeThis->pendingGuardPresetIdx = nextIdx;
+        safeThis->pendingNewPrompt = nextPrompt;
         safeThis->executePendingGuardAction();
     });
 }
@@ -1088,6 +1168,46 @@ void PedaLMEditor::requestStartAiGenerate() {
 
     // Non-empty manually edited rig with no AI conversation context -> prompt to save before starting a new AI preset
     openGuardModal(GuardAction::NewAiPreset);
+}
+
+void PedaLMEditor::requestGenerateWithNewPrompt(const juce::String& newPrompt) {
+    const auto cleanPrompt = newPrompt.trim();
+    if (cleanPrompt.isEmpty() || busy.load())
+        return;
+
+    const bool hasCurrentTone = processor.getCurrentDsl().trim().isNotEmpty()
+                             || !processor.getActiveBlocksSnapshot().empty();
+    if (hasCurrentTone && hasUnsavedTone) {
+        pendingNewPrompt = cleanPrompt;
+        openGuardModal(GuardAction::GenerateNewPrompt);
+        return;
+    }
+
+    startFreshAiPrompt(cleanPrompt);
+}
+
+void PedaLMEditor::startFreshAiPrompt(const juce::String& newPrompt) {
+    const auto cleanPrompt = newPrompt.trim();
+    if (cleanPrompt.isEmpty() || busy.load())
+        return;
+
+    aiSessionStarted = false;
+    firstTurnQuery.clear();
+    hasUnsavedTone = false;
+    activePresetIdx = -1;
+    currentPresetCategory.clear();
+    currentPresetName = "Init";
+    presetSaveBtn.setActive(false);
+    makeToneBtn.setRegenerateMode(false);
+    omnibarInput.clear();
+    setOmnibarMode(OmnibarMode::Preset);
+
+    studioStage.clearConversation();
+    studioStage.setSelectedBlock(-1);
+    studioStage.resetCamera();
+    lowerDeck.showGearPool();
+
+    runStreamOrchestrateAsync(cleanPrompt, false, {}, {}, false);
 }
 
 void PedaLMEditor::requestInitReset() {
@@ -1149,6 +1269,7 @@ void PedaLMEditor::closeGuardModal() {
     guardModalOpen = false;
     pendingGuardAction = GuardAction::None;
     pendingGuardPresetIdx = -1;
+    pendingNewPrompt.clear();
     guardModalBox.setVisible(false);
     repaint();
 }
@@ -1156,14 +1277,18 @@ void PedaLMEditor::closeGuardModal() {
 void PedaLMEditor::executePendingGuardAction() {
     const auto act = pendingGuardAction;
     const int idx = pendingGuardPresetIdx;
+    const auto nextPrompt = pendingNewPrompt;
     pendingGuardAction = GuardAction::None;
     pendingGuardPresetIdx = -1;
+    pendingNewPrompt.clear();
 
     if (act == GuardAction::ResetToInit)
         executeInitReset();
     else if (act == GuardAction::NewAiPreset) {
         executeInitReset(false);
         setOmnibarMode(OmnibarMode::PromptInput);
+    } else if (act == GuardAction::GenerateNewPrompt) {
+        startFreshAiPrompt(nextPrompt);
     } else if (act == GuardAction::StepPresetPrev)
         stepPreset(-1);
     else if (act == GuardAction::StepPresetNext)
@@ -1570,8 +1695,13 @@ void PedaLMEditor::timerCallback() {
     }
 
     if (omnibarMode == OmnibarMode::PromptInput && !busy.load()) {
-        makeTonePulsePhase += 0.11f;
-        makeToneBtn.setPromptCue(true, makeTonePulsePhase);
+        const bool showCue = !aiSessionStarted || hasEditedNewPrompt();
+        if (showCue) {
+            makeTonePulsePhase += 0.11f;
+            makeToneBtn.setPromptCue(true, makeTonePulsePhase);
+        } else {
+            makeToneBtn.setPromptCue(false, 0.0f);
+        }
     }
 
     if (toastTicksLeft > 0) {
@@ -1598,11 +1728,16 @@ void PedaLMEditor::timerCallback() {
         const float db = 20.0f * std::log10(peak);
         return juce::jlimit(0.0f, 1.0f, (db + 54.0f) / 54.0f);
     };
+    const float prevIn = inMeter;
+    const float prevOut = outMeter;
     const float inTarget = peakToMeter01(processor.getInputPeak());
     const float outTarget = peakToMeter01(processor.getOutputPeak());
     inMeter  = (inTarget  > inMeter)  ? (0.35f * inMeter  + 0.65f * inTarget)  : (0.84f * inMeter  + 0.16f * inTarget);
     outMeter = (outTarget > outMeter) ? (0.35f * outMeter + 0.65f * outTarget) : (0.84f * outMeter + 0.16f * outTarget);
-    if ((pollTick & 1) == 0)
+    if (inMeter  < 0.001f) inMeter  = 0.0f;
+    if (outMeter < 0.001f) outMeter = 0.0f;
+    const bool meterActive = (std::abs(inMeter - prevIn) > 0.002f) || (std::abs(outMeter - prevOut) > 0.002f);
+    if ((meterActive && (pollTick & 1) == 0) || (pollTick % 30) == 0)
         repaint(bottomBarRect.toNearestInt());
 
     if ((pollTick & 1) == 0)
@@ -2064,7 +2199,8 @@ void PedaLMEditor::fetchGearPoolAndPresetsAsync() {
             safeThis->gearCatalog = gearItems;
             safeThis->lowerDeck.setGearPool(gearItems, customCats);
             safeThis->presets = presetItems;
-            safeThis->refreshFromProcessor();
+            if (!safeThis->busy.load())
+                safeThis->refreshFromProcessor();
             // Default startup opens cleanly into the empty Init preset (0 blocks on stage)
             safeThis->processor.markInitRigBootstrapped();
         });

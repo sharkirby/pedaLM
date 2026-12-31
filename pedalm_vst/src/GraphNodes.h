@@ -250,7 +250,10 @@ public:
                                              : juce::AudioChannelSet::stereo(),
                                          true)),
           target(targetInst),
-          alreadyPrepared(preparedFlag) {}
+          alreadyPrepared(preparedFlag) {
+        if (target != nullptr)
+            setLatencySamples(target->getLatencySamples());
+    }
 
     juce::AudioPluginInstance* getTarget() const noexcept { return target; }
 
@@ -265,6 +268,7 @@ public:
             target->prepareToPlay(sampleRate, samplesPerBlock);
             alreadyPrepared = true;
         }
+        setLatencySamples(target->getLatencySamples());
     }
 
     void releaseResources() override {
